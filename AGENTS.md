@@ -5,6 +5,7 @@
 ## 1. Tổng quan & Quy trình Deploy
 - **Stack:** Node.js (`>=18.0.0`), Express `^4.21.2`, Socket.IO `^4.8.1`, Vanilla HTML/CSS/JS. State lưu hoàn toàn trên RAM (không database).
 - **Repo GitHub:** `https://github.com/tranthanh070605/coup-online` (nhánh `main`).
+- **URL Live (Render):** `https://coup-online-ey26.onrender.com`
 - **Deploy Render:** Cấu hình qua `render.yaml` (`runtime: node`, `region: singapore`, `plan: free`, `healthCheckPath: /health`, `autoDeploy: true`).
 - **Quy trình bảo trì / thêm tính năng:**
   1. Sửa code & kiểm tra local (`node server.js`, test `GET /health`).
@@ -54,4 +55,4 @@
 
 ## 6. Nhật ký phiên 2026-12-10
 - Thử tunnel tạm từ máy cá nhân: Cloudflare Quick Tunnel bị rate-limit HTTP 429; `localhost.run` free bị bóp băng thông 60s/phút và xoay domain sau ~3 phút (`502 Bad Gateway`); chuyển tạm sang Pinggy (giới hạn 60 phút/phiên).
-- Chốt phương án ổn định lâu dài **GitHub + Render Free**: đã thêm `.gitignore`, `render.yaml`, `engines.node` vào `package.json`, khởi tạo Git và push lên `tranthanh070605/coup-online`. Tài khoản GitHub `@tranthanh070605` đã nối sẵn trên Render (`New Blueprint`), chỉ cần bấm **Connect → Apply** để có link cố định `*.onrender.com`.
+- Chốt phương án ổn định lâu dài **GitHub + Render Free**: đã thêm `.gitignore`, `render.yaml`, `engines.node` vào `package.json`, khởi tạo Git và push lên `tranthanh070605/coup-online`. Render Blueprint đã deploy live thành công tại `https://coup-online-ey26.onrender.com` (đã xác nhận `/health` và Socket.IO hoạt động).
