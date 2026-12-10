@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Coup Online — Mở Rộng + Thanh Tra</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- HOME VIEW -->
+  <main id="view-home" class="view active">
+    <div class="home-card">
+      <div class="brand-badge">COUP ONLINE</div>
+      <h1>Coup: Phe Phái &amp; Thanh Tra</h1>
+      <p class="subtitle">Chơi cùng bạn bè (4–8 người), tối ưu cho điện thoại &amp; máy tính.</p>
+
+      <div class="form-group">
+        <label for="input-player-name">Tên của bạn</label>
+        <input id="input-player-name" type="text" maxlength="20" placeholder="VD: Minh, Lan, Tùng..." autocomplete="nickname" />
+      </div>
+
+      <button id="btn-create-room" class="btn btn-primary btn-lg btn-block">Tạo phòng mới</button>
+
+      <div class="divider"><span>hoặc vào phòng có sẵn</span></div>
+
+      <div class="join-row">
+        <input id="input-room-code" type="text" maxlength="8" placeholder="MÃ PHÒNG" autocomplete="off" />
+        <button id="btn-join-room" class="btn btn-secondary btn-lg">Vào phòng</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- LOBBY VIEW -->
+  <main id="view-lobby" class="view">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="lobby-room-code">-----</span>
+        <button id="btn-copy-code" class="btn btn-xs btn-ghost">Sao chép mã</button>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-leave-lobby" class="btn btn-xs btn-danger-outline">Rời phòng</button>
+      </div>
+    </header>
+
+    <div class="lobby-grid">
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Người chơi (<span id="lobby-player-count">0</span>/8)</h2>
+          <span class="hint" id="lobby-min-hint">Cần tối thiểu 4 người</span>
+        </div>
+        <ul id="lobby-player-list" class="player-list"></ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Cấu hình ván đấu</h2>
+          <span class="hint" id="lobby-host-badge">Chủ phòng điều chỉnh</span>
+        </div>
+
+        <div class="config-block">
+          <div class="config-label">
+            <span>Số lá mỗi nhân vật</span>
+            <span class="config-summary" id="cfg-deck-summary">18 lá</span>
+          </div>
+          <div class="seg-group" id="cfg-copies-group">
+            <button type="button" class="seg-btn" data-copies="3">
+              3 lá/nhân vật
+              <span class="rec-tag" id="rec-tag-3">Đề xuất</span>
+            </button>
+            <button type="button" class="seg-btn" data-copies="4">
+              4 lá/nhân vật
+              <span class="rec-tag" id="rec-tag-4">Đề xuất</span>
+            </button>
+          </div>
+          <p class="config-note" id="cfg-copies-note">4–6 người đề xuất 3 lá/nhân vật; 7–8 người đề xuất 4 lá/nhân vật.</p>
+          <button type="button" id="btn-use-recommended" class="btn btn-xs btn-ghost hidden">Dùng lại mức Đề xuất</button>
+        </div>
+
+        <div class="config-block">
+          <div class="config-label"><span>Chế độ nhân vật</span></div>
+          <div class="seg-group" id="cfg-rolemode-group">
+            <button type="button" class="seg-btn" data-rolemode="6">6 nhân vật (Có Đại sứ + Thanh tra)</button>
+            <button type="button" class="seg-btn" data-rolemode="5">5 nhân vật (Thay Đại sứ bằng Thanh tra)</button>
+          </div>
+        </div>
+
+        <div class="config-block">
+          <div class="config-label"><span>Chế độ Phe phái (Reformation)</span></div>
+          <div class="seg-group" id="cfg-reformation-group">
+            <button type="button" class="seg-btn" data-reformation="true">BẬT (2 phe + Quỹ dự trữ)</button>
+            <button type="button" class="seg-btn" data-reformation="false">TẮT (Coup truyền thống)</button>
+          </div>
+        </div>
+
+        <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" disabled>
+          Bắt đầu game (Cần đủ 4 người)
+        </button>
+      </section>
+    </div>
+  </main>
+
+  <!-- GAME VIEW -->
+  <main id="view-game" class="view">
+    <header class="topbar game-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="game-room-code">-----</span>
+        <span class="stat-pill">🃏 Chồng bài: <strong id="game-deck-count">0</strong></span>
+        <span class="stat-pill treasury-pill" id="game-treasury-pill">🏦 Quỹ: <strong id="game-treasury">0</strong> xu</span>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-toggle-notes" class="btn btn-sm btn-secondary">📝 Ghi chú</button>
+        <button id="btn-open-rules" class="btn btn-sm btn-ghost">📖 Luật</button>
+      </div>
+    </header>
+
+    <!-- Sticky Reaction / Decision Banner: always unobstructed -->
+    <section id="reaction-banner" class="reaction-banner hidden">
+      <div class="reaction-top">
+        <div id="reaction-title" class="reaction-title">Thông báo pha</div>
+        <div id="reaction-timer-text" class="reaction-timer-text">7.0s</div>
+      </div>
+      <div class="timer-track">
+        <div id="reaction-timer-bar" class="timer-bar"></div>
+      </div>
+      <div id="reaction-desc" class="reaction-desc"></div>
+      <div id="reaction-controls" class="reaction-controls"></div>
+    </section>
+
+    <div class="game-layout">
+      <!-- Turn & Winner Banner -->
+      <section id="turn-banner" class="turn-banner"></section>
+
+      <!-- Opponents Grid -->
+      <section class="panel opponents-panel">
+        <div class="panel-header">
+          <h2>Người chơi khác</h2>
+          <span class="hint" id="faction-lock-hint"></span>
+        </div>
+        <div id="opponents-grid" class="opponents-grid"></div>
+      </section>
+
+      <!-- Self Hand & Actions -->
+      <section class="panel self-panel">
+        <div class="self-header">
+          <div class="self-identity">
+            <strong id="self-name">Bạn</strong>
+            <span id="self-faction-badge" class="faction-badge"></span>
+          </div>
+          <div class="self-coins">🪙 <span id="self-coins">0</span> xu</div>
+        </div>
+
+        <div id="self-cards" class="self-cards"></div>
+
+        <div id="mandatory-coup-alert" class="alert-warn hidden">
+          ⚠️ Bạn đang có từ 10 xu trở lên — bắt buộc phải chọn <strong>Đảo chính (Coup)</strong>!
+        </div>
+
+        <div id="actions-grid" class="actions-grid"></div>
+      </section>
+
+      <!-- Action Logs -->
+      <section class="panel log-panel">
+        <div class="panel-header">
+          <h2>Nhật ký ván đấu</h2>
+        </div>
+        <ul id="action-log-list" class="log-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <!-- TARGET PICKER MODAL -->
+  <div id="modal-target" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 id="target-modal-title">Chọn mục tiêu</h3>
+      <p id="target-modal-subtitle" class="hint"></p>
+      <div id="target-list" class="target-list"></div>
+      <button id="btn-cancel-target" class="btn btn-ghost btn-block">Hủy</button>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="modal-rules" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3>Luật chơi nhanh</h3>
+        <button id="btn-close-rules" class="btn btn-xs btn-ghost">Đóng</button>
+      </div>
+      <div class="rules-content">
+        <p><strong>Mục tiêu:</strong> Mỗi người có 2 xu và 2 lá úp. Người còn ít nhất 1 lá úp cuối cùng sẽ thắng. Có <strong>≥ 10 xu</strong> đầu lượt bắt buộc phải <strong>Đảo chính (7 xu)</strong>.</p>
+        <ul>
+          <li><strong>Công tước (Duke):</strong> +3 xu | Chặn Viện trợ nước ngoài (+2 xu).</li>
+          <li><strong>Sát thủ (Assassin):</strong> Trả 3 xu ám sát 1 lá (hoàn 3 xu nếu bị thách thức và thua; mất luôn nếu bị Bá tước chặn).</li>
+          <li><strong>Đại úy (Captain):</strong> Cướp tối đa 2 xu | Chặn bị cướp.</li>
+          <li><strong>Đại sứ (Ambassador):</strong> Rút 2 lá đổi bài | Chặn bị cướp.</li>
+          <li><strong>Bá tước (Contessa):</strong> Chặn Ám sát nhắm vào bản thân.</li>
+          <li><strong>Thanh tra (Inquisitor):</strong> Đổi 1 lá; hoặc <em>Kiểm tra</em> 1 lá đối thủ (qua bước Thách thức mới soi) rồi chọn giữ nguyên / ép bỏ rút mới / tráo trực tiếp với 1 lá úp của mình; Chặn bị cướp.</li>
+        </ul>
+        <p><strong>Mở rộng Phe phái (Reformation):</strong> Cấm đánh hoặc chặn viện trợ của đồng minh cùng phe (trừ khi cả bàn chỉ còn 1 phe). Có thể trả 1 xu tự đổi phe, 2 xu ép đổi phe người khác, hoặc <strong>Tham nhũng</strong> toàn bộ Quỹ dự trữ bằng tuyên bố <em>không có Công tước</em>.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
+  <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
+    <div class="notes-header">
+      <div>
+        <h3>📝 Ghi chú riêng tư</h3>
+        <p class="hint">Chỉ lưu trên máy bạn (localStorage), không gửi lên server.</p>
+      </div>
+      <button id="btn-close-notes" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="notes-list" class="notes-list"></div>
+    <div class="notes-footer">
+      <button id="btn-clear-notes" class="btn btn-sm btn-danger-outline btn-block">Xóa ghi chú phòng này</button>
+    </div>
+  </aside>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/client.js"></script>
+</body>
+</html>
