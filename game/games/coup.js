@@ -5,6 +5,8 @@ const { createGameEngine } = require('../engine');
 const { PLAYER_LIMITS, getRecommendedCopies, getTotalDeckSize } = require('../rules');
 
 const COUP_EVENTS = [
+  'game:firstPlayerPick',
+  'game:firstPlayerSkipResult',
   'game:action',
   'game:challenge',
   'game:block',
@@ -35,6 +37,7 @@ class CoupGame extends BaseGame {
     room.deck = template.deck;
     room.treasury = template.treasury;
     room.currentTurnIndex = template.currentTurnIndex;
+    room.firstPlayerChallenge = template.firstPlayerChallenge;
     room.pending = template.pending;
     room.winnerId = template.winnerId;
     room.timerEndsAt = template.timerEndsAt;
@@ -67,6 +70,10 @@ class CoupGame extends BaseGame {
 
   handleEvent(room, playerId, eventName, payload = {}) {
     switch (eventName) {
+      case 'game:firstPlayerPick':
+        return this.engine.handleFirstPlayerPick(room, playerId, payload.number);
+      case 'game:firstPlayerSkipResult':
+        return this.engine.handleFirstPlayerSkipResult(room, playerId);
       case 'game:action':
         return this.engine.handleAction(room, playerId, payload.actionId, payload.targetId ?? null);
       case 'game:challenge':

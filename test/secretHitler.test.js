@@ -13,6 +13,8 @@ const {
 
 const FAST_SH_TIMERS = {
   ROLE_REVEAL: 60000,
+  FIRST_PLAYER_PICK: 60000,
+  FIRST_PLAYER_RESULT: 60000,
   NOMINATE: 60000,
   VOTE: 60000,
   VOTE_RESULT: 60000,
@@ -58,16 +60,23 @@ function setupSHGame(t, names, roleAssignment, options = {}) {
     });
   }
 
-  if (options.presidentIndex !== undefined) {
-    room.sh.presidentIndex = options.presidentIndex;
-  }
-
   if (Array.isArray(options.drawPile)) {
     room.sh.drawPile = options.drawPile.slice();
   }
 
   if (!options.stayInReveal) {
     assert.equal(mgr.sh.handleSkipReveal(room, players[0].id).ok, true);
+    assert.equal(room.phase, SH_PHASES.SH_FIRST_PRESIDENT_PICK);
+    players.forEach((p, idx) => {
+      assert.equal(mgr.sh.handleFirstPresidentPick(room, p.id, idx % 10).ok, true);
+    });
+    assert.equal(room.phase, SH_PHASES.SH_FIRST_PRESIDENT_RESULT);
+    assert.equal(mgr.sh.handleSkipFirstPresidentResult(room, players[0].id).ok, true);
+    assert.equal(room.phase, SH_PHASES.SH_NOMINATE);
+  }
+
+  if (options.presidentIndex !== undefined) {
+    room.sh.presidentIndex = options.presidentIndex;
   }
 
   return { mgr, room, players };
@@ -499,6 +508,8 @@ test('9. Lobby election timer config, timeout auto-resolution & RoomManager game
       electionTimerSec: 45,
       timers: {
         ROLE_REVEAL: 40,
+        FIRST_PLAYER_PICK: 40,
+        FIRST_PLAYER_RESULT: 40,
         NOMINATE: 50,
         VOTE: 50,
         VOTE_RESULT: 40,
@@ -507,7 +518,9 @@ test('9. Lobby election timer config, timeout auto-resolution & RoomManager game
   );
 
   assert.equal(room.shConfig.electionTimerSec, 45);
-  // Reveal timed out -> SH_NOMINATE
+  // Reveal timed out -> SH_FIRST_PRESIDENT_PICK -> SH_FIRST_PRESIDENT_RESULT -> SH_NOMINATE
+  assert.equal(await waitForCondition(() => room.phase === SH_PHASES.SH_FIRST_PRESIDENT_PICK), true);
+  assert.equal(await waitForCondition(() => room.phase === SH_PHASES.SH_FIRST_PRESIDENT_RESULT), true);
   assert.equal(await waitForCondition(() => room.phase === SH_PHASES.SH_NOMINATE), true);
 
   // Nominate timed out -> auto-nominated -> SH_VOTE

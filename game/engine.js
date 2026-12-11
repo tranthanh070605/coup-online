@@ -18,9 +18,18 @@ const {
   validateAction,
   getAvailableActionsForPlayer,
 } = require('./rules');
+const {
+  FIRST_PLAYER_TIMERS_MS,
+  createChallengeState,
+  submitPick,
+  resolveChallenge,
+  sanitizeChallengeForPlayer,
+} = require('./firstPlayerChallenge');
 
 function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
   const timers = {
+    FIRST_PLAYER_PICK: timersOverride.FIRST_PLAYER_PICK ?? DEFAULT_TIMERS_MS.FIRST_PLAYER_PICK ?? FIRST_PLAYER_TIMERS_MS.PICK,
+    FIRST_PLAYER_RESULT: timersOverride.FIRST_PLAYER_RESULT ?? DEFAULT_TIMERS_MS.FIRST_PLAYER_RESULT ?? FIRST_PLAYER_TIMERS_MS.RESULT,
     WAITING_ACTION: timersOverride.WAITING_ACTION ?? DEFAULT_TIMERS_MS.WAITING_ACTION,
     REACTION_CHALLENGE: timersOverride.REACTION_CHALLENGE ?? DEFAULT_TIMERS_MS.REACTION_CHALLENGE,
     REACTION_BLOCK: timersOverride.REACTION_BLOCK ?? DEFAULT_TIMERS_MS.REACTION_BLOCK,
@@ -42,6 +51,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       deck: [],
       treasury: 0,
       currentTurnIndex: 0,
+      firstPlayerChallenge: null,
       pending: null,
       winnerId: null,
       logs: [],
@@ -253,6 +263,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     room.deck = buildDeck(room.config.roleMode, room.config.copiesPerRole);
     room.treasury = 0;
     room.winnerId = null;
+    room.firstPlayerChallenge = null;
     room.pending = null;
     room._continuation = null;
     room.logs = [];
@@ -273,12 +284,71 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         : null;
     });
 
-    room.currentTurnIndex = 0;
+    room.currentTurnIndex = -1;
     addLog(
       room,
       `Ván đấu bắt đầu! (${room.players.length} người, ${room.config.roleMode} nhân vật, ${room.config.copiesPerRole} lá/nhân vật, ${room.config.reformation ? 'Bật Phe phái' : 'Tắt Phe phái'}).`,
       'system',
     );
+    startFirstPlayerChallenge(room);
+    return { ok: true };
+  }
+
+  function startFirstPlayerChallenge(room, forcedQuestionId = null) {
+    bumpStep(room);
+    room.phase = PHASES.FIRST_PLAYER_PICK;
+    room.pending = null;
+    room._continuation = null;
+    room.currentTurnIndex = -1;
+    room.firstPlayerChallenge = createChallengeState(room.players, { forcedQuestionId });
+    const q = room.firstPlayerChallenge.question;
+    addLog(room, `🎲 Đấu trí chọn người đi đầu tiên: ${q.icon} ${q.title} (15 giây)!`, 'system');
+
+    scheduleTimeout(room, timers.FIRST_PLAYER_PICK, () => {
+      if (room.phase !== PHASES.FIRST_PLAYER_PICK) return;
+      resolveFirstPlayerChallenge(room);
+    });
+  }
+
+  function handleFirstPlayerPick(room, playerId, number) {
+    if (room.phase !== PHASES.FIRST_PLAYER_PICK || !room.firstPlayerChallenge) {
+      return { ok: false, error: 'Hiện không ở pha chọn số giành lượt đi đầu.' };
+    }
+    const validIds = room.players.map((p) => p.id);
+    const res = submitPick(room.firstPlayerChallenge, playerId, number, validIds);
+    if (!res.ok) return res;
+    if (res.allPicked) {
+      resolveFirstPlayerChallenge(room);
+    }
+    return { ok: true };
+  }
+
+  function resolveFirstPlayerChallenge(room) {
+    if (!room.firstPlayerChallenge) return;
+    bumpStep(room);
+    const result = resolveChallenge(room.firstPlayerChallenge, room.players);
+    room.firstPlayerChallenge.result = result;
+    room.currentTurnIndex = result.winnerIndex;
+    room.phase = PHASES.FIRST_PLAYER_RESULT;
+
+    addLog(room, result.summaryText, 'system');
+    if (result.formulaText) {
+      addLog(room, `📊 ${result.formulaText}`, 'info');
+    }
+
+    scheduleTimeout(room, timers.FIRST_PLAYER_RESULT, () => {
+      if (room.phase !== PHASES.FIRST_PLAYER_RESULT) return;
+      enterWaitingAction(room);
+    });
+  }
+
+  function handleFirstPlayerSkipResult(room, playerId) {
+    if (room.phase !== PHASES.FIRST_PLAYER_RESULT) {
+      return { ok: false, error: 'Hiện không ở màn hình kết quả chọn người đi đầu.' };
+    }
+    if (room.hostId !== playerId) {
+      return { ok: false, error: 'Chỉ chủ phòng mới có thể chuyển nhanh vào lượt 1.' };
+    }
     enterWaitingAction(room);
     return { ok: true };
   }
@@ -294,6 +364,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     room.phase = PHASES.LOBBY;
     room.deck = [];
     room.treasury = 0;
+    room.firstPlayerChallenge = null;
     room.pending = null;
     room._continuation = null;
     room.winnerId = null;
@@ -314,6 +385,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     if (alivePlayers.length <= 1) {
       bumpStep(room);
       room.phase = PHASES.GAME_OVER;
+      room.firstPlayerChallenge = null;
       room.pending = null;
       room._continuation = null;
       room.winnerId = alivePlayers.length === 1 ? alivePlayers[0].id : null;
@@ -329,8 +401,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     if (checkWinner(room)) return;
     bumpStep(room);
     room.phase = PHASES.WAITING_ACTION;
+    room.firstPlayerChallenge = null;
     room.pending = null;
     room._continuation = null;
+    if (room.currentTurnIndex < 0 || room.currentTurnIndex >= room.players.length) {
+      room.currentTurnIndex = 0;
+    }
 
     const actor = room.players[room.currentTurnIndex];
     if (!actor || !actor.alive) {
@@ -1249,7 +1325,9 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
 
   function sanitizeStateForPlayer(room, viewerPlayerId) {
     const currentActor =
-      room.phase !== PHASES.LOBBY && room.players[room.currentTurnIndex]
+      room.phase !== PHASES.LOBBY &&
+      room.phase !== PHASES.FIRST_PLAYER_PICK &&
+      room.players[room.currentTurnIndex]
         ? room.players[room.currentTurnIndex]
         : null;
 
@@ -1272,6 +1350,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       deckCount: room.deck.length,
       currentTurnPlayerId: currentActor ? currentActor.id : null,
       winnerId: room.winnerId,
+      firstPlayerChallenge: sanitizeChallengeForPlayer(
+        room.firstPlayerChallenge,
+        room.phase === PHASES.FIRST_PLAYER_RESULT,
+        viewerPlayerId,
+        room.players.length,
+      ),
       players: room.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -1311,6 +1395,8 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     updateConfig,
     startGame,
     restartToLobby,
+    handleFirstPlayerPick,
+    handleFirstPlayerSkipResult,
     handleAction,
     handlePass,
     handleChallenge,

@@ -6,6 +6,8 @@ const { createGameEngine } = require('../game/engine');
 const { PHASES } = require('../game/rules');
 
 const LONG_TIMERS = {
+  FIRST_PLAYER_PICK: 60000,
+  FIRST_PLAYER_RESULT: 60000,
   WAITING_ACTION: 60000,
   REACTION_CHALLENGE: 60000,
   REACTION_BLOCK: 60000,
@@ -28,6 +30,15 @@ function setupStartedRoom(t, playerNames, { reformation = false } = {}) {
 
   const startRes = engine.startGame(room, players[0].id);
   assert.equal(startRes.ok, true);
+  assert.equal(room.phase, PHASES.FIRST_PLAYER_PICK);
+
+  players.forEach((p, idx) => {
+    const pickRes = engine.handleFirstPlayerPick(room, p.id, idx % 10);
+    assert.equal(pickRes.ok, true);
+  });
+  assert.equal(room.phase, PHASES.FIRST_PLAYER_RESULT);
+  assert.equal(engine.handleFirstPlayerSkipResult(room, players[0].id).ok, true);
+  assert.equal(room.phase, PHASES.WAITING_ACTION);
 
   room.currentTurnIndex = 0;
   return { engine, room, players };

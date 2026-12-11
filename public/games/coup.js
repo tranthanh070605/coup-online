@@ -33,6 +33,8 @@
   };
 
   const PHASE_DURATIONS_MS = {
+    FIRST_PLAYER_PICK: 15000,
+    FIRST_PLAYER_RESULT: 4500,
     WAITING_ACTION: 30000,
     REACTION_CHALLENGE: 7000,
     REACTION_BLOCK: 7000,
@@ -212,6 +214,25 @@
   function renderReactionBanner(state) {
     const phase = state.phase;
     const p = state.pending;
+    const isFpPhase = phase === 'FIRST_PLAYER_PICK' || phase === 'FIRST_PLAYER_RESULT';
+    el.reactionBanner.classList.toggle('fp-banner', isFpPhase);
+
+    if (isFpPhase && state.firstPlayerChallenge && window.FirstPlayerUI) {
+      el.reactionBanner.classList.remove('hidden');
+      window.FirstPlayerUI.renderChallengeControls({
+        titleEl: el.reactionTitle,
+        descEl: el.reactionDesc,
+        controlsEl: el.reactionControls,
+        challenge: state.firstPlayerChallenge,
+        players: state.players,
+        myPlayerId: state.myPlayerId,
+        isHost: state.hostId === state.myPlayerId,
+        roleLabel: 'người đi đầu tiên',
+        onPick: (number) => ctx.emitAck('game:firstPlayerPick', { number }),
+        onSkipResult: () => ctx.emitAck('game:firstPlayerSkipResult', {}),
+      });
+      return;
+    }
 
     if (phase === 'LOBBY' || phase === 'WAITING_ACTION' || phase === 'GAME_OVER' || !p) {
       el.reactionBanner.classList.add('hidden');
@@ -466,7 +487,18 @@
     const isHost = state.hostId === state.myPlayerId;
 
     el.turnBanner.className = 'turn-banner';
-    if (state.phase === 'GAME_OVER') {
+    if (state.phase === 'FIRST_PLAYER_PICK') {
+      el.turnBanner.innerHTML = `<span>🎲 Đang đấu trí chọn người đi đầu tiên...</span><span class="hint">Chọn 1 số 0–9 ở khung trên</span>`;
+    } else if (state.phase === 'FIRST_PLAYER_RESULT') {
+      const firstWinner =
+        state.firstPlayerChallenge && state.firstPlayerChallenge.result
+          ? state.firstPlayerChallenge.result.winnerName
+          : currentActor
+            ? currentActor.name
+            : '...';
+      el.turnBanner.classList.add('my-turn');
+      el.turnBanner.innerHTML = `<span>🏆 Người đi đầu tiên: <strong>${escapeHtml(firstWinner)}</strong> — chuẩn bị vào Lượt 1!</span>`;
+    } else if (state.phase === 'GAME_OVER') {
       el.turnBanner.classList.add('game-over');
       const winner = getPlayerById(state, state.winnerId);
       el.turnBanner.innerHTML = `

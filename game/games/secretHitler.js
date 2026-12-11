@@ -6,6 +6,8 @@ const { SH_LIMITS, createDefaultSHConfig } = require('../secretHitler/rules');
 
 const SECRET_HITLER_EVENTS = [
   'sh:skipReveal',
+  'sh:firstPresidentPick',
+  'sh:skipFirstPresidentResult',
   'sh:nominate',
   'sh:vote',
   'sh:skipVoteResult',
@@ -57,6 +59,10 @@ class SecretHitlerGame extends BaseGame {
     switch (eventName) {
       case 'sh:skipReveal':
         return this.engine.handleSkipReveal(room, playerId);
+      case 'sh:firstPresidentPick':
+        return this.engine.handleFirstPresidentPick(room, playerId, payload.number);
+      case 'sh:skipFirstPresidentResult':
+        return this.engine.handleSkipFirstPresidentResult(room, playerId);
       case 'sh:nominate':
         return this.engine.handleNominate(room, playerId, payload.targetId);
       case 'sh:vote':

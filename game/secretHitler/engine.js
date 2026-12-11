@@ -16,6 +16,13 @@ const {
   createDefaultSHConfig,
   validateSHConfig,
 } = require('./rules');
+const {
+  FIRST_PLAYER_TIMERS_MS,
+  createChallengeState,
+  submitPick,
+  resolveChallenge,
+  sanitizeChallengeForPlayer,
+} = require('../firstPlayerChallenge');
 
 function shuffle(arr) {
   const copy = arr.slice();
@@ -29,6 +36,8 @@ function shuffle(arr) {
 function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {}) {
   const timers = {
     ROLE_REVEAL: timersOverride.ROLE_REVEAL ?? SH_DEFAULT_TIMERS_MS.ROLE_REVEAL,
+    FIRST_PLAYER_PICK: timersOverride.FIRST_PLAYER_PICK ?? SH_DEFAULT_TIMERS_MS.FIRST_PLAYER_PICK ?? FIRST_PLAYER_TIMERS_MS.PICK,
+    FIRST_PLAYER_RESULT: timersOverride.FIRST_PLAYER_RESULT ?? SH_DEFAULT_TIMERS_MS.FIRST_PLAYER_RESULT ?? FIRST_PLAYER_TIMERS_MS.RESULT,
     NOMINATE: timersOverride.NOMINATE,
     VOTE: timersOverride.VOTE,
     VOTE_RESULT: timersOverride.VOTE_RESULT ?? SH_DEFAULT_TIMERS_MS.VOTE_RESULT,
@@ -204,6 +213,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     room.phase = SH_PHASES.GAME_OVER;
     sh.winner = winnerParty;
     sh.winReason = reason;
+    sh.firstPlayerChallenge = null;
     sh.legislative = null;
     sh.pendingPower = null;
     addLog(room, `🏆 KẾT THÚC: ${reason}`, winnerParty === SH_PARTIES.LIBERAL ? 'liberal' : 'fascist');
@@ -236,6 +246,10 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     const sh = room.sh;
     if (!sh) return;
     bumpStep(room);
+    sh.firstPlayerChallenge = null;
+    if (sh.presidentIndex < 0 || sh.presidentIndex >= room.players.length) {
+      sh.presidentIndex = 0;
+    }
     // Ensure current presidentIndex points to an alive player
     if (!room.players[sh.presidentIndex] || !room.players[sh.presidentIndex].alive) {
       advancePresidency(room);
@@ -295,8 +309,6 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       };
     });
 
-    const firstPresidentIndex = Math.floor(Math.random() * n);
-
     room.sh = {
       initialPlayerCount: n,
       boardKey: getBoardKey(n),
@@ -308,13 +320,14 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       electionTracker: 0,
       drawPile: shuffle(createPolicyDeck()),
       discardPile: [],
-      presidentIndex: firstPresidentIndex,
+      presidentIndex: -1,
       specialReturnFromIndex: null,
       nominatedChancellorId: null,
       lastPresidentId: null,
       lastChancellorId: null,
       investigatedIds: [],
       revealReadyIds: [],
+      firstPlayerChallenge: null,
       votes: {},
       lastVoteResult: null,
       legislative: null,
@@ -333,22 +346,78 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     };
 
     room.phase = SH_PHASES.SH_ROLE_REVEAL;
-    const firstPres = room.players[firstPresidentIndex];
     addLog(
       room,
-      `🦅 Ván Secret Hitler (${n} người) bắt đầu! Tổng thống đầu tiên: ${firstPres.name}.`,
+      `🦅 Ván Secret Hitler (${n} người) bắt đầu! Hãy xem vai trò bí mật trước khi đấu trí chọn Tổng thống đầu tiên.`,
       'info',
     );
     pushChatMessage(room, 'table', {
-      text: '🦅 Đã chia xong vai trò bí mật! Phe Phát xít hãy nhận diện đồng đội trước khi Vòng 1 bắt đầu.',
+      text: '🦅 Đã chia xong vai trò bí mật! Phe Phát xít hãy nhận diện đồng đội trước khi thi chọn Tổng thống đầu tiên.',
       system: true,
     });
 
     bumpStep(room);
     schedulePhaseTimer(room, timers.ROLE_REVEAL, () => {
-      startNomination(room);
+      startFirstPresidentChallenge(room);
     });
 
+    return { ok: true };
+  }
+
+  function startFirstPresidentChallenge(room, forcedQuestionId = null) {
+    const sh = room.sh;
+    if (!sh) return;
+    bumpStep(room);
+    sh.presidentIndex = -1;
+    sh.firstPlayerChallenge = createChallengeState(room.players, { forcedQuestionId });
+    room.phase = SH_PHASES.SH_FIRST_PRESIDENT_PICK;
+    const q = sh.firstPlayerChallenge.question;
+    addLog(room, `🎲 Đấu trí chọn Tổng thống đầu tiên: ${q.icon} ${q.title} (15 giây)!`, 'info');
+    schedulePhaseTimer(room, timers.FIRST_PLAYER_PICK, () => {
+      if (room.phase !== SH_PHASES.SH_FIRST_PRESIDENT_PICK) return;
+      resolveFirstPresidentChallenge(room);
+    });
+  }
+
+  function handleFirstPresidentPick(room, playerId, number) {
+    if (!room.sh || room.phase !== SH_PHASES.SH_FIRST_PRESIDENT_PICK || !room.sh.firstPlayerChallenge) {
+      return { ok: false, error: 'Hiện không ở pha chọn số giành ghế Tổng thống đầu tiên.' };
+    }
+    const validIds = room.players.map((p) => p.id);
+    const res = submitPick(room.sh.firstPlayerChallenge, playerId, number, validIds);
+    if (!res.ok) return res;
+    if (res.allPicked) {
+      resolveFirstPresidentChallenge(room);
+    }
+    return { ok: true };
+  }
+
+  function resolveFirstPresidentChallenge(room) {
+    const sh = room.sh;
+    if (!sh || !sh.firstPlayerChallenge) return;
+    bumpStep(room);
+    const result = resolveChallenge(sh.firstPlayerChallenge, room.players);
+    sh.firstPlayerChallenge.result = result;
+    sh.presidentIndex = result.winnerIndex;
+    room.phase = SH_PHASES.SH_FIRST_PRESIDENT_RESULT;
+
+    addLog(room, result.summaryText, 'info');
+    addLog(room, `👑 Tổng thống đầu tiên của ván đấu: ${result.winnerName}!`, 'info');
+
+    schedulePhaseTimer(room, timers.FIRST_PLAYER_RESULT, () => {
+      if (room.phase !== SH_PHASES.SH_FIRST_PRESIDENT_RESULT) return;
+      startNomination(room);
+    });
+  }
+
+  function handleSkipFirstPresidentResult(room, playerId) {
+    if (!room.sh || room.phase !== SH_PHASES.SH_FIRST_PRESIDENT_RESULT) {
+      return { ok: false, error: 'Hiện không ở màn hình kết quả chọn Tổng thống đầu tiên.' };
+    }
+    if (room.hostId !== playerId) {
+      return { ok: false, error: 'Chỉ chủ phòng mới có thể chuyển nhanh sang Vòng 1.' };
+    }
+    startNomination(room);
     return { ok: true };
   }
 
@@ -360,14 +429,14 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       return { ok: false, error: 'Người chơi không thuộc phòng.' };
     }
     if (playerId === room.hostId) {
-      startNomination(room);
+      startFirstPresidentChallenge(room);
       return { ok: true };
     }
     if (!room.sh.revealReadyIds.includes(playerId)) {
       room.sh.revealReadyIds.push(playerId);
     }
     if (room.sh.revealReadyIds.length >= room.players.length) {
-      startNomination(room);
+      startFirstPresidentChallenge(room);
     }
     return { ok: true };
   }
@@ -1162,6 +1231,12 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       revealReadyIds: sh.revealReadyIds.slice(),
       votedCount: Object.keys(sh.votes).length,
       lastVoteResult: sh.lastVoteResult,
+      firstPlayerChallenge: sanitizeChallengeForPlayer(
+        sh.firstPlayerChallenge,
+        room.phase === SH_PHASES.SH_FIRST_PRESIDENT_RESULT,
+        viewerPlayerId,
+        room.players.length,
+      ),
       vetoUnlocked: sh.fascistPolicies >= 5,
       hitlerDangerZone: sh.fascistPolicies >= 3,
       electionTimerSec: room.shConfig ? room.shConfig.electionTimerSec : 60,
@@ -1196,6 +1271,8 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     startGame,
     restartToLobby,
     handleSkipReveal,
+    handleFirstPresidentPick,
+    handleSkipFirstPresidentResult,
     handleNominate,
     handleVote,
     handleSkipVoteResult,

@@ -32,6 +32,8 @@
 
   const SH_PHASE_DURATIONS_MS = {
     SH_ROLE_REVEAL: 12000,
+    SH_FIRST_PRESIDENT_PICK: 15000,
+    SH_FIRST_PRESIDENT_RESULT: 4500,
     SH_NOMINATE: 60000,
     SH_VOTE: 60000,
     SH_VOTE_RESULT: 4500,
@@ -278,11 +280,29 @@
     const isPres = state.presidentId === state.myPlayerId;
     const isChan = state.chancellorId === state.myPlayerId;
 
-    banner.className = `sh-action-banner${phase === 'GAME_OVER' ? ' game-over' : phase.startsWith('SH_EXEC_') ? ' exec' : ''}`;
+    const isFpPhase =
+      phase === 'SH_FIRST_PRESIDENT_PICK' || phase === 'SH_FIRST_PRESIDENT_RESULT';
+    banner.className = `sh-action-banner${phase === 'GAME_OVER' ? ' game-over' : phase.startsWith('SH_EXEC_') ? ' exec' : ''}${isFpPhase ? ' fp-banner' : ''}`;
     const showTimer = Boolean(state.timerEndsAt);
     timerTrack.classList.toggle('hidden', !showTimer);
     timerText.classList.toggle('hidden', !showTimer);
     controlsEl.innerHTML = '';
+
+    if (isFpPhase && state.firstPlayerChallenge && window.FirstPlayerUI) {
+      window.FirstPlayerUI.renderChallengeControls({
+        titleEl,
+        descEl,
+        controlsEl,
+        challenge: state.firstPlayerChallenge,
+        players: state.players,
+        myPlayerId: state.myPlayerId,
+        isHost,
+        roleLabel: 'Tổng thống đầu tiên',
+        onPick: (number) => ctx.emitAck('sh:firstPresidentPick', { number }),
+        onSkipResult: () => ctx.emitAck('sh:skipFirstPresidentResult', {}),
+      });
+      return;
+    }
 
     if (phase === 'SH_ROLE_REVEAL') {
       const myRole = SH_ROLES[(state.myState && state.myState.role) || 'LIBERAL'];
@@ -293,7 +313,7 @@
       btn.type = 'button';
       btn.className = 'btn btn-primary btn-sm';
       btn.textContent = isHost
-        ? 'Bắt đầu Vòng 1 ngay'
+        ? 'Đấu trí chọn Tổng thống ngay'
         : alreadyReady
           ? `Đã sẵn sàng (${state.revealReadyIds.length}/${state.players.length})`
           : 'Đã xem xong vai';
@@ -610,7 +630,9 @@
     document.getElementById('sh-alive-count').textContent = `${state.aliveCount}/${state.players.length}`;
     document.getElementById('sh-gov-hint').textContent = chan
       ? `TT: ${pres ? pres.name : '—'} • Thủ tướng: ${chan.name}`
-      : `Tổng thống: ${pres ? pres.name : '—'}`;
+      : pres
+        ? `Tổng thống: ${pres.name}`
+        : 'Tổng thống: Chưa xác định';
 
     state.players.forEach((p, idx) => {
       const card = document.createElement('div');
@@ -823,6 +845,10 @@
       phasePill.textContent = state.winner === 'LIBERAL' ? '🕊️ Tự do thắng' : '🦅 Phát xít thắng';
     } else if (state.phase === 'SH_ROLE_REVEAL') {
       phasePill.textContent = '🎭 Nhận vai';
+    } else if (state.phase === 'SH_FIRST_PRESIDENT_PICK') {
+      phasePill.textContent = '🎲 Chọn Tổng thống';
+    } else if (state.phase === 'SH_FIRST_PRESIDENT_RESULT') {
+      phasePill.textContent = '👑 Kết quả Tổng thống';
     } else {
       phasePill.textContent = `🦅 Vòng ${state.round}`;
     }

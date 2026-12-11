@@ -1930,3 +1930,206 @@ input[type="text"]:focus {
 .log-item.danger {
   border-left-color: #f43f5e;
 }
+
+/* =========================================================
+   First-Player Mind-Game Mini-Game UI (0-9)
+   ========================================================= */
+
+.fp-banner {
+  border-color: #a855f7 !important;
+  background: linear-gradient(135deg, #1e1b4b, #0f172a) !important;
+}
+
+.fp-progress-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  margin-bottom: 8px;
+}
+
+.fp-progress-count {
+  color: #e9d5ff;
+}
+
+.fp-player-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.fp-chip {
+  font-size: 0.76rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: var(--muted);
+}
+
+.fp-chip.picked {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #a7f3d0;
+  font-weight: 600;
+}
+
+.fp-picked-note {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #a7f3d0;
+  font-size: 0.86rem;
+  margin-bottom: 10px;
+}
+
+.fp-num-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+@media (min-width: 680px) {
+  .fp-num-grid {
+    grid-template-columns: repeat(10, 1fr);
+  }
+}
+
+.fp-num-btn {
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(168, 85, 247, 0.45);
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font-size: 1.25rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.fp-num-btn:hover:not(:disabled) {
+  background: rgba(168, 85, 247, 0.25);
+  border-color: #c084fc;
+  transform: translateY(-1px);
+}
+
+.fp-num-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.fp-num-btn.selected {
+  background: linear-gradient(160deg, #9333ea, #6b21a8);
+  border-color: #e9d5ff;
+  color: #fff;
+  box-shadow: 0 0 0 2px rgba(233, 213, 255, 0.3);
+}
+
+.fp-num-btn:disabled:not(.selected) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fp-formula-pill {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  color: #e9d5ff;
+  font-size: 0.84rem;
+  margin-bottom: 8px;
+}
+
+.fp-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.fp-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 0.84rem;
+}
+
+.fp-row.is-winner {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #34d399;
+}
+
+.fp-row.is-eliminated {
+  opacity: 0.65;
+}
+
+.fp-row-left,
+.fp-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fp-row-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.fp-num-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(168, 85, 247, 0.25);
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #f3e8ff;
+}
+
+.fp-row.is-winner .fp-num-pill {
+  background: #10b981;
+  border-color: #6ee7b7;
+  color: #022c22;
+}
+
+.fp-player-name {
+  font-weight: 700;
+}
+
+.fp-time {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.fp-status-tag {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.85);
+}
+
+.fp-row.is-winner .fp-status-tag {
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+}
+
+.fp-result-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  width: 100%;
+}

@@ -427,6 +427,7 @@
 
       <div id="rules-content-coup" class="rules-content hidden">
         <p><strong>Mục tiêu (2–8 người):</strong> Mỗi người bắt đầu với 2 xu và 2 lá bài úp. Người còn ít nhất 1 lá úp cuối cùng sẽ thắng. Có <strong>≥ 10 xu</strong> đầu lượt bắt buộc phải <strong>Đảo chính (7 xu)</strong>.</p>
+        <p><strong>Giành lượt đi đầu tiên:</strong> Đầu ván cả bàn có <strong>15 giây</strong> trả lời 1 câu hỏi đấu trí chọn số <code>0–9</code> (nếu hòa, người bấm nhanh hơn thắng) để quyết định ai đi lượt đầu.</p>
         <p><strong>Hành động cơ bản:</strong> <strong>Thu nhập</strong> (+1 xu, không thể chặn/thách thức) • <strong>Viện trợ</strong> (+2 xu, bị Công tước chặn) • <strong>Đảo chính</strong> (trả 7 xu ép 1 đối thủ mất 1 lá, không thể chặn/thách thức).</p>
         <p><strong>Chế độ nhân vật:</strong> <em>5 nhân vật</em> gồm 5 vai cơ bản (bỏ Thanh tra); <em>6 nhân vật</em> thêm Thanh tra dùng song song với Đại sứ.</p>
         <ul>
@@ -441,7 +442,7 @@
       </div>
 
       <div id="rules-content-secret-hitler" class="rules-content hidden">
-        <p><strong>Tổng quan (5–10 người):</strong> Chia ngẫu nhiên vào 2 phe: <strong>Phe Tự do</strong> và <strong>Phe Phát xít</strong> (trong đó có 1 <strong>Secret Hitler</strong>). Bộ bài Chính sách gồm <strong>17 lá</strong> (6 Tự do, 11 Phát xít).</p>
+        <p><strong>Tổng quan (5–10 người):</strong> Chia ngẫu nhiên vào 2 phe: <strong>Phe Tự do</strong> và <strong>Phe Phát xít</strong> (trong đó có 1 <strong>Secret Hitler</strong>). Bộ bài Chính sách gồm <strong>17 lá</strong> (6 Tự do, 11 Phát xít). Sau khi xem vai, cả bàn đấu trí <strong>15 giây</strong> chọn số <code>0–9</code> để quyết định Tổng thống đầu tiên (hòa ưu tiên bấm nhanh hơn).</p>
         <ul>
           <li><strong>5–6 người:</strong> Hitler và Phát xít đều biết mặt nhau.</li>
           <li><strong>7–10 người:</strong> Chỉ Phát xít biết Hitler là ai; Hitler <em>không</em> biết đồng đội Phát xít.</li>
@@ -521,6 +522,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/games/registry.js"></script>
+  <script src="/games/firstPlayerUi.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>
