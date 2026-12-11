@@ -1,7 +1,7 @@
 'use strict';
 
 const PLAYER_LIMITS = Object.freeze({
-  MIN: 4,
+  MIN: 2,
   MAX: 8,
 });
 
@@ -46,7 +46,7 @@ const ROLES = Object.freeze({
 
 const ROLE_MODES = Object.freeze({
   6: Object.freeze(['DUKE', 'ASSASSIN', 'CAPTAIN', 'AMBASSADOR', 'CONTESSA', 'INQUISITOR']),
-  5: Object.freeze(['DUKE', 'ASSASSIN', 'CAPTAIN', 'CONTESSA', 'INQUISITOR']),
+  5: Object.freeze(['DUKE', 'ASSASSIN', 'CAPTAIN', 'AMBASSADOR', 'CONTESSA']),
 });
 
 const FACTIONS = Object.freeze({
@@ -170,7 +170,7 @@ const ACTIONS = Object.freeze({
     claimRole: 'AMBASSADOR',
     blockableBy: [],
     reformationOnly: false,
-    roleMode6Only: true,
+    roleMode6Only: false,
     reverseChallenge: false,
   }),
   EXCHANGE_INQUISITOR: Object.freeze({
@@ -183,7 +183,7 @@ const ACTIONS = Object.freeze({
     claimRole: 'INQUISITOR',
     blockableBy: [],
     reformationOnly: false,
-    roleMode6Only: false,
+    roleMode6Only: true,
     reverseChallenge: false,
   }),
   EXAMINE: Object.freeze({
@@ -196,7 +196,7 @@ const ACTIONS = Object.freeze({
     claimRole: 'INQUISITOR',
     blockableBy: [],
     reformationOnly: false,
-    roleMode6Only: false,
+    roleMode6Only: true,
     reverseChallenge: false,
   }),
   CONVERT_SELF: Object.freeze({
@@ -241,7 +241,7 @@ const ACTIONS = Object.freeze({
 });
 
 /**
- * Suggest 3 copies/role for 4-6 players, 4 copies/role for 7-8 players.
+ * Suggest 3 copies/role for 2-6 players, 4 copies/role for 7-8 players.
  */
 function getRecommendedCopies(playerCount) {
   return playerCount >= 7 ? 4 : 3;
@@ -362,7 +362,7 @@ function validateAction(state, actorId, actionId, targetId = null) {
   }
 
   if (def.roleMode6Only && state.config.roleMode !== 6) {
-    return { valid: false, reason: 'Chế độ 5 nhân vật không có Đại sứ.' };
+    return { valid: false, reason: 'Chế độ 5 nhân vật không có Thanh tra.' };
   }
 
   if (def.reformationOnly && !state.config.reformation) {

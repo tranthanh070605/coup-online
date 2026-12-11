@@ -14,7 +14,7 @@
 
 ## 2. Bản đồ File (File Map)
 - `server.js` (319 dòng): Express static (`public/`), `GET /health` (`{"ok":true}`), Socket.IO (`cors: '*'`), lưu `rooms` (`Map<code, room>`) và `socketMeta` (`Map<socketId, {roomCode, playerId}>`). `broadcastRoom()` gửi `sanitizeStateForPlayer()` riêng cho từng người. Dọn phòng vắng mỗi 60s (5 phút nếu `LOBBY`, 30 phút nếu đang chơi).
-- `game/rules.js` (478 dòng): Hằng số & hàm kiểm tra luật thuần túy (pure functions): `PLAYER_LIMITS` (4–8), `ROLES` (6 vai), `ROLE_MODES` (5 hoặc 6 vai), `FACTIONS`, `PHASES` (9 pha), `DEFAULT_TIMERS_MS`, `ACTIONS` (12 hành động), `buildDeck`/`shuffle`, `isAllAliveSameFaction`, `canTargetHostile`, `canBlockForeignAid`, `getValidBlockRoles`, `getValidTargetsForAction`, `validateAction`, `getAvailableActionsForPlayer`.
+- `game/rules.js` (478 dòng): Hằng số & hàm kiểm tra luật thuần túy (pure functions): `PLAYER_LIMITS` (2–8), `ROLES` (6 vai), `ROLE_MODES` (5 hoặc 6 vai), `FACTIONS`, `PHASES` (9 pha), `DEFAULT_TIMERS_MS`, `ACTIONS` (12 hành động), `buildDeck`/`shuffle`, `isAllAliveSameFaction`, `canTargetHostile`, `canBlockForeignAid`, `getValidBlockRoles`, `getValidTargetsForAction`, `validateAction`, `getAvailableActionsForPlayer`.
 - `game/engine.js` (1286 dòng): State machine điều phối phòng & ván đấu (`createGameEngine(onStateChange, timersOverride)`). Quản lý timer, khóa chống race condition (`_stepSeq`/`bumpStep`), callback nối pha (`_continuation`), và lọc dữ liệu mật (`sanitizeStateForPlayer`, `sanitizePendingForPlayer`).
 - `public/client.js` (948 dòng): IIFE vanilla JS, kết nối `io()`, tự reconnect bằng `localStorage['coup_session']`, ghi chú cá nhân client-only ở `localStorage['coup_notes_<CODE>']`, đồng bộ đếm ngược bằng `serverOffsetMs`, render 3 view (`home`/`lobby`/`game`), sticky `reaction-banner`, modal chọn mục tiêu/luật, drawer ghi chú.
 - `public/index.html` (223 dòng) & `public/style.css` (921 dòng): Giao diện responsive mobile + desktop.
@@ -23,7 +23,7 @@
 - **Schema `room`:** `code`, `hostId`, `phase`, `config` (`roleMode: 5|6`, `copiesPerRole: 3|4`, `manualCopies`, `reformation`), `players`, `deck`, `treasury`, `currentTurnIndex`, `pending`, `winnerId`, `logs` (giữ tối đa 80, gửi client 30), `timerEndsAt`, `_timerHandle`, `_stepSeq`, `_continuation`.
 - **Schema `player`:** `id`, `token`, `socketId`, `name` (max 20 ký tự), `coins`, `faction` (`LOYALIST` | `REFORMIST` | `null`), `cards` (`[{ role, revealed }]`), `alive`, `connected`.
 - **9 `PHASES` & Timeout mặc định:**
-  - `LOBBY`: Chờ đủ 4–8 người, chủ phòng chỉnh config, kick, bắt đầu.
+  - `LOBBY`: Chờ đủ 2–8 người, chủ phòng chỉnh config, kick, bắt đầu.
   - `WAITING_ACTION` (30s): Hết giờ tự `COUP` mục tiêu hợp lệ đầu tiên nếu `>= 10` xu, ngược lại tự `INCOME`.
   - `REACTION_CHALLENGE` (7s): Thách thức hành động hoặc thách thức pha chặn; hết giờ hoặc tất cả `eligibleIds` bấm `pass` → `resolveUnchallenged()`.
   - `REACTION_BLOCK` (7s): Chặn `FOREIGN_AID` / `ASSASSINATE` / `STEAL`; hết giờ hoặc tất cả pass → `executeAction()`.
@@ -36,7 +36,7 @@
   - Thực thi ngay (không challenge/block): `INCOME` (+1), `CONVERT_SELF` (-1 vào `treasury`), `CONVERT_OTHER` (-2 vào `treasury`, được phép chọn cả người cùng phe), `COUP` (-7, bắt buộc khi `>= 10` xu).
   - Chỉ Block: `FOREIGN_AID` (+2, mọi người sống khác phe có thể chặn bằng `DUKE`).
   - Challenge → Block: `ASSASSINATE` (-3, `CONTESSA` của target chặn; **hoàn 3 xu nếu bị challenge thua**, **mất luôn 3 xu nếu bị chặn**), `STEAL` (tối đa 2 xu từ target có `>= 1` xu, target chặn bằng `CAPTAIN`/`AMBASSADOR`/`INQUISITOR`).
-  - Chỉ Challenge: `TAX` (+3, `DUKE`), `EXCHANGE_AMBASSADOR` (chỉ `roleMode === 6`), `EXCHANGE_INQUISITOR`, `EXAMINE` (`INQUISITOR`), `EMBEZZLE` (chỉ khi bật `reformation` & `treasury > 0`; `reverseChallenge: true` khai `NO_DUKE`: có Duke thì tự lật Duke & giữ nguyên Quỹ; không có Duke thì lật cả tay đổi bài mới + lấy hết Quỹ + kẻ thách thức mất 1 lá).
+  - Chỉ Challenge: `TAX` (+3, `DUKE`), `EXCHANGE_AMBASSADOR`, `EXCHANGE_INQUISITOR` (chỉ `roleMode === 6`), `EXAMINE` (`INQUISITOR`, chỉ `roleMode === 6`), `EMBEZZLE` (chỉ khi bật `reformation` & `treasury > 0`; `reverseChallenge: true` khai `NO_DUKE`: có Duke thì tự lật Duke & giữ nguyên Quỹ; không có Duke thì lật cả tay đổi bài mới + lấy hết Quỹ + kẻ thách thức mất 1 lá).
 - **Invariants quan trọng:**
   - Mọi chuyển pha/xử lý bất đồng bộ đều gọi `bumpStep(room)` để tăng `_stepSeq` và hủy timer cũ, chống double-challenge/timer trễ.
   - Sau khi `promptLoseCard` xong, `handleLoseCard` kiểm tra `checkWinner` rồi mới chạy `_continuation()`.
@@ -50,7 +50,7 @@
 
 ## 5. Điểm dễ vấp khi sửa code (Gotchas)
 - `ROLES`, `FACTIONS`, `PHASE_DURATIONS_MS` đang khai báo song song ở cả `game/rules.js` và `public/client.js` → thêm vai trò, phe hoặc đổi timer phải sửa cả 2 file.
-- Giới hạn `4–8` người có trong `PLAYER_LIMITS` (`game/rules.js`) và đang hardcode số `4` / `8` ở `public/client.js` (`renderLobby`) + `public/index.html`.
+- Giới hạn `2–8` người có trong `PLAYER_LIMITS` (`game/rules.js`), `MIN_PLAYERS`/`MAX_PLAYERS` (`public/client.js`) và phần hiển thị ở `public/index.html`.
 - State nằm trên RAM nên server restart/redeploy (hoặc Render Free sleep sau 15 phút không có ai truy cập) sẽ xóa các phòng đang mở.
 
 ## 6. Nhật ký phiên 2026-12-10

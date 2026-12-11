@@ -95,6 +95,9 @@ body {
   background: transparent;
   border-color: var(--border);
 }
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.1);
+}
 
 .btn-danger-outline {
   background: transparent;
@@ -210,6 +213,9 @@ input[type="text"]:focus {
 }
 .join-row button {
   white-space: nowrap;
+}
+.home-rules-btn {
+  margin-top: 14px;
 }
 
 /* Topbar & Panels */

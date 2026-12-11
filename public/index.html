@@ -14,7 +14,7 @@
     <div class="home-card">
       <div class="brand-badge">COUP ONLINE</div>
       <h1>Coup: Phe Phái &amp; Thanh Tra</h1>
-      <p class="subtitle">Chơi cùng bạn bè (4–8 người), tối ưu cho điện thoại &amp; máy tính.</p>
+      <p class="subtitle">Chơi cùng bạn bè (2–8 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
         <label for="input-player-name">Tên của bạn</label>
@@ -29,6 +29,8 @@
         <input id="input-room-code" type="text" maxlength="8" placeholder="MÃ PHÒNG" autocomplete="off" />
         <button id="btn-join-room" class="btn btn-secondary btn-lg">Vào phòng</button>
       </div>
+
+      <button type="button" id="btn-open-rules-home" class="btn btn-ghost btn-block home-rules-btn" data-open-rules>📖 Đọc luật chơi</button>
     </div>
   </main>
 
@@ -40,6 +42,7 @@
         <button id="btn-copy-code" class="btn btn-xs btn-ghost">Sao chép mã</button>
       </div>
       <div class="topbar-right">
+        <button type="button" id="btn-open-rules-lobby" class="btn btn-xs btn-ghost" data-open-rules>📖 Luật</button>
         <button id="btn-leave-lobby" class="btn btn-xs btn-danger-outline">Rời phòng</button>
       </div>
     </header>
@@ -48,7 +51,7 @@
       <section class="panel">
         <div class="panel-header">
           <h2>Người chơi (<span id="lobby-player-count">0</span>/8)</h2>
-          <span class="hint" id="lobby-min-hint">Cần tối thiểu 4 người</span>
+          <span class="hint" id="lobby-min-hint">Cần tối thiểu 2 người</span>
         </div>
         <ul id="lobby-player-list" class="player-list"></ul>
       </section>
@@ -74,7 +77,7 @@
               <span class="rec-tag" id="rec-tag-4">Đề xuất</span>
             </button>
           </div>
-          <p class="config-note" id="cfg-copies-note">4–6 người đề xuất 3 lá/nhân vật; 7–8 người đề xuất 4 lá/nhân vật.</p>
+          <p class="config-note" id="cfg-copies-note">2–6 người đề xuất 3 lá/nhân vật; 7–8 người đề xuất 4 lá/nhân vật.</p>
           <button type="button" id="btn-use-recommended" class="btn btn-xs btn-ghost hidden">Dùng lại mức Đề xuất</button>
         </div>
 
@@ -82,7 +85,7 @@
           <div class="config-label"><span>Chế độ nhân vật</span></div>
           <div class="seg-group" id="cfg-rolemode-group">
             <button type="button" class="seg-btn" data-rolemode="6">6 nhân vật (Có Đại sứ + Thanh tra)</button>
-            <button type="button" class="seg-btn" data-rolemode="5">5 nhân vật (Thay Đại sứ bằng Thanh tra)</button>
+            <button type="button" class="seg-btn" data-rolemode="5">5 nhân vật (Bỏ Thanh tra)</button>
           </div>
         </div>
 
@@ -95,7 +98,7 @@
         </div>
 
         <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" disabled>
-          Bắt đầu game (Cần đủ 4 người)
+          Bắt đầu game (Cần đủ 2 người)
         </button>
       </section>
     </div>
@@ -111,7 +114,7 @@
       </div>
       <div class="topbar-right">
         <button id="btn-toggle-notes" class="btn btn-sm btn-secondary">📝 Ghi chú</button>
-        <button id="btn-open-rules" class="btn btn-sm btn-ghost">📖 Luật</button>
+        <button type="button" id="btn-open-rules" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
       </div>
     </header>
 
@@ -188,14 +191,16 @@
         <button id="btn-close-rules" class="btn btn-xs btn-ghost">Đóng</button>
       </div>
       <div class="rules-content">
-        <p><strong>Mục tiêu:</strong> Mỗi người có 2 xu và 2 lá úp. Người còn ít nhất 1 lá úp cuối cùng sẽ thắng. Có <strong>≥ 10 xu</strong> đầu lượt bắt buộc phải <strong>Đảo chính (7 xu)</strong>.</p>
+        <p><strong>Mục tiêu (2–8 người):</strong> Mỗi người bắt đầu với 2 xu và 2 lá bài úp. Người còn ít nhất 1 lá úp cuối cùng sẽ thắng. Có <strong>≥ 10 xu</strong> đầu lượt bắt buộc phải <strong>Đảo chính (7 xu)</strong>.</p>
+        <p><strong>Hành động cơ bản:</strong> <strong>Thu nhập</strong> (+1 xu, không thể chặn/thách thức) • <strong>Viện trợ</strong> (+2 xu, bị Công tước chặn) • <strong>Đảo chính</strong> (trả 7 xu ép 1 đối thủ mất 1 lá, không thể chặn/thách thức).</p>
+        <p><strong>Chế độ nhân vật:</strong> <em>5 nhân vật</em> gồm 5 vai cơ bản (bỏ Thanh tra); <em>6 nhân vật</em> thêm Thanh tra dùng song song với Đại sứ.</p>
         <ul>
           <li><strong>Công tước (Duke):</strong> +3 xu | Chặn Viện trợ nước ngoài (+2 xu).</li>
           <li><strong>Sát thủ (Assassin):</strong> Trả 3 xu ám sát 1 lá (hoàn 3 xu nếu bị thách thức và thua; mất luôn nếu bị Bá tước chặn).</li>
           <li><strong>Đại úy (Captain):</strong> Cướp tối đa 2 xu | Chặn bị cướp.</li>
           <li><strong>Đại sứ (Ambassador):</strong> Rút 2 lá đổi bài | Chặn bị cướp.</li>
           <li><strong>Bá tước (Contessa):</strong> Chặn Ám sát nhắm vào bản thân.</li>
-          <li><strong>Thanh tra (Inquisitor):</strong> Đổi 1 lá; hoặc <em>Kiểm tra</em> 1 lá đối thủ (qua bước Thách thức mới soi) rồi chọn giữ nguyên / ép bỏ rút mới / tráo trực tiếp với 1 lá úp của mình; Chặn bị cướp.</li>
+          <li><strong>Thanh tra (Inquisitor — chỉ chế độ 6 nhân vật):</strong> Đổi 1 lá; hoặc <em>Kiểm tra</em> 1 lá đối thủ (qua bước Thách thức mới soi) rồi chọn giữ nguyên / ép bỏ rút mới / tráo trực tiếp với 1 lá úp của mình; Chặn bị cướp.</li>
         </ul>
         <p><strong>Mở rộng Phe phái (Reformation):</strong> Cấm đánh hoặc chặn viện trợ của đồng minh cùng phe (trừ khi cả bàn chỉ còn 1 phe). Có thể trả 1 xu tự đổi phe, 2 xu ép đổi phe người khác, hoặc <strong>Tham nhũng</strong> toàn bộ Quỹ dự trữ bằng tuyên bố <em>không có Công tước</em>.</p>
       </div>

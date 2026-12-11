@@ -3,6 +3,8 @@
 
   const SESSION_KEY = 'coup_session';
   const NOTES_PREFIX = 'coup_notes_';
+  const MIN_PLAYERS = 2;
+  const MAX_PLAYERS = 8;
 
   const ROLES = {
     DUKE: { id: 'DUKE', name: 'Công tước', color: '#a855f7', shortDesc: 'Thu thuế +3 xu; Chặn Viện trợ.' },
@@ -87,7 +89,6 @@
     gameTreasuryPill: document.getElementById('game-treasury-pill'),
     gameTreasury: document.getElementById('game-treasury'),
     btnToggleNotes: document.getElementById('btn-toggle-notes'),
-    btnOpenRules: document.getElementById('btn-open-rules'),
 
     reactionBanner: document.getElementById('reaction-banner'),
     reactionTitle: document.getElementById('reaction-title'),
@@ -274,11 +275,23 @@
     el.modalTarget.classList.add('hidden');
   });
 
-  el.btnOpenRules.addEventListener('click', () => {
-    el.modalRules.classList.remove('hidden');
+  document.querySelectorAll('[data-open-rules]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      el.modalRules.classList.remove('hidden');
+    });
   });
   el.btnCloseRules.addEventListener('click', () => {
     el.modalRules.classList.add('hidden');
+  });
+  el.modalRules.addEventListener('click', (e) => {
+    if (e.target === el.modalRules) {
+      el.modalRules.classList.add('hidden');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !el.modalRules.classList.contains('hidden')) {
+      el.modalRules.classList.add('hidden');
+    }
   });
 
   // ---- Private Notes (Client-only localStorage) ----
@@ -303,7 +316,7 @@
     if (!state || state.config.roleMode === 6) {
       return ['DUKE', 'ASSASSIN', 'CAPTAIN', 'AMBASSADOR', 'CONTESSA', 'INQUISITOR'];
     }
-    return ['DUKE', 'ASSASSIN', 'CAPTAIN', 'CONTESSA', 'INQUISITOR'];
+    return ['DUKE', 'ASSASSIN', 'CAPTAIN', 'AMBASSADOR', 'CONTESSA'];
   }
 
   function renderNotesDrawer(force = false) {
@@ -427,8 +440,8 @@
     el.lobbyRoomCode.textContent = state.code;
     el.lobbyPlayerCount.textContent = state.players.length;
     el.lobbyMinHint.textContent =
-      state.players.length < 4
-        ? `Cần thêm ${4 - state.players.length} người để bắt đầu`
+      state.players.length < MIN_PLAYERS
+        ? `Cần thêm ${MIN_PLAYERS - state.players.length} người để bắt đầu`
         : 'Đã đủ người để bắt đầu!';
     el.lobbyHostBadge.textContent = isHost ? 'Bạn là chủ phòng' : 'Chờ chủ phòng bắt đầu';
 
@@ -483,12 +496,12 @@
       btn.disabled = !isHost;
     });
 
-    const canStart = isHost && state.players.length >= 4 && state.players.length <= 8;
+    const canStart = isHost && state.players.length >= MIN_PLAYERS && state.players.length <= MAX_PLAYERS;
     el.btnStartGame.disabled = !canStart;
     if (!isHost) {
       el.btnStartGame.textContent = 'Chờ chủ phòng bắt đầu game...';
-    } else if (state.players.length < 4) {
-      el.btnStartGame.textContent = `Bắt đầu game (Cần đủ 4 người — hiện ${state.players.length}/4)`;
+    } else if (state.players.length < MIN_PLAYERS) {
+      el.btnStartGame.textContent = `Bắt đầu game (Cần đủ ${MIN_PLAYERS} người — hiện ${state.players.length}/${MIN_PLAYERS})`;
     } else {
       el.btnStartGame.textContent = `Bắt đầu game (${state.players.length} người)`;
     }
