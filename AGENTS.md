@@ -12,12 +12,20 @@
   2. `git add . && git commit -m "..." && git push origin main`.
   3. Render tự động build và cập nhật bản live sau ~1–2 phút.
 
-## 2. Bản đồ File (File Map)
-- `server.js` (319 dòng): Express static (`public/`), `GET /health` (`{"ok":true}`), Socket.IO (`cors: '*'`), lưu `rooms` (`Map<code, room>`) và `socketMeta` (`Map<socketId, {roomCode, playerId}>`). `broadcastRoom()` gửi `sanitizeStateForPlayer()` riêng cho từng người. Dọn phòng vắng mỗi 60s (5 phút nếu `LOBBY`, 30 phút nếu đang chơi).
-- `game/rules.js` (478 dòng): Hằng số & hàm kiểm tra luật thuần túy (pure functions): `PLAYER_LIMITS` (2–8), `ROLES` (6 vai), `ROLE_MODES` (5 hoặc 6 vai), `FACTIONS`, `PHASES` (9 pha), `DEFAULT_TIMERS_MS`, `ACTIONS` (12 hành động), `buildDeck`/`shuffle`, `isAllAliveSameFaction`, `canTargetHostile`, `canBlockForeignAid`, `getValidBlockRoles`, `getValidTargetsForAction`, `validateAction`, `getAvailableActionsForPlayer`.
-- `game/engine.js` (1286 dòng): State machine điều phối phòng & ván đấu (`createGameEngine(onStateChange, timersOverride)`). Quản lý timer, khóa chống race condition (`_stepSeq`/`bumpStep`), callback nối pha (`_continuation`), và lọc dữ liệu mật (`sanitizeStateForPlayer`, `sanitizePendingForPlayer`).
-- `public/client.js` (948 dòng): IIFE vanilla JS, kết nối `io()`, tự reconnect bằng `localStorage['coup_session']`, ghi chú cá nhân client-only ở `localStorage['coup_notes_<CODE>']`, đồng bộ đếm ngược bằng `serverOffsetMs`, render 3 view (`home`/`lobby`/`game`), sticky `reaction-banner`, modal chọn mục tiêu/luật, drawer ghi chú.
-- `public/index.html` (223 dòng) & `public/style.css` (921 dòng): Giao diện responsive mobile + desktop.
+## 2. Bản đồ File & Kiến trúc Plugin (File Map)
+- `server.js`: Express static (`public/`), `GET /health` (`{"ok":true}`), Socket.IO (`cors: '*'`), tự động bind mọi event của các game trong `engine.getRegisteredEvents()` + kênh tổng quát `game:event` (`{ event, payload }`).
+- `game/baseGame.js` & `game/registry.js`: Hợp đồng `class BaseGame` và `createGameRegistry` quản lý danh sách plugin game.
+- `game/roomManager.js`: Quản lý phòng chung (tối đa `ROOM_MAX_PLAYERS`), không hardcode logic game; mọi thao tác config/start/restart/event/sanitize đều ủy quyền qua `registry.get(room.gameType)`.
+- `game/games/coup.js` + `game/rules.js` + `game/engine.js`: Plugin **Coup** (`CoupGame extends BaseGame`, 2–8 người).
+- `game/games/werewolf.js` + `game/werewolf/rules.js` + `game/werewolf/engine.js`: Plugin **Ma Sói** (`WerewolfGame extends BaseGame`, 5–10 người): gọi đêm tuần tự, ngụy trang thời gian khi Ẩn vai, hòa phiếu Sói +30s → không cắn, Phù thủy 2 bình/đêm, Sói Nguyền, Sói Tiên Tri, Sói Ẩn Mình, Phù thủy câm, Thợ săn, Thằng Ngố, thảo luận 5p + nút dừng >50%, bỏ phiếu ban ngày 2 bước (chọn + nút `Đồng ý bỏ phiếu` chốt khi >50% hoặc đủ người), và 3 kênh chat phân quyền (`village` / `wolves` / `dead`).
+- `public/games/registry.js`, `public/games/coup.js`, `public/games/werewolf.js`, `public/client.js`: Frontend theo mô hình plugin (`window.GameRegistry`). `client.js` chỉ lo Home / Lobby shell / Notes / Rules modal; giao diện từng game nằm gọn trong `public/games/<game>.js`.
+- `public/index.html` & `public/style.css`: Giao diện responsive mobile + desktop.
+- `test/engine.test.js` & `test/werewolf.test.js`: Bộ test unit `node:test` cho Coup (8 tests) và Ma Sói + RoomManager + Plugin Extensibility (17 tests).
+
+### Cách thêm 1 board game mới (không cần sửa `server.js`, `roomManager.js`, `client.js`)
+1. **Backend:** Tạo `game/games/<ten-game>.js` kế thừa `BaseGame` (`initRoom`, `updateConfig`, `startGame`, `handleEvent`, `restartToLobby`, `sanitizeLobbyConfig`, `sanitizeStateForPlayer`), rồi đăng ký trong `game/registry.js`.
+2. **Frontend:** Tạo `public/games/<ten-game>.js` gọi `window.GameRegistry.register({ id, name, icon, minPlayers, maxPlayers, viewId, lobbyContainerId, renderLobby, getStartStatus, renderGame, updateTimers, getNoteRoles })` (dùng `ctx.emitGameEvent(event, payload)` để gửi qua kênh `game:event` có sẵn).
+3. **HTML:** Thêm view/config container và `<script src="/games/<ten-game>.js"></script>` vào `public/index.html`.
 
 ## 3. State & State Machine (`game/engine.js`)
 - **Schema `room`:** `code`, `hostId`, `phase`, `config` (`roleMode: 5|6`, `copiesPerRole: 3|4`, `manualCopies`, `reformation`), `players`, `deck`, `treasury`, `currentTurnIndex`, `pending`, `winnerId`, `logs` (giữ tối đa 80, gửi client 30), `timerEndsAt`, `_timerHandle`, `_stepSeq`, `_continuation`.
@@ -42,15 +50,16 @@
   - Sau khi `promptLoseCard` xong, `handleLoseCard` kiểm tra `checkWinner` rồi mới chạy `_continuation()`.
   - `sanitizeStateForPlayer` & `sanitizePendingForPlayer` **ẩn toàn bộ thông tin mật**: `cards[].role` chưa lật của người khác (`null`), `exchange.pool` (chỉ chủ sở hữu thấy), `examine.examinedRole` (chỉ Thanh tra thấy ở pha `RESOLVE_EXAMINE_DECIDE`), `player.token`, và `room.deck`.
 
-## 4. Hợp đồng Socket.IO (`server.js` ↔ `public/client.js`)
+## 4. Hợp đồng Socket.IO (`server.js` ↔ `public/client.js` & `public/games/*`)
 - **Client → Server** (đều trả ack `{ ok, error? }`):
-  - Phòng/Lobby: `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:updateConfig`, `game:start`, `game:restart`.
-  - Trong ván: `game:action` (`{ actionId, targetId }`), `game:challenge`, `game:block` (`{ blockRole }`), `game:pass`, `game:loseCard` (`{ cardIndex }`), `game:exchange` (`{ keptIndices }`), `game:examinePick` (`{ cardIndex }`), `game:examineDecide` (`{ decision, actorCardIndex }`).
-- **Server → Client:** `game:state` (state đã sanitize theo từng player), `room:kicked`.
+  - Phòng/Lobby: `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).
+  - Coup trong ván: `game:action` (`{ actionId, targetId }`), `game:challenge`, `game:block` (`{ blockRole }`), `game:pass`, `game:loseCard` (`{ cardIndex }`), `game:exchange` (`{ keptIndices }`), `game:examinePick` (`{ cardIndex }`), `game:examineDecide` (`{ decision, actorCardIndex }`).
+  - Ma Sói trong ván: `ww:skipReveal`, `ww:wolfVote` (`{ targetId, lock }`), `ww:nightAction` (`{ targetId?, skip?, done?, decision?, save?, poisonTargetId? }`), `ww:toggleStopDiscussion`, `ww:dayVote` (`{ targetId, lock }`), `ww:hunterShoot` (`{ targetId }`), `ww:chat` (`{ channel, text }`).
+- **Server → Client:** `game:state` (state đã sanitize theo từng player và `gameType`), `room:kicked`.
 
 ## 5. Điểm dễ vấp khi sửa code (Gotchas)
-- `ROLES`, `FACTIONS`, `PHASE_DURATIONS_MS` đang khai báo song song ở cả `game/rules.js` và `public/client.js` → thêm vai trò, phe hoặc đổi timer phải sửa cả 2 file.
-- Giới hạn `2–8` người có trong `PLAYER_LIMITS` (`game/rules.js`), `MIN_PLAYERS`/`MAX_PLAYERS` (`public/client.js`) và phần hiển thị ở `public/index.html`.
+- `ROLES`, `FACTIONS`, `PHASE_DURATIONS_MS` (Coup) và `WW_ROLES`, `WW_ROLE_LIST`, `WW_PHASE_DURATIONS_MS` (Ma Sói) đang khai báo song song ở backend (`game/rules.js`, `game/werewolf/rules.js`) và frontend (`public/games/coup.js`, `public/games/werewolf.js`) → sửa vai trò/timer phải cập nhật cả 2 phía.
+- Giới hạn `2–8` người cho Coup (`PLAYER_LIMITS`), `5–10` người cho Ma Sói (`WW_LIMITS`), và tối đa `10` người cho phòng chung (`ROOM_MAX_PLAYERS`).
 - State nằm trên RAM nên server restart/redeploy (hoặc Render Free sleep sau 15 phút không có ai truy cập) sẽ xóa các phòng đang mở.
 
 ## 6. Nhật ký phiên 2026-12-10

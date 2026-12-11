@@ -925,3 +925,487 @@ input[type="text"]:focus {
   border-color: var(--danger);
   color: #fecaca;
 }
+
+/* =========================================================
+   Multi-game Lobby, Werewolf UI & Chat Drawer
+   ========================================================= */
+
+.ww-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  margin-bottom: 6px;
+}
+
+.ww-balance-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.ww-balance-badge.level-village {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.ww-balance-badge.level-wolf {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.ww-role-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+  margin-top: 6px;
+}
+
+.ww-role-group-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 6px;
+}
+
+.ww-role-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  opacity: 0.75;
+}
+
+.ww-role-row.has-count {
+  opacity: 1;
+  border-color: rgba(99, 102, 241, 0.55);
+}
+
+.ww-role-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.ww-role-name {
+  font-size: 0.86rem;
+}
+
+.ww-role-short {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.ww-role-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ww-role-count {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+/* Werewolf Sticky Moderator Banner */
+.ww-moderator-banner {
+  position: sticky;
+  top: 8px;
+  z-index: 30;
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 2px solid #475569;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  background: #172033;
+}
+
+.ww-moderator-banner.night {
+  background: linear-gradient(135deg, #0f172a, #1e1b4b);
+  border-color: #6366f1;
+}
+
+.ww-moderator-banner.day {
+  background: linear-gradient(135deg, #1e293b, #422006);
+  border-color: #f59e0b;
+}
+
+.ww-moderator-banner.game-over {
+  background: linear-gradient(135deg, #064e3b, #0f172a);
+  border-color: #10b981;
+}
+
+.ww-mod-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ww-action-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.ww-wolf-info {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+}
+
+.ww-tie-alert {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(220, 38, 38, 0.22);
+  border: 1px solid #ef4444;
+  color: #fecaca;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.ww-tied-target {
+  box-shadow: 0 0 0 2px #f59e0b;
+}
+
+.ww-vote-pill {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.65);
+  font-size: 0.72rem;
+}
+
+.ww-lock-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ww-inspect-result {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(99, 102, 241, 0.2);
+  border: 1px solid var(--primary);
+  font-size: 0.95rem;
+}
+
+.ww-inspect-result.is-wolf {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: #ef4444;
+}
+
+.ww-inspect-result.is-village {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #10b981;
+}
+
+.ww-witch-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.ww-witch-label {
+  font-size: 0.82rem;
+  margin-bottom: 6px;
+  color: #cbd5e1;
+}
+
+.ww-discussion-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ww-stop-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+}
+
+.ww-stop-bar {
+  background: #f59e0b;
+}
+
+/* Werewolf Self & Players */
+.ww-self-role-card {
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.ww-role-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ww-role-card-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.ww-team-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ww-team-pill.team-WOLF,
+.ww-player-role-badge.team-WOLF {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.ww-team-pill.team-VILLAGE,
+.ww-player-role-badge.team-VILLAGE {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.ww-team-pill.team-FOOL,
+.ww-player-role-badge.team-FOOL {
+  background: rgba(234, 179, 8, 0.2);
+  color: #fde047;
+  border: 1px solid rgba(234, 179, 8, 0.4);
+}
+
+.ww-self-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.ww-secret-hidden {
+  text-align: center;
+  padding: 12px 6px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.ww-wolf-mates-box,
+.ww-inspect-history {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+.ww-mates-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ww-mate-chip {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.ww-mate-chip.dead {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.ww-inspect-history ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.ww-player-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.ww-player-role-badge {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+
+.ww-player-role-badge.hidden-role {
+  background: #0f172a;
+  color: var(--muted);
+  border: 1px dashed #475569;
+}
+
+.badge-alive {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+.badge-muted {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+.ww-vote-count {
+  font-weight: 700;
+  color: #fca5a5;
+}
+
+/* Chat Drawer */
+.chat-toggle-btn {
+  position: relative;
+}
+
+.chat-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.chat-drawer {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  width: min(370px, calc(100vw - 24px));
+  height: min(470px, calc(100vh - 140px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+}
+
+.chat-tabs {
+  flex-shrink: 0;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-msg {
+  font-size: 0.84rem;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.chat-msg.mine .chat-sender {
+  color: #93c5fd;
+}
+
+.chat-msg.system {
+  color: #fde68a;
+  font-style: italic;
+  font-size: 0.8rem;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.chat-sender {
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.chat-empty {
+  text-align: center;
+  margin-top: 24px;
+}
+
+.chat-lock-note {
+  font-size: 0.78rem;
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+
+.chat-form input {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.rules-tabs {
+  margin-bottom: 10px;
+}
+
+.rules-content h4 {
+  margin: 12px 0 6px;
+  font-size: 0.94rem;
+  color: #e2e8f0;
+}
+
+.ww-vote-confirm-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}

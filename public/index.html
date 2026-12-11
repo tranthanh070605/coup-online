@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Coup Online — Mở Rộng + Thanh Tra</title>
+  <title>Board Game Online — Coup &amp; Ma Sói</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -12,9 +12,9 @@
   <!-- HOME VIEW -->
   <main id="view-home" class="view active">
     <div class="home-card">
-      <div class="brand-badge">COUP ONLINE</div>
-      <h1>Coup: Phe Phái &amp; Thanh Tra</h1>
-      <p class="subtitle">Chơi cùng bạn bè (2–8 người), tối ưu cho điện thoại &amp; máy tính.</p>
+      <div class="brand-badge">BOARD GAME ONLINE</div>
+      <h1>Coup &amp; Ma Sói</h1>
+      <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
         <label for="input-player-name">Tên của bạn</label>
@@ -50,7 +50,7 @@
     <div class="lobby-grid">
       <section class="panel">
         <div class="panel-header">
-          <h2>Người chơi (<span id="lobby-player-count">0</span>/8)</h2>
+          <h2>Người chơi (<span id="lobby-player-count">0</span>/10)</h2>
           <span class="hint" id="lobby-min-hint">Cần tối thiểu 2 người</span>
         </div>
         <ul id="lobby-player-list" class="player-list"></ul>
@@ -58,42 +58,87 @@
 
       <section class="panel">
         <div class="panel-header">
-          <h2>Cấu hình ván đấu</h2>
+          <h2>Chọn game &amp; Cấu hình</h2>
           <span class="hint" id="lobby-host-badge">Chủ phòng điều chỉnh</span>
         </div>
 
         <div class="config-block">
-          <div class="config-label">
-            <span>Số lá mỗi nhân vật</span>
-            <span class="config-summary" id="cfg-deck-summary">18 lá</span>
-          </div>
-          <div class="seg-group" id="cfg-copies-group">
-            <button type="button" class="seg-btn" data-copies="3">
-              3 lá/nhân vật
-              <span class="rec-tag" id="rec-tag-3">Đề xuất</span>
-            </button>
-            <button type="button" class="seg-btn" data-copies="4">
-              4 lá/nhân vật
-              <span class="rec-tag" id="rec-tag-4">Đề xuất</span>
-            </button>
-          </div>
-          <p class="config-note" id="cfg-copies-note">2–6 người đề xuất 3 lá/nhân vật; 7–8 người đề xuất 4 lá/nhân vật.</p>
-          <button type="button" id="btn-use-recommended" class="btn btn-xs btn-ghost hidden">Dùng lại mức Đề xuất</button>
-        </div>
-
-        <div class="config-block">
-          <div class="config-label"><span>Chế độ nhân vật</span></div>
-          <div class="seg-group" id="cfg-rolemode-group">
-            <button type="button" class="seg-btn" data-rolemode="6">6 nhân vật (Có Đại sứ + Thanh tra)</button>
-            <button type="button" class="seg-btn" data-rolemode="5">5 nhân vật (Bỏ Thanh tra)</button>
+          <div class="config-label"><span>Chọn trò chơi cho phòng này</span></div>
+          <div class="seg-group" id="cfg-gametype-group">
+            <button type="button" class="seg-btn" data-gametype="coup">🃏 Coup (2–8 người)</button>
+            <button type="button" class="seg-btn" data-gametype="werewolf">🐺 Ma Sói (5–10 người)</button>
           </div>
         </div>
 
-        <div class="config-block">
-          <div class="config-label"><span>Chế độ Phe phái (Reformation)</span></div>
-          <div class="seg-group" id="cfg-reformation-group">
-            <button type="button" class="seg-btn" data-reformation="true">BẬT (2 phe + Quỹ dự trữ)</button>
-            <button type="button" class="seg-btn" data-reformation="false">TẮT (Coup truyền thống)</button>
+        <div id="lobby-config-coup">
+          <div class="config-block">
+            <div class="config-label">
+              <span>Số lá mỗi nhân vật</span>
+              <span class="config-summary" id="cfg-deck-summary">18 lá</span>
+            </div>
+            <div class="seg-group" id="cfg-copies-group">
+              <button type="button" class="seg-btn" data-copies="3">
+                3 lá/nhân vật
+                <span class="rec-tag" id="rec-tag-3">Đề xuất</span>
+              </button>
+              <button type="button" class="seg-btn" data-copies="4">
+                4 lá/nhân vật
+                <span class="rec-tag" id="rec-tag-4">Đề xuất</span>
+              </button>
+            </div>
+            <p class="config-note" id="cfg-copies-note">2–6 người đề xuất 3 lá/nhân vật; 7–8 người đề xuất 4 lá/nhân vật.</p>
+            <button type="button" id="btn-use-recommended" class="btn btn-xs btn-ghost hidden">Dùng lại mức Đề xuất</button>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ nhân vật</span></div>
+            <div class="seg-group" id="cfg-rolemode-group">
+              <button type="button" class="seg-btn" data-rolemode="6">6 nhân vật (Có Đại sứ + Thanh tra)</button>
+              <button type="button" class="seg-btn" data-rolemode="5">5 nhân vật (Bỏ Thanh tra)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ Phe phái (Reformation)</span></div>
+            <div class="seg-group" id="cfg-reformation-group">
+              <button type="button" class="seg-btn" data-reformation="true">BẬT (2 phe + Quỹ dự trữ)</button>
+              <button type="button" class="seg-btn" data-reformation="false">TẮT (Coup truyền thống)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-config-werewolf" class="hidden">
+          <div class="config-block">
+            <div class="config-label">
+              <span>Bộ nhân vật (5–10 người)</span>
+              <span class="ww-balance-badge" id="ww-balance-badge">Cân bằng tốt</span>
+            </div>
+            <div class="seg-group" id="ww-mode-group">
+              <button type="button" class="seg-btn" data-wwmode="recommended">Gợi ý cân bằng (Tự động)</button>
+              <button type="button" class="seg-btn" data-wwmode="custom">Tùy chỉnh tự do</button>
+            </div>
+            <div class="ww-summary-row">
+              <span class="config-summary" id="ww-config-summary">Tổng vai: 5 / 5 người</span>
+              <button type="button" id="btn-ww-use-recommended" class="btn btn-xs btn-ghost hidden">Dùng bộ đề xuất</button>
+            </div>
+            <p id="ww-validation-msg" class="alert-warn hidden"></p>
+            <div id="ww-role-config-list" class="ww-role-config-list"></div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Khi có người chết</span></div>
+            <div class="seg-group" id="ww-reveal-group">
+              <button type="button" class="seg-btn" data-reveal="false">🔒 Ẩn vai (Đêm gọi đủ chức năng)</button>
+              <button type="button" class="seg-btn" data-reveal="true">👁️ Lộ vai (Bỏ qua vai đã chết)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Bảo vệ được tự bảo vệ chính mình</span></div>
+            <div class="seg-group" id="ww-guard-self-group">
+              <button type="button" class="seg-btn" data-guardself="true">BẬT (Không 2 đêm liên tiếp)</button>
+              <button type="button" class="seg-btn" data-guardself="false">TẮT</button>
+            </div>
           </div>
         </div>
 
@@ -173,6 +218,68 @@
     </div>
   </main>
 
+  <!-- WEREWOLF GAME VIEW -->
+  <main id="view-werewolf" class="view">
+    <header class="topbar game-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="ww-room-code">-----</span>
+        <span class="stat-pill" id="ww-phase-pill">🌙 Đêm 1</span>
+        <span class="stat-pill" id="ww-alive-pill">👥 Sống: 0/0</span>
+      </div>
+      <div class="topbar-right">
+        <button type="button" id="btn-ww-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
+          💬 Chat <span id="ww-chat-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-ww-toggle-notes" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" id="btn-ww-open-rules" class="btn btn-sm btn-ghost" data-open-rules>📖 Chức năng</button>
+      </div>
+    </header>
+
+    <section id="ww-moderator-banner" class="ww-moderator-banner night">
+      <div class="reaction-top">
+        <div id="ww-mod-title" class="reaction-title">Quản trò</div>
+        <div id="ww-timer-text" class="reaction-timer-text">45.0s</div>
+      </div>
+      <div id="ww-timer-track" class="timer-track">
+        <div id="ww-timer-bar" class="timer-bar"></div>
+      </div>
+      <div id="ww-mod-desc" class="reaction-desc"></div>
+      <div id="ww-mod-controls" class="ww-mod-controls"></div>
+    </section>
+
+    <div class="game-layout">
+      <section class="panel ww-self-panel">
+        <div class="self-header">
+          <div class="self-identity">
+            <strong id="ww-self-name">Bạn</strong>
+            <span id="ww-self-status-badge" class="badge badge-alive">Còn sống</span>
+          </div>
+          <button type="button" id="btn-ww-toggle-secret" class="btn btn-xs btn-ghost">👁️ Ẩn/Hiện thẻ</button>
+        </div>
+
+        <div id="ww-self-role-card" class="ww-self-role-card"></div>
+        <div id="ww-wolf-mates-box" class="ww-wolf-mates-box hidden"></div>
+        <div id="ww-wolf-notice-box" class="alert-warn hidden"></div>
+        <div id="ww-inspect-history" class="ww-inspect-history hidden"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Dân làng</h2>
+          <span class="hint">Thẻ vai trò người khác được giữ bí mật</span>
+        </div>
+        <div id="ww-players-grid" class="opponents-grid"></div>
+      </section>
+
+      <section class="panel log-panel">
+        <div class="panel-header">
+          <h2>Nhật ký Quản trò</h2>
+        </div>
+        <ul id="ww-log-list" class="log-list"></ul>
+      </section>
+    </div>
+  </main>
+
   <!-- TARGET PICKER MODAL -->
   <div id="modal-target" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -187,10 +294,47 @@
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
       <div class="modal-header">
-        <h3>Luật chơi nhanh</h3>
+        <h3>📖 Luật chơi &amp; Chức năng nhân vật</h3>
         <button id="btn-close-rules" class="btn btn-xs btn-ghost">Đóng</button>
       </div>
-      <div class="rules-content">
+      <div class="seg-group rules-tabs" id="rules-tabs">
+        <button type="button" class="seg-btn active" data-rulestab="werewolf">🐺 Ma Sói (11 Nhân vật)</button>
+        <button type="button" class="seg-btn" data-rulestab="coup">🃏 Coup (Mở rộng + Thanh tra)</button>
+      </div>
+
+      <div id="rules-content-werewolf" class="rules-content">
+        <p><strong>Tổng quan (5–10 người):</strong> Quản trò tự động gọi từng chức năng vào ban đêm theo thứ tự: <strong>Bảo vệ → Bầy Sói → Sói Nguyền → Sói Tiên Tri → Tiên tri → Phù thủy → Phù thủy câm</strong> (mỗi lượt tối đa 45s).</p>
+        <ul>
+          <li><strong>Hòa phiếu Sói:</strong> Nếu các Sói chọn khác nhau và hòa phiếu, Bầy Sói có thêm <strong>30s</strong> để thống nhất. Nếu vẫn hòa sau 30s thì đêm đó <strong>không cắn được ai</strong>.</li>
+          <li><strong>Thảo luận &amp; Treo cổ:</strong> Thảo luận ban ngày kéo dài <strong>5 phút</strong>; có nút <strong>Dừng thảo luận</strong> để chuyển sang bỏ phiếu ngay khi <strong>&gt; 50%</strong> người sống đồng ý.</li>
+          <li><strong>Chế độ Ẩn vai / Lộ vai:</strong> Chế độ Ẩn vai vẫn gọi qua các chức năng đã chết (ngụy trang thời gian) để không lộ thông tin; chế độ Lộ vai tự động bỏ qua vai đã chết.</li>
+        </ul>
+
+        <h4>🐺 Phe Sói (Thắng khi Số Sói ≥ Số người không phải Sói còn sống)</h4>
+        <ul>
+          <li><strong>🐺 Ma Sói:</strong> Cùng bầy chọn 1 người để cắn mỗi đêm.</li>
+          <li><strong>👁️ Sói Tiên Tri:</strong> Cắn cùng bầy &amp; có lượt riêng mỗi đêm để soi 1 người, biết <strong>chính xác chức năng</strong> của họ.</li>
+          <li><strong>🩸 Sói Nguyền:</strong> Cắn cùng bầy &amp; <strong>1 lần duy nhất cả trận</strong> được nguyền nạn nhân bị Sói cắn (nếu chưa bị Bảo vệ chặn) biến thành Ma Sói thay vì chết.</li>
+          <li><strong>🌫️ Sói Ẩn Mình:</strong> Cắn cùng bầy; nội tại khi bị Tiên tri soi sẽ hiện kết quả là <strong>Phe Dân</strong>.</li>
+        </ul>
+
+        <h4>🛡️ Phe Dân (Thắng khi tiêu diệt hết Phe Sói)</h4>
+        <ul>
+          <li><strong>🧑‍🌾 Dân làng:</strong> Không có kỹ năng đêm; suy luận và bỏ phiếu treo cổ ban ngày.</li>
+          <li><strong>🛡️ Bảo vệ:</strong> Mỗi đêm bảo vệ 1 người khỏi Sói cắn (và khỏi bị Sói Nguyền nguyền). Không bảo vệ cùng 1 người 2 đêm liên tiếp.</li>
+          <li><strong>🔮 Tiên tri:</strong> Mỗi đêm soi 1 người → chỉ biết họ thuộc <strong>Phe Dân</strong> hay <strong>Phe Sói</strong> (không biết chức năng cụ thể).</li>
+          <li><strong>🧪 Phù thủy:</strong> Có <strong>1 bình Cứu</strong> (thấy ai bị Sói cắn để cứu, được tự cứu) và <strong>1 bình Độc</strong> (giết 1 người bất kỳ). <strong>Được phép dùng cả 2 bình trong cùng 1 đêm.</strong></li>
+          <li><strong>🎯 Thợ săn:</strong> Khi chết (bị cắn, trúng độc hoặc bị treo cổ) được mở pha nổ súng (30s) kéo theo 1 người chết cùng.</li>
+          <li><strong>🤐 Phù thủy câm:</strong> Mỗi đêm chọn 1 người bị <strong>Câm</strong> suốt ngày hôm sau (khóa Chat Làng + gắn nhãn Câm; vẫn được bỏ phiếu; không chọn 1 người 2 đêm liên tiếp).</li>
+        </ul>
+
+        <h4>🃏 Phe thứ 3</h4>
+        <ul>
+          <li><strong>🤡 Thằng Ngố:</strong> Thắng ngay lập tức nếu bị dân làng <strong>treo cổ</strong> ban ngày. (Tiên tri soi ra Phe Dân).</li>
+        </ul>
+      </div>
+
+      <div id="rules-content-coup" class="rules-content hidden">
         <p><strong>Mục tiêu (2–8 người):</strong> Mỗi người bắt đầu với 2 xu và 2 lá bài úp. Người còn ít nhất 1 lá úp cuối cùng sẽ thắng. Có <strong>≥ 10 xu</strong> đầu lượt bắt buộc phải <strong>Đảo chính (7 xu)</strong>.</p>
         <p><strong>Hành động cơ bản:</strong> <strong>Thu nhập</strong> (+1 xu, không thể chặn/thách thức) • <strong>Viện trợ</strong> (+2 xu, bị Công tước chặn) • <strong>Đảo chính</strong> (trả 7 xu ép 1 đối thủ mất 1 lá, không thể chặn/thách thức).</p>
         <p><strong>Chế độ nhân vật:</strong> <em>5 nhân vật</em> gồm 5 vai cơ bản (bỏ Thanh tra); <em>6 nhân vật</em> thêm Thanh tra dùng song song với Đại sứ.</p>
@@ -206,6 +350,28 @@
       </div>
     </div>
   </div>
+
+  <!-- CHAT DRAWER (Werewolf multi-channel chat) -->
+  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Khung chat">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Khung Chat</h3>
+        <p class="hint">Kênh Sói &amp; Ma được bảo mật theo vai trò.</p>
+      </div>
+      <button type="button" id="btn-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div class="seg-group chat-tabs" id="chat-tabs">
+      <button type="button" class="seg-btn active" data-channel="village">💬 Làng</button>
+      <button type="button" class="seg-btn hidden" data-channel="wolves">🐺 Sói</button>
+      <button type="button" class="seg-btn hidden" data-channel="dead">👻 Ma</button>
+    </div>
+    <div id="chat-messages" class="chat-messages"></div>
+    <div id="chat-lock-note" class="chat-lock-note hidden"></div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-input" type="text" maxlength="300" placeholder="Nhập tin nhắn..." autocomplete="off" />
+      <button type="submit" id="chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
 
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
@@ -223,6 +389,9 @@
   </aside>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/games/registry.js"></script>
+  <script src="/games/coup.js"></script>
+  <script src="/games/werewolf.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>

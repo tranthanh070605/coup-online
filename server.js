@@ -4,7 +4,7 @@ const http = require('http');
 const path = require('path');
 const express = require('express');
 const { Server } = require('socket.io');
-const { createGameEngine } = require('./game/engine');
+const { createRoomManager } = require('./game/roomManager');
 const { PHASES } = require('./game/rules');
 
 function generateRoomCode(existingRooms) {
@@ -45,7 +45,7 @@ function createAppServer(options = {}) {
     }
   }
 
-  const engine = createGameEngine((room) => {
+  const engine = createRoomManager((room) => {
     broadcastRoom(room);
   }, options.timersOverride);
 
@@ -197,6 +197,12 @@ function createAppServer(options = {}) {
       safeAck(cb, { ok: true });
     });
 
+    socket.on('lobby:selectGame', (payload = {}, cb) => {
+      runRoomAction(socket, cb, (room, playerId) =>
+        engine.selectGame(room, playerId, payload.gameType),
+      );
+    });
+
     socket.on('lobby:updateConfig', (payload = {}, cb) => {
       runRoomAction(socket, cb, (room, playerId) => engine.updateConfig(room, playerId, payload));
     });
@@ -209,49 +215,21 @@ function createAppServer(options = {}) {
       runRoomAction(socket, cb, (room, playerId) => engine.restartToLobby(room, playerId));
     });
 
-    socket.on('game:action', (payload = {}, cb) => {
+    // Universal event channel for any registered or future board game
+    socket.on('game:event', (payload = {}, cb) => {
       runRoomAction(socket, cb, (room, playerId) =>
-        engine.handleAction(room, playerId, payload.actionId, payload.targetId ?? null),
+        engine.handleGameEvent(room, playerId, payload.event, payload.payload || {}),
       );
     });
 
-    socket.on('game:challenge', (_payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) => engine.handleChallenge(room, playerId));
-    });
-
-    socket.on('game:block', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) =>
-        engine.handleBlock(room, playerId, payload.blockRole),
-      );
-    });
-
-    socket.on('game:pass', (_payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) => engine.handlePass(room, playerId));
-    });
-
-    socket.on('game:loseCard', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) =>
-        engine.handleLoseCard(room, playerId, payload.cardIndex),
-      );
-    });
-
-    socket.on('game:exchange', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) =>
-        engine.handleExchange(room, playerId, payload.keptIndices),
-      );
-    });
-
-    socket.on('game:examinePick', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) =>
-        engine.handleExaminePick(room, playerId, payload.cardIndex),
-      );
-    });
-
-    socket.on('game:examineDecide', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) =>
-        engine.handleExamineDecide(room, playerId, payload.decision, payload.actorCardIndex ?? null),
-      );
-    });
+    // Auto-bind all game-specific events declared by registered plugins
+    for (const eventName of engine.getRegisteredEvents()) {
+      socket.on(eventName, (payload = {}, cb) => {
+        runRoomAction(socket, cb, (room, playerId) =>
+          engine.handleGameEvent(room, playerId, eventName, payload),
+        );
+      });
+    }
 
     socket.on('disconnect', () => {
       const meta = socketMeta.get(socket.id);

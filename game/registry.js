@@ -1,0 +1,69 @@
+'use strict';
+
+const { CoupGame } = require('./games/coup');
+const { WerewolfGame } = require('./games/werewolf');
+
+/**
+ * Tạo registry các board game có sẵn trong phòng.
+ * Để thêm game mới: chỉ cần `require('./games/<game>')` và thêm vào danh sách khởi tạo.
+ */
+function createGameRegistry(onStateChange = () => {}, timersOverride = {}, extraGames = []) {
+  const games = new Map();
+
+  function register(game) {
+    if (!game || !game.id) {
+      throw new Error('Cannot register game without id');
+    }
+    games.set(game.id, game);
+  }
+
+  register(new CoupGame(onStateChange, timersOverride.coup || timersOverride));
+  register(new WerewolfGame(onStateChange, timersOverride.werewolf || {}));
+
+  for (const extra of extraGames) {
+    register(extra);
+  }
+
+  function get(id) {
+    return games.get(id) || null;
+  }
+
+  function has(id) {
+    return games.has(id);
+  }
+
+  function list() {
+    return Array.from(games.values());
+  }
+
+  function listMetadata() {
+    return list().map((g) => g.getMetadata());
+  }
+
+  function getDefaultId() {
+    const first = games.keys().next();
+    return first.done ? null : first.value;
+  }
+
+  function getRegisteredEvents() {
+    const eventSet = new Set();
+    for (const game of games.values()) {
+      for (const ev of game.events || []) {
+        eventSet.add(ev);
+      }
+    }
+    return Array.from(eventSet);
+  }
+
+  return {
+    register,
+    get,
+    has,
+    list,
+    listMetadata,
+    getDefaultId,
+    getRegisteredEvents,
+  };
+}
+
+module.exports = { createGameRegistry };
