@@ -6,6 +6,7 @@ const { createGameRegistry } = require('./registry');
 const GAME_TYPES = {
   COUP: 'coup',
   WEREWOLF: 'werewolf',
+  SECRET_HITLER: 'secret-hitler',
 };
 
 function createRoomManager(onStateChange = () => {}, timersOverride = {}, options = {}) {
@@ -186,6 +187,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
         gameConfig: activeGame ? activeGame.sanitizeLobbyConfig(room) : {},
         config: lobbyConfigs.coup || null,
         wwConfig: lobbyConfigs.werewolf || null,
+        shConfig: lobbyConfigs['secret-hitler'] || null,
         players: room.players.map((p) => ({
           id: p.id,
           name: p.name,
@@ -203,6 +205,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
 
   const coupPlugin = registry.get(GAME_TYPES.COUP);
   const wwPlugin = registry.get(GAME_TYPES.WEREWOLF);
+  const shPlugin = registry.get(GAME_TYPES.SECRET_HITLER);
 
   return {
     ROOM_MAX_PLAYERS,
@@ -210,6 +213,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     registry,
     coup: coupPlugin ? coupPlugin.engine : null,
     ww: wwPlugin ? wwPlugin.engine : null,
+    sh: shPlugin ? shPlugin.engine : null,
     getRegisteredEvents: () => registry.getRegisteredEvents(),
     createRoom,
     destroyRoom,

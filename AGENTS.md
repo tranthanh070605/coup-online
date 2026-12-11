@@ -18,9 +18,10 @@
 - `game/roomManager.js`: Quản lý phòng chung (tối đa `ROOM_MAX_PLAYERS`), không hardcode logic game; mọi thao tác config/start/restart/event/sanitize đều ủy quyền qua `registry.get(room.gameType)`.
 - `game/games/coup.js` + `game/rules.js` + `game/engine.js`: Plugin **Coup** (`CoupGame extends BaseGame`, 2–8 người).
 - `game/games/werewolf.js` + `game/werewolf/rules.js` + `game/werewolf/engine.js`: Plugin **Ma Sói** (`WerewolfGame extends BaseGame`, 5–10 người): gọi đêm tuần tự, ngụy trang thời gian khi Ẩn vai, hòa phiếu Sói +30s → không cắn, Phù thủy 2 bình/đêm, Sói Nguyền, Sói Tiên Tri, Sói Ẩn Mình, Phù thủy câm, Thợ săn, Thằng Ngố, thảo luận 5p + nút dừng >50%, bỏ phiếu ban ngày 2 bước (chọn + nút `Đồng ý bỏ phiếu` chốt khi >50% hoặc đủ người), và 3 kênh chat phân quyền (`village` / `wolves` / `dead`).
-- `public/games/registry.js`, `public/games/coup.js`, `public/games/werewolf.js`, `public/client.js`: Frontend theo mô hình plugin (`window.GameRegistry`). `client.js` chỉ lo Home / Lobby shell / Notes / Rules modal; giao diện từng game nằm gọn trong `public/games/<game>.js`.
-- `public/index.html` & `public/style.css`: Giao diện responsive mobile + desktop.
-- `test/engine.test.js` & `test/werewolf.test.js`: Bộ test unit `node:test` cho Coup (8 tests) và Ma Sói + RoomManager + Plugin Extensibility (17 tests).
+- `game/games/secretHitler.js` + `game/secretHitler/rules.js` + `game/secretHitler/engine.js`: Plugin **Secret Hitler** (`SecretHitlerGame extends BaseGame`, 5–10 người): 17 lá Chính sách (6 Tự do, 11 Phát xít), 3 bảng Phát xít chuẩn (5–6 / 7–8 / 9–10), nhận diện đầu ván (5–6p Hitler biết Phát xít, 7–10p chỉ Phát xít biết Hitler), bầu cử hẹn giờ cấu hình (30/45/60/90s), Theo dõi bầu cử 3 lần → Hỗn loạn, 3→2→1 Lập pháp + Phủ quyết sau 5 CS Phát xít, 4 quyền Tổng thống (Xem trước 3 lá, Điều tra Thẻ Phe, Bầu cử đặc biệt, Hành hình), và 2 kênh chat (`table` khóa Tổng thống/Thủ tướng khi Lập pháp, `dead` cho người bị hành hình).
+- `public/games/registry.js`, `public/games/coup.js`, `public/games/werewolf.js`, `public/games/secretHitler.js`, `public/client.js`: Frontend theo mô hình plugin (`window.GameRegistry`). `client.js` chỉ lo Home / Lobby shell / Notes / Rules modal; giao diện từng game nằm gọn trong `public/games/<game>.js`.
+- `public/index.html` & `public/style.css`: Giao diện responsive mobile + desktop (2 bảng Chính sách Secret Hitler đặt cạnh nhau ở trung tâm màn hình).
+- `test/engine.test.js`, `test/werewolf.test.js` & `test/secretHitler.test.js`: Bộ test unit `node:test` cho Coup (8 tests), Ma Sói + RoomManager + Plugin Extensibility (17 tests), và Secret Hitler (9 tests).
 
 ### Cách thêm 1 board game mới (không cần sửa `server.js`, `roomManager.js`, `client.js`)
 1. **Backend:** Tạo `game/games/<ten-game>.js` kế thừa `BaseGame` (`initRoom`, `updateConfig`, `startGame`, `handleEvent`, `restartToLobby`, `sanitizeLobbyConfig`, `sanitizeStateForPlayer`), rồi đăng ký trong `game/registry.js`.
@@ -55,11 +56,12 @@
   - Phòng/Lobby: `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).
   - Coup trong ván: `game:action` (`{ actionId, targetId }`), `game:challenge`, `game:block` (`{ blockRole }`), `game:pass`, `game:loseCard` (`{ cardIndex }`), `game:exchange` (`{ keptIndices }`), `game:examinePick` (`{ cardIndex }`), `game:examineDecide` (`{ decision, actorCardIndex }`).
   - Ma Sói trong ván: `ww:skipReveal`, `ww:wolfVote` (`{ targetId, lock }`), `ww:nightAction` (`{ targetId?, skip?, done?, decision?, save?, poisonTargetId? }`), `ww:toggleStopDiscussion`, `ww:dayVote` (`{ targetId, lock }`), `ww:hunterShoot` (`{ targetId }`), `ww:chat` (`{ channel, text }`).
+  - Secret Hitler trong ván: `sh:skipReveal`, `sh:nominate` (`{ targetId }`), `sh:vote` (`{ choice: 'JA'|'NEIN' }`), `sh:skipVoteResult`, `sh:presidentDiscard` (`{ cardIndex }`), `sh:chancellorEnact` (`{ cardIndex }`), `sh:chancellorVeto`, `sh:presidentVetoDecision` (`{ approve }`), `sh:execAction` (`{ targetId }`), `sh:execDone`, `sh:chat` (`{ channel: 'table'|'dead', text }`).
 - **Server → Client:** `game:state` (state đã sanitize theo từng player và `gameType`), `room:kicked`.
 
 ## 5. Điểm dễ vấp khi sửa code (Gotchas)
-- `ROLES`, `FACTIONS`, `PHASE_DURATIONS_MS` (Coup) và `WW_ROLES`, `WW_ROLE_LIST`, `WW_PHASE_DURATIONS_MS` (Ma Sói) đang khai báo song song ở backend (`game/rules.js`, `game/werewolf/rules.js`) và frontend (`public/games/coup.js`, `public/games/werewolf.js`) → sửa vai trò/timer phải cập nhật cả 2 phía.
-- Giới hạn `2–8` người cho Coup (`PLAYER_LIMITS`), `5–10` người cho Ma Sói (`WW_LIMITS`), và tối đa `10` người cho phòng chung (`ROOM_MAX_PLAYERS`).
+- `ROLES`, `FACTIONS`, `PHASE_DURATIONS_MS` (Coup), `WW_ROLES`, `WW_ROLE_LIST`, `WW_PHASE_DURATIONS_MS` (Ma Sói) và `SH_ROLES`, `SH_PHASE_DURATIONS_MS` (Secret Hitler) đang khai báo song song ở backend (`game/rules.js`, `game/werewolf/rules.js`, `game/secretHitler/rules.js`) và frontend (`public/games/coup.js`, `public/games/werewolf.js`, `public/games/secretHitler.js`) → sửa vai trò/timer phải cập nhật cả 2 phía.
+- Giới hạn `2–8` người cho Coup (`PLAYER_LIMITS`), `5–10` người cho Ma Sói (`WW_LIMITS`) và Secret Hitler (`SH_LIMITS`), và tối đa `10` người cho phòng chung (`ROOM_MAX_PLAYERS`).
 - State nằm trên RAM nên server restart/redeploy (hoặc Render Free sleep sau 15 phút không có ai truy cập) sẽ xóa các phòng đang mở.
 
 ## 6. Nhật ký phiên 2026-12-10

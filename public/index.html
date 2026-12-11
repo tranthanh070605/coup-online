@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup &amp; Ma Sói</title>
+  <title>Board Game Online — Coup, Ma Sói &amp; Secret Hitler</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -13,7 +13,7 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup &amp; Ma Sói</h1>
+      <h1>Coup • Ma Sói • Secret Hitler</h1>
       <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
@@ -64,9 +64,10 @@
 
         <div class="config-block">
           <div class="config-label"><span>Chọn trò chơi cho phòng này</span></div>
-          <div class="seg-group" id="cfg-gametype-group">
+          <div class="seg-group seg-group-auto" id="cfg-gametype-group">
             <button type="button" class="seg-btn" data-gametype="coup">🃏 Coup (2–8 người)</button>
             <button type="button" class="seg-btn" data-gametype="werewolf">🐺 Ma Sói (5–10 người)</button>
+            <button type="button" class="seg-btn" data-gametype="secret-hitler">🦅 Secret Hitler (5–10 người)</button>
           </div>
         </div>
 
@@ -138,6 +139,28 @@
             <div class="seg-group" id="ww-guard-self-group">
               <button type="button" class="seg-btn" data-guardself="true">BẬT (Không 2 đêm liên tiếp)</button>
               <button type="button" class="seg-btn" data-guardself="false">TẮT</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-config-secret-hitler" class="hidden">
+          <div class="config-block">
+            <div class="config-label">
+              <span>Cơ cấu phe &amp; Bảng Phát xít (5–10 người)</span>
+              <span class="config-summary" id="sh-lobby-board-badge">Bảng 5–6 người</span>
+            </div>
+            <p class="config-note" id="sh-lobby-summary"></p>
+            <p id="sh-lobby-validation-msg" class="alert-warn hidden"></p>
+            <div id="sh-lobby-board-preview" class="sh-lobby-preview"></div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Thời gian mỗi pha Bầu cử / Đề cử</span></div>
+            <div class="seg-group seg-group-4" id="sh-timer-group">
+              <button type="button" class="seg-btn" data-shtimer="30">30 giây</button>
+              <button type="button" class="seg-btn" data-shtimer="45">45 giây</button>
+              <button type="button" class="seg-btn" data-shtimer="60">60 giây</button>
+              <button type="button" class="seg-btn" data-shtimer="90">90 giây</button>
             </div>
           </div>
         </div>
@@ -280,6 +303,73 @@
     </div>
   </main>
 
+  <!-- SECRET HITLER GAME VIEW -->
+  <main id="view-secret-hitler" class="view">
+    <header class="topbar game-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="sh-room-code">-----</span>
+        <span class="stat-pill" id="sh-phase-pill">🦅 Vòng 1</span>
+        <span class="stat-pill" id="sh-deck-pill">🃏 Rút: 17 • Bỏ: 0</span>
+      </div>
+      <div class="topbar-right">
+        <button type="button" id="btn-sh-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
+          💬 Chat <span id="sh-chat-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-sh-toggle-notes" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" id="btn-sh-open-rules" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
+      </div>
+    </header>
+
+    <section id="sh-action-banner" class="sh-action-banner">
+      <div class="reaction-top">
+        <div id="sh-banner-title" class="reaction-title">Chờ bắt đầu...</div>
+        <div id="sh-timer-text" class="reaction-timer-text">60.0s</div>
+      </div>
+      <div id="sh-timer-track" class="timer-track">
+        <div id="sh-timer-bar" class="timer-bar"></div>
+      </div>
+      <div id="sh-banner-desc" class="reaction-desc"></div>
+      <div id="sh-banner-controls" class="sh-banner-controls"></div>
+    </section>
+
+    <!-- CENTERPIECE: TWO POLICY BOARDS IN THE MIDDLE OF THE SCREEN -->
+    <section id="sh-boards-center" class="sh-boards-center" aria-label="Hai bảng chính sách">
+      <div id="sh-board-liberal" class="sh-board sh-board-liberal"></div>
+      <div id="sh-board-fascist" class="sh-board sh-board-fascist"></div>
+    </section>
+
+    <div class="game-layout">
+      <section class="panel sh-players-panel">
+        <div class="panel-header">
+          <h2>Bàn chơi (<span id="sh-alive-count">0/0</span> còn sống)</h2>
+          <span class="hint" id="sh-gov-hint">Chính phủ đương nhiệm</span>
+        </div>
+        <div id="sh-players-grid" class="opponents-grid"></div>
+      </section>
+
+      <section class="panel sh-self-panel">
+        <div class="self-header">
+          <div class="self-identity">
+            <strong id="sh-self-name">Bạn</strong>
+            <span id="sh-self-status-badge" class="badge badge-alive">Còn sống</span>
+          </div>
+          <button type="button" id="btn-sh-toggle-secret" class="btn btn-xs btn-ghost">👁️ Ẩn/Hiện thẻ</button>
+        </div>
+
+        <div id="sh-self-role-card" class="ww-self-role-card"></div>
+        <div id="sh-mates-box" class="ww-wolf-mates-box hidden"></div>
+        <div id="sh-investigate-history" class="ww-inspect-history hidden"></div>
+      </section>
+
+      <section class="panel log-panel">
+        <div class="panel-header">
+          <h2>Nhật ký nghị trường</h2>
+        </div>
+        <ul id="sh-log-list" class="log-list"></ul>
+      </section>
+    </div>
+  </main>
+
   <!-- TARGET PICKER MODAL -->
   <div id="modal-target" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -297,9 +387,10 @@
         <h3>📖 Luật chơi &amp; Chức năng nhân vật</h3>
         <button id="btn-close-rules" class="btn btn-xs btn-ghost">Đóng</button>
       </div>
-      <div class="seg-group rules-tabs" id="rules-tabs">
+      <div class="seg-group seg-group-auto rules-tabs" id="rules-tabs">
         <button type="button" class="seg-btn active" data-rulestab="werewolf">🐺 Ma Sói (11 Nhân vật)</button>
         <button type="button" class="seg-btn" data-rulestab="coup">🃏 Coup (Mở rộng + Thanh tra)</button>
+        <button type="button" class="seg-btn" data-rulestab="secret-hitler">🦅 Secret Hitler (5–10)</button>
       </div>
 
       <div id="rules-content-werewolf" class="rules-content">
@@ -348,6 +439,25 @@
         </ul>
         <p><strong>Mở rộng Phe phái (Reformation):</strong> Cấm đánh hoặc chặn viện trợ của đồng minh cùng phe (trừ khi cả bàn chỉ còn 1 phe). Có thể trả 1 xu tự đổi phe, 2 xu ép đổi phe người khác, hoặc <strong>Tham nhũng</strong> toàn bộ Quỹ dự trữ bằng tuyên bố <em>không có Công tước</em>.</p>
       </div>
+
+      <div id="rules-content-secret-hitler" class="rules-content hidden">
+        <p><strong>Tổng quan (5–10 người):</strong> Chia ngẫu nhiên vào 2 phe: <strong>Phe Tự do</strong> và <strong>Phe Phát xít</strong> (trong đó có 1 <strong>Secret Hitler</strong>). Bộ bài Chính sách gồm <strong>17 lá</strong> (6 Tự do, 11 Phát xít).</p>
+        <ul>
+          <li><strong>5–6 người:</strong> Hitler và Phát xít đều biết mặt nhau.</li>
+          <li><strong>7–10 người:</strong> Chỉ Phát xít biết Hitler là ai; Hitler <em>không</em> biết đồng đội Phát xít.</li>
+        </ul>
+        <h4>🏆 Điều kiện thắng</h4>
+        <ul>
+          <li><strong>Phe Tự do thắng</strong> khi ban hành đủ <strong>5 Chính sách Tự do</strong> hoặc <strong>hành hình được Hitler</strong>.</li>
+          <li><strong>Phe Phát xít thắng</strong> khi ban hành đủ <strong>6 Chính sách Phát xít</strong> hoặc <strong>Hitler đắc cử Thủ tướng</strong> sau khi đã có <strong>≥ 3 Chính sách Phát xít</strong>.</li>
+        </ul>
+        <h4>🔄 3 Giai đoạn mỗi vòng</h4>
+        <ul>
+          <li><strong>1. Bầu cử:</strong> Tổng thống lần lượt xoay theo chiều kim đồng hồ và đề cử Thủ tướng. Thủ tướng tiền nhiệm (và cả Tổng thống tiền nhiệm nếu còn &gt; 5 người sống) bị giới hạn nhiệm kỳ. Cả bàn bỏ phiếu <strong>JA!</strong> / <strong>NEIN!</strong> — cần <strong>&gt; 50% JA</strong> (hòa = thất bại). Nếu thất bại <strong>3 lần liên tiếp</strong>, dân chúng tự lật lá bài trên cùng ban hành (bỏ qua quyền lực bảng &amp; xóa giới hạn nhiệm kỳ).</li>
+          <li><strong>2. Lập pháp (Cấm trao đổi!):</strong> Tổng thống rút <strong>3 lá</strong>, bỏ úp 1 lá và đưa <strong>2 lá</strong> cho Thủ tướng; Thủ tướng bỏ 1 lá và ban hành <strong>1 lá</strong>. Sau khi có <strong>5 Chính sách Phát xít</strong>, Thủ tướng có thể đề xuất <strong>Phủ quyết (Veto)</strong>; nếu Tổng thống đồng ý thì bỏ cả 2 lá và +1 Theo dõi bầu cử.</li>
+          <li><strong>3. Điều hành (Quyền Tổng thống trên bảng Phát xít):</strong> <strong>👁️ Xem trước 3 lá</strong> (5–6p ở ô 3), <strong>🔍 Điều tra Thẻ Phe</strong> (không lộ Hitler, không điều tra trùng người), <strong>🎖️ Bầu cử đặc biệt</strong> (sau đó quay lại thứ tự gốc), <strong>🔫 Hành hình</strong> (nếu không phải Hitler vẫn giữ kín danh tính).</li>
+        </ul>
+      </div>
     </div>
   </div>
 
@@ -373,6 +483,27 @@
     </form>
   </aside>
 
+  <!-- CHAT DRAWER (Secret Hitler chat) -->
+  <aside id="sh-chat-drawer" class="chat-drawer hidden" aria-label="Khung chat Secret Hitler">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Thảo luận Nghị trường</h3>
+        <p class="hint">Tổng thống &amp; Thủ tướng bị khóa chat khi đang Lập pháp.</p>
+      </div>
+      <button type="button" id="btn-sh-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div class="seg-group chat-tabs" id="sh-chat-tabs">
+      <button type="button" class="seg-btn active" data-channel="table">🏛️ Bàn chung</button>
+      <button type="button" class="seg-btn hidden" data-channel="dead">👻 Đã khuất</button>
+    </div>
+    <div id="sh-chat-messages" class="chat-messages"></div>
+    <div id="sh-chat-lock-note" class="chat-lock-note hidden"></div>
+    <form id="sh-chat-form" class="chat-form">
+      <input id="sh-chat-input" type="text" maxlength="300" placeholder="Nhập lập luận của bạn..." autocomplete="off" />
+      <button type="submit" id="sh-chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -392,6 +523,7 @@
   <script src="/games/registry.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolf.js"></script>
+  <script src="/games/secretHitler.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>

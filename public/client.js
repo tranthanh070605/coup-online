@@ -88,9 +88,13 @@
     document.querySelectorAll('main.view').forEach((v) => {
       v.classList.toggle('active', v.id === activeViewId);
     });
-    if (activeViewId === 'view-home' || activeViewId === 'view-lobby') {
+    if (activeViewId !== 'view-werewolf') {
       const chatDrawer = document.getElementById('chat-drawer');
       if (chatDrawer) chatDrawer.classList.add('hidden');
+    }
+    if (activeViewId !== 'view-secret-hitler') {
+      const shChatDrawer = document.getElementById('sh-chat-drawer');
+      if (shChatDrawer) shChatDrawer.classList.add('hidden');
     }
   }
 
