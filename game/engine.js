@@ -465,6 +465,34 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     return { ok: true };
   }
 
+  function resolveAssassinateDoubleLoss(room, actor, victim, challengeReason) {
+    if (!victim) {
+      if (!checkWinner(room)) advanceTurn(room);
+      return;
+    }
+    const downIndices = getFaceDownIndices(victim);
+    if (downIndices.length === 0) {
+      syncAliveStatus(victim);
+      if (!checkWinner(room)) advanceTurn(room);
+      return;
+    }
+    if (downIndices.length === 1) {
+      revealCardAtIndex(room, victim, downIndices[0], challengeReason);
+      if (!checkWinner(room)) advanceTurn(room);
+      return;
+    }
+    // Victim has 2 face-down cards and is guaranteed to lose both:
+    // 1 for losing the challenge + 1 for the unblockable assassination.
+    revealCardAtIndex(room, victim, downIndices[0], challengeReason);
+    if (actor && actor.alive) {
+      addLog(room, `🗡️ ${actor.name} ám sát ${victim.name}!`, 'action');
+      revealCardAtIndex(room, victim, downIndices[1], 'Bị Ám sát');
+    }
+    if (!checkWinner(room)) {
+      advanceTurn(room);
+    }
+  }
+
   function enterReactionChallenge(room, challengeInfo) {
     const claimantId =
       challengeInfo.type === 'ACTION' ? challengeInfo.actorId : challengeInfo.blockerId;
@@ -506,7 +534,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     }
   }
 
-  function continueActionAfterNoChallenge(room, pending) {
+  function continueActionAfterNoChallenge(room, pending, excludedBlockerIds = []) {
     const def = ACTIONS[pending.actionId];
     if (pending.targetId) {
       const target = getPlayer(room, pending.targetId);
@@ -516,13 +544,13 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       }
     }
     if (def && def.blockableBy.length > 0) {
-      enterReactionBlock(room, pending);
+      enterReactionBlock(room, pending, excludedBlockerIds);
     } else {
       executeAction(room, pending);
     }
   }
 
-  function enterReactionBlock(room, pendingAction) {
+  function enterReactionBlock(room, pendingAction, excludedBlockerIds = []) {
     const actor = getPlayer(room, pendingAction.actorId);
     const target = pendingAction.targetId ? getPlayer(room, pendingAction.targetId) : null;
 
@@ -542,6 +570,10 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         .map((p) => p.id);
     } else if (pendingAction.actionId === 'ASSASSINATE' || pendingAction.actionId === 'STEAL') {
       eligibleIds = target && target.alive ? [target.id] : [];
+    }
+
+    if (excludedBlockerIds.length > 0) {
+      eligibleIds = eligibleIds.filter((id) => !excludedBlockerIds.includes(id));
     }
 
     if (eligibleIds.length === 0) {
@@ -1057,8 +1089,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
           `✅ ${actor.name} chứng minh có ${getRoleName(claimedRole)} và đổi 1 lá mới từ chồng bài!`,
           'challenge',
         );
+        if (snapshot.actionId === 'ASSASSINATE' && challenger.id === snapshot.targetId) {
+          resolveAssassinateDoubleLoss(room, actor, challenger, 'Thách thức thất bại');
+          return { ok: true };
+        }
         promptLoseCard(room, challenger.id, 'Thách thức thất bại', () => {
-          continueActionAfterNoChallenge(room, snapshot);
+          continueActionAfterNoChallenge(room, snapshot, [challenger.id]);
         });
         return { ok: true };
       }
@@ -1104,6 +1140,11 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       `❌ ${blocker.name} chặn láo (không có ${getRoleName(blockRole)})!`,
       'challenge',
     );
+    if (snapshot.actionId === 'ASSASSINATE' && blocker.id === snapshot.targetId) {
+      const actor = getPlayer(room, snapshot.actorId);
+      resolveAssassinateDoubleLoss(room, actor, blocker, 'Chặn láo bị thách thức');
+      return { ok: true };
+    }
     promptLoseCard(room, blocker.id, 'Chặn láo bị thách thức', () => {
       if (snapshot.targetId) {
         const target = getPlayer(room, snapshot.targetId);

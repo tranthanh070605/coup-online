@@ -530,7 +530,15 @@
 
       if (p.type === 'ACTION') {
         el.reactionTitle.textContent = '⚔️ Cơ hội Thách thức!';
-        el.reactionDesc.textContent = `${actor ? actor.name : ''} tuyên bố ${p.actionName}${target ? ` nhắm vào ${target.name}` : ''} (khai: ${roleLabel(p.claimedRole)}).`;
+        let desc = `${actor ? actor.name : ''} tuyên bố ${p.actionName}${target ? ` nhắm vào ${target.name}` : ''} (khai: ${roleLabel(p.claimedRole)}).`;
+        if (p.targetId === state.myPlayerId && isEligible && !hasPassed) {
+          if (p.actionId === 'ASSASSINATE') {
+            desc += ' (Muốn chặn bằng Bá tước hãy bấm Cho qua; nếu Thách thức thua sẽ mất ngay 2 lá và không được chặn.)';
+          } else if (p.actionId === 'STEAL') {
+            desc += ' (Muốn chặn Cướp hãy bấm Cho qua; nếu Thách thức thua sẽ không được chặn.)';
+          }
+        }
+        el.reactionDesc.textContent = desc;
       } else {
         el.reactionTitle.textContent = '⚔️ Cơ hội Thách thức pha Chặn!';
         el.reactionDesc.textContent = `${blocker ? blocker.name : ''} tuyên bố dùng ${roleLabel(p.blockRole)} để CHẶN ${p.actionName}.`;
