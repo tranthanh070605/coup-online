@@ -3,6 +3,8 @@
 
   const { escapeHtml } = window.GameRegistry;
 
+  const FX_STORAGE_KEY = 'coup_fx_enabled';
+
   const ROLES = {
     DUKE: { id: 'DUKE', name: 'Công tước', color: '#a855f7', shortDesc: 'Thu thuế +3 xu; Chặn Viện trợ.' },
     ASSASSIN: { id: 'ASSASSIN', name: 'Sát thủ', color: '#ef4444', shortDesc: 'Trả 3 xu để ám sát 1 lá.' },
@@ -29,23 +31,48 @@
     EXAMINE: { title: 'Kiểm tra (Thanh tra)', sub: 'Soi & giữ / đổi / tráo bài' },
     CONVERT_SELF: { title: 'Tự đổi phe', sub: '-1 xu vào Quỹ dự trữ' },
     CONVERT_OTHER: { title: 'Ép đổi phe', sub: '-2 xu vào Quỹ dự trữ' },
-    EMBEZZLE: { title: 'Tham nhũng', sub: 'Lấy hết Quỹ (khai không có Duke)' },
+    EMBEZZLE: { title: 'Tham nhũng', sub: 'Lấy hết Quỹ (khai không Duke)' },
   };
 
+  const ACTION_GROUPS = [
+    { label: 'Cơ bản', ids: ['INCOME', 'FOREIGN_AID', 'COUP'] },
+    {
+      label: 'Nhân vật',
+      ids: ['TAX', 'ASSASSINATE', 'STEAL', 'EXCHANGE_AMBASSADOR', 'EXCHANGE_INQUISITOR', 'EXAMINE'],
+    },
+    { label: 'Phe phái', ids: ['CONVERT_SELF', 'CONVERT_OTHER', 'EMBEZZLE'] },
+  ];
+
   const PHASE_DURATIONS_MS = {
-    FIRST_PLAYER_PICK: 15000,
+    FIRST_PLAYER_PICK: 120000,
     FIRST_PLAYER_RESULT: 4500,
-    WAITING_ACTION: 30000,
-    REACTION_CHALLENGE: 7000,
-    REACTION_BLOCK: 7000,
-    RESOLVE_LOSE_CARD: 15000,
-    RESOLVE_EXCHANGE: 15000,
-    RESOLVE_EXAMINE_PICK: 15000,
-    RESOLVE_EXAMINE_DECIDE: 15000,
+    WAITING_ACTION: 90000,
+    REACTION_CHALLENGE: 90000,
+    REACTION_BLOCK: 90000,
+    RESOLVE_LOSE_CARD: 60000,
+    RESOLVE_EXCHANGE: 60000,
+    RESOLVE_EXAMINE_PICK: 60000,
+    RESOLVE_EXAMINE_DECIDE: 60000,
+  };
+
+  const SEAT_ANGLE_PRESETS = {
+    1: [270],
+    2: [215, 325],
+    3: [180, 270, 360],
+    4: [162, 234, 306, 378],
+    5: [154, 212, 270, 328, 386],
+    6: [148, 197, 246, 294, 343, 392],
+    7: [142, 185, 227, 270, 313, 355, 398],
   };
 
   let selectedExchangeIndices = [];
   let pendingSwapMode = false;
+  let pendingTargetAction = null;
+  let logsOpen = false;
+  let unreadLogs = 0;
+  let lastSeenLogId = null;
+  let justStartedFromLobby = false;
+  let fxController = null;
   let ctx = null;
 
   const el = {
@@ -59,37 +86,43 @@
     cfgReformationGroup: document.getElementById('cfg-reformation-group'),
 
     gameRoomCode: document.getElementById('game-room-code'),
+    coupModePill: document.getElementById('coup-mode-pill'),
+    btnToggleLogs: document.getElementById('btn-coup-toggle-logs'),
+    coupLogBadge: document.getElementById('coup-log-badge'),
+    btnToggleFx: document.getElementById('btn-coup-toggle-fx'),
+    coupLogDrawer: document.getElementById('coup-log-drawer'),
+    btnCloseLogs: document.getElementById('btn-close-coup-logs'),
+    actionLogList: document.getElementById('action-log-list'),
+
+    arena: document.getElementById('coup-arena'),
+    seatsLayer: document.getElementById('coup-seats-layer'),
+    centerHub: document.getElementById('coup-center-hub'),
     gameDeckCount: document.getElementById('game-deck-count'),
     gameTreasuryPill: document.getElementById('game-treasury-pill'),
     gameTreasury: document.getElementById('game-treasury'),
+    timerText: document.getElementById('coup-timer-text'),
+    timerBar: document.getElementById('coup-timer-bar'),
+    lastEvent: document.getElementById('coup-last-event'),
+    centerStage: document.getElementById('coup-center-stage'),
 
-    reactionBanner: document.getElementById('reaction-banner'),
-    reactionTitle: document.getElementById('reaction-title'),
-    reactionTimerText: document.getElementById('reaction-timer-text'),
-    reactionTimerBar: document.getElementById('reaction-timer-bar'),
-    reactionDesc: document.getElementById('reaction-desc'),
-    reactionControls: document.getElementById('reaction-controls'),
-
-    turnBanner: document.getElementById('turn-banner'),
-    factionLockHint: document.getElementById('faction-lock-hint'),
-    opponentsGrid: document.getElementById('opponents-grid'),
+    selfSeat: document.getElementById('coup-self-seat'),
     selfName: document.getElementById('self-name'),
     selfFactionBadge: document.getElementById('self-faction-badge'),
+    factionLockHint: document.getElementById('faction-lock-hint'),
     selfCoins: document.getElementById('self-coins'),
-    selfCards: document.getElementById('self-cards'),
     mandatoryCoupAlert: document.getElementById('mandatory-coup-alert'),
-    actionsGrid: document.getElementById('actions-grid'),
-    actionLogList: document.getElementById('action-log-list'),
-
-    modalTarget: document.getElementById('modal-target'),
-    targetModalTitle: document.getElementById('target-modal-title'),
-    targetModalSubtitle: document.getElementById('target-modal-subtitle'),
-    targetList: document.getElementById('target-list'),
-    btnCancelTarget: document.getElementById('btn-cancel-target'),
+    selfCards: document.getElementById('self-cards'),
+    fxLayer: document.getElementById('coup-fx-layer'),
   };
 
   function getPlayerById(state, id) {
     return state ? state.players.find((p) => p.id === id) : null;
+  }
+
+  function getPlayerName(id) {
+    const st = ctx ? ctx.getState() : null;
+    const p = getPlayerById(st, id);
+    return p ? p.name : 'Người chơi';
   }
 
   function roleLabel(roleId) {
@@ -102,36 +135,92 @@
     return `<span class="faction-badge faction-${factionId}">${FACTIONS[factionId].name}</span>`;
   }
 
-  function openTargetModal(state, actionId, validTargetIds) {
-    const meta = ACTION_META[actionId];
-    el.targetModalTitle.textContent = `Chọn mục tiêu: ${meta ? meta.title : actionId}`;
-    el.targetModalSubtitle.textContent =
-      actionId === 'CONVERT_OTHER'
-        ? 'Trả 2 xu vào Quỹ dự trữ để ép đổi phe người chơi này.'
-        : 'Chỉ hiển thị các mục tiêu hợp lệ theo luật hiện hành.';
+  function formatCountdown(remainingMs) {
+    const clamped = Math.max(0, remainingMs);
+    if (clamped >= 60000) {
+      const totalSec = Math.ceil(clamped / 1000);
+      const mins = Math.floor(totalSec / 60);
+      const secs = String(totalSec % 60).padStart(2, '0');
+      return `${mins}:${secs}`;
+    }
+    return `${(clamped / 1000).toFixed(1)}s`;
+  }
 
-    el.targetList.innerHTML = '';
-    validTargetIds.forEach((tid) => {
-      const target = getPlayerById(state, tid);
-      if (!target) return;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'target-btn';
-      btn.innerHTML = `
-        <span>${escapeHtml(target.name)} ${formatFactionBadge(target.faction)}</span>
-        <span>🪙 ${target.coins} xu</span>
-      `;
-      btn.addEventListener('click', () => {
-        el.modalTarget.classList.add('hidden');
-        ctx.emitAck('game:action', { actionId, targetId: tid });
-      });
-      el.targetList.appendChild(btn);
+  function computeSeatPositions(opponentCount) {
+    const count = Math.max(1, Math.min(7, opponentCount));
+    const angles = SEAT_ANGLE_PRESETS[count] || SEAT_ANGLE_PRESETS[7];
+    const cx = 50;
+    const cy = 48;
+    const rx = 42.5;
+    const ry = 39;
+
+    return angles.map((deg) => {
+      const rad = (deg * Math.PI) / 180;
+      return {
+        xPct: +(cx + rx * Math.cos(rad)).toFixed(2),
+        yPct: +(cy + ry * Math.sin(rad)).toFixed(2),
+      };
     });
-    el.modalTarget.classList.remove('hidden');
+  }
+
+  function getOrderedOpponents(players, myPlayerId) {
+    if (!Array.isArray(players) || players.length === 0) return [];
+    const myIdx = players.findIndex((p) => p.id === myPlayerId);
+    if (myIdx === -1) return players.filter((p) => !p.isSelf);
+    const ordered = [];
+    for (let offset = 1; offset < players.length; offset += 1) {
+      ordered.push(players[(myIdx + offset) % players.length]);
+    }
+    return ordered;
+  }
+
+  function loadFxPreference() {
+    try {
+      return localStorage.getItem(FX_STORAGE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  }
+
+  function saveFxPreference(enabled) {
+    try {
+      localStorage.setItem(FX_STORAGE_KEY, enabled ? '1' : '0');
+    } catch {
+      // Ignore storage failures in private browsing
+    }
+  }
+
+  function updateFxButtonLabel() {
+    if (!el.btnToggleFx || !fxController) return;
+    el.btnToggleFx.textContent = fxController.isEnabled() ? '✨ Hiệu ứng: Bật' : '✨ Hiệu ứng: Tắt';
+  }
+
+  function updateLogBadge() {
+    if (!el.coupLogBadge) return;
+    el.coupLogBadge.textContent = unreadLogs > 99 ? '99+' : String(unreadLogs);
+    el.coupLogBadge.classList.toggle('hidden', unreadLogs <= 0 || logsOpen);
+  }
+
+  function submitTargetChoice(targetId) {
+    if (!pendingTargetAction) return;
+    const actionId = pendingTargetAction.actionId;
+    pendingTargetAction = null;
+    ctx.emitAck('game:action', { actionId, targetId });
   }
 
   function init(hostCtx) {
     ctx = hostCtx;
+
+    if (window.CoupFX && el.arena && el.fxLayer) {
+      fxController = window.CoupFX.createFxController({
+        arenaEl: el.arena,
+        layerEl: el.fxLayer,
+        getPlayerName,
+        roleLabel,
+      });
+      fxController.setEnabled(loadFxPreference());
+      updateFxButtonLabel();
+    }
 
     el.cfgCopiesGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-copies]');
@@ -160,8 +249,46 @@
       ctx.emitAck('lobby:updateConfig', { reformation: btn.dataset.reformation === 'true' });
     });
 
-    el.btnCancelTarget.addEventListener('click', () => {
-      el.modalTarget.classList.add('hidden');
+    if (el.btnToggleFx && fxController) {
+      el.btnToggleFx.addEventListener('click', () => {
+        const next = !fxController.isEnabled();
+        fxController.setEnabled(next);
+        saveFxPreference(next);
+        updateFxButtonLabel();
+      });
+    }
+
+    if (el.btnToggleLogs && el.coupLogDrawer) {
+      el.btnToggleLogs.addEventListener('click', () => {
+        logsOpen = !logsOpen;
+        el.coupLogDrawer.classList.toggle('hidden', !logsOpen);
+        if (logsOpen) {
+          unreadLogs = 0;
+          updateLogBadge();
+        }
+      });
+    }
+
+    if (el.btnCloseLogs && el.coupLogDrawer) {
+      el.btnCloseLogs.addEventListener('click', () => {
+        logsOpen = false;
+        el.coupLogDrawer.classList.add('hidden');
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (pendingTargetAction) {
+        pendingTargetAction = null;
+        const st = ctx.getState();
+        if (st && st.phase !== 'LOBBY') {
+          renderSeats(st);
+          renderCenterStage(st);
+        }
+      } else if (logsOpen && el.coupLogDrawer) {
+        logsOpen = false;
+        el.coupLogDrawer.classList.add('hidden');
+      }
     });
   }
 
@@ -211,18 +338,250 @@
     return { canStart: true, label: `Bắt đầu Coup (${count} người)` };
   }
 
-  function renderReactionBanner(state) {
+  function getSeatStatusMeta(state, player) {
+    const p = state.pending;
+    if (!player.alive) {
+      return { label: '💀 Bị loại', cls: 'dead' };
+    }
+    if (p && p.targetId === player.id && (state.phase === 'REACTION_CHALLENGE' || state.phase === 'REACTION_BLOCK')) {
+      return { label: '🎯 Mục tiêu', cls: 'target' };
+    }
+    if (
+      p &&
+      Array.isArray(p.passedIds) &&
+      p.passedIds.includes(player.id) &&
+      (state.phase === 'REACTION_CHALLENGE' || state.phase === 'REACTION_BLOCK')
+    ) {
+      return { label: '✓ Cho qua', cls: 'passed' };
+    }
+    if (player.id === state.currentTurnPlayerId && state.phase === 'WAITING_ACTION') {
+      return { label: '🟢 Đang lượt', cls: 'turn' };
+    }
+    return { label: 'Sống', cls: '' };
+  }
+
+  function renderSeats(state) {
+    const opponents = getOrderedOpponents(state.players, state.myPlayerId);
+    const positions = computeSeatPositions(opponents.length);
+    const pending = state.pending;
+    const validTargets = pendingTargetAction ? new Set(pendingTargetAction.validTargetIds) : null;
+
+    el.seatsLayer.innerHTML = '';
+    opponents.forEach((p, idx) => {
+      const pos = positions[idx] || { xPct: 50, yPct: 12 };
+      const isTurn = p.id === state.currentTurnPlayerId && state.phase !== 'GAME_OVER';
+      const isActor = pending && pending.actorId === p.id;
+      const isTarget = pending && pending.targetId === p.id;
+      const isBlocker = pending && pending.blockerId === p.id;
+      const isTargetable = Boolean(validTargets && validTargets.has(p.id));
+      const status = getSeatStatusMeta(state, p);
+
+      const seat = document.createElement('div');
+      seat.className = [
+        'coup-seat',
+        isTurn ? 'active-turn' : '',
+        isActor ? 'is-actor' : '',
+        isTarget ? 'is-target' : '',
+        isBlocker ? 'is-blocker' : '',
+        isTargetable ? 'is-targetable' : '',
+        p.alive ? '' : 'dead',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      seat.dataset.fxAnchor = p.id;
+      seat.style.setProperty('--seat-x', `${pos.xPct}%`);
+      seat.style.setProperty('--seat-y', `${pos.yPct}%`);
+
+      const cardsHtml = p.cards
+        .map((c) => {
+          if (c.revealed && c.role) {
+            const r = ROLES[c.role];
+            return `<div class="mini-card revealed" style="background:${r ? r.color : '#475569'}22; border-color:${r ? r.color : '#64748b'}">${escapeHtml(roleLabel(c.role))}</div>`;
+          }
+          return '<div class="mini-card">🂠 Lá úp</div>';
+        })
+        .join('');
+
+      seat.innerHTML = `
+        <div class="coup-seat-top">
+          <div class="coup-seat-name-wrap">
+            <span class="coup-conn-dot${p.connected ? '' : ' offline'}" title="${p.connected ? 'Đang kết nối' : 'Mất kết nối'}"></span>
+            <span class="coup-seat-name">${escapeHtml(p.name)}</span>
+          </div>
+          ${formatFactionBadge(p.faction)}
+        </div>
+        <div class="coup-seat-meta">
+          <span class="coup-seat-coins">🪙 ${p.coins} xu</span>
+          <span class="coup-seat-status ${status.cls}">${status.label}</span>
+        </div>
+        <div class="mini-cards">${cardsHtml}</div>
+        ${isTargetable ? '<div class="coup-seat-target-cta">🎯 Bấm để chọn</div>' : ''}
+      `;
+
+      if (isTargetable) {
+        seat.addEventListener('click', () => submitTargetChoice(p.id));
+      }
+
+      el.seatsLayer.appendChild(seat);
+    });
+  }
+
+  function renderStageHeader(title, desc) {
+    const head = document.createElement('div');
+    head.className = 'coup-stage-head';
+    head.innerHTML = `<div class="coup-stage-title">${escapeHtml(title)}</div>`;
+    el.centerStage.appendChild(head);
+
+    if (desc) {
+      const descEl = document.createElement('div');
+      descEl.className = 'coup-stage-desc';
+      descEl.innerHTML = desc;
+      el.centerStage.appendChild(descEl);
+    }
+  }
+
+  function renderTurnActionsInCenter(state) {
+    const currentActor = getPlayerById(state, state.currentTurnPlayerId);
+    const isMyTurn = state.currentTurnPlayerId === state.myPlayerId;
+
+    if (!isMyTurn) {
+      renderStageHeader(
+        `⏳ Lượt của ${currentActor ? currentActor.name : '...'}`,
+        'Đang chờ đối thủ chọn hành động. Hãy quan sát bàn và sẵn sàng phản ứng!',
+      );
+      return;
+    }
+
+    if (pendingTargetAction) {
+      const meta = ACTION_META[pendingTargetAction.actionId] || { title: pendingTargetAction.actionId };
+      const box = document.createElement('div');
+      box.className = 'coup-target-box';
+      box.innerHTML = `
+        <div class="coup-stage-title">🎯 Chọn mục tiêu: ${escapeHtml(meta.title)}</div>
+        <div class="coup-stage-desc">Bấm trực tiếp vào <strong>ghế đang phát sáng</strong> trên bàn hoặc chọn nhanh bên dưới:</div>
+      `;
+
+      const quickList = document.createElement('div');
+      quickList.className = 'coup-target-quick-list';
+      pendingTargetAction.validTargetIds.forEach((tid) => {
+        const target = getPlayerById(state, tid);
+        if (!target) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-warning';
+        btn.textContent = `${target.name} (🪙 ${target.coins})`;
+        btn.addEventListener('click', () => submitTargetChoice(tid));
+        quickList.appendChild(btn);
+      });
+      box.appendChild(quickList);
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-xs btn-ghost';
+      cancelBtn.textContent = '← Quay lại chọn hành động';
+      cancelBtn.addEventListener('click', () => {
+        pendingTargetAction = null;
+        renderSeats(state);
+        renderCenterStage(state);
+      });
+      box.appendChild(cancelBtn);
+
+      el.centerStage.appendChild(box);
+      return;
+    }
+
+    renderStageHeader('🟢 TỚI LƯỢT CỦA BẠN', 'Chọn 1 hành động bên dưới:');
+
+    const actionMap = new Map((state.availableActions || []).map((a) => [a.actionId, a]));
+    const groupsWrap = document.createElement('div');
+    groupsWrap.className = 'coup-action-groups';
+
+    ACTION_GROUPS.forEach((group) => {
+      const items = group.ids.map((id) => actionMap.get(id)).filter(Boolean);
+      if (items.length === 0) return;
+
+      const groupDiv = document.createElement('div');
+      groupDiv.innerHTML = `<div class="coup-action-group-label">${escapeHtml(group.label)}</div>`;
+
+      const grid = document.createElement('div');
+      grid.className = 'coup-actions-grid';
+
+      items.forEach((item) => {
+        const meta = ACTION_META[item.actionId] || { title: item.actionId, sub: '' };
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'action-btn';
+        btn.disabled = !item.enabled;
+        btn.title = item.reason || '';
+        btn.innerHTML = `
+          <span class="action-btn-title">${escapeHtml(meta.title)}</span>
+          <span class="action-btn-sub">${escapeHtml(item.enabled ? meta.sub : item.reason || meta.sub)}</span>
+        `;
+        btn.addEventListener('click', () => {
+          if (item.validTargetIds && item.validTargetIds.length > 0) {
+            pendingTargetAction = { actionId: item.actionId, validTargetIds: item.validTargetIds };
+            renderSeats(state);
+            renderCenterStage(state);
+          } else {
+            ctx.emitAck('game:action', { actionId: item.actionId, targetId: null });
+          }
+        });
+        grid.appendChild(btn);
+      });
+
+      groupDiv.appendChild(grid);
+      groupsWrap.appendChild(groupDiv);
+    });
+
+    el.centerStage.appendChild(groupsWrap);
+  }
+
+  function renderCenterStage(state) {
     const phase = state.phase;
     const p = state.pending;
-    const isFpPhase = phase === 'FIRST_PLAYER_PICK' || phase === 'FIRST_PLAYER_RESULT';
-    el.reactionBanner.classList.toggle('fp-banner', isFpPhase);
+    const isMyTurn = phase === 'WAITING_ACTION' && state.currentTurnPlayerId === state.myPlayerId;
+    const isReaction =
+      phase === 'FIRST_PLAYER_PICK' ||
+      phase === 'FIRST_PLAYER_RESULT' ||
+      phase === 'REACTION_CHALLENGE' ||
+      phase === 'REACTION_BLOCK' ||
+      phase === 'RESOLVE_LOSE_CARD' ||
+      phase === 'RESOLVE_EXCHANGE' ||
+      phase === 'RESOLVE_EXAMINE_PICK' ||
+      phase === 'RESOLVE_EXAMINE_DECIDE';
 
-    if (isFpPhase && state.firstPlayerChallenge && window.FirstPlayerUI) {
-      el.reactionBanner.classList.remove('hidden');
+    el.centerHub.className = [
+      'coup-center-hub',
+      isReaction ? 'phase-reaction' : '',
+      isMyTurn ? 'phase-my-turn' : '',
+      phase === 'GAME_OVER' ? 'phase-gameover' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    el.centerStage.innerHTML = '';
+
+    if (
+      (phase === 'FIRST_PLAYER_PICK' || phase === 'FIRST_PLAYER_RESULT') &&
+      state.firstPlayerChallenge &&
+      window.FirstPlayerUI
+    ) {
+      const titleEl = document.createElement('div');
+      titleEl.className = 'coup-stage-title';
+      const descEl = document.createElement('div');
+      descEl.className = 'coup-stage-desc';
+      const controlsEl = document.createElement('div');
+      controlsEl.className = 'coup-stage-controls';
+
+      el.centerStage.appendChild(titleEl);
+      el.centerStage.appendChild(descEl);
+      el.centerStage.appendChild(controlsEl);
+
       window.FirstPlayerUI.renderChallengeControls({
-        titleEl: el.reactionTitle,
-        descEl: el.reactionDesc,
-        controlsEl: el.reactionControls,
+        titleEl,
+        descEl,
+        controlsEl,
         challenge: state.firstPlayerChallenge,
         players: state.players,
         myPlayerId: state.myPlayerId,
@@ -234,13 +593,35 @@
       return;
     }
 
-    if (phase === 'LOBBY' || phase === 'WAITING_ACTION' || phase === 'GAME_OVER' || !p) {
-      el.reactionBanner.classList.add('hidden');
+    if (phase === 'GAME_OVER') {
+      const winner = getPlayerById(state, state.winnerId);
+      const isHost = state.hostId === state.myPlayerId;
+      renderStageHeader(
+        `🏆 ${winner ? winner.name : 'Người chơi'} giành chiến thắng!`,
+        'Ván đấu đã kết thúc.',
+      );
+      const controls = document.createElement('div');
+      controls.className = 'coup-stage-controls';
+      if (isHost) {
+        const restartBtn = document.createElement('button');
+        restartBtn.type = 'button';
+        restartBtn.className = 'btn btn-primary';
+        restartBtn.textContent = 'Chơi ván mới (Về Sảnh)';
+        restartBtn.addEventListener('click', () => ctx.emitAck('game:restart', {}));
+        controls.appendChild(restartBtn);
+      } else {
+        controls.innerHTML = '<span class="hint">Đang chờ chủ phòng mở ván mới...</span>';
+      }
+      el.centerStage.appendChild(controls);
       return;
     }
 
-    el.reactionBanner.classList.remove('hidden');
-    el.reactionControls.innerHTML = '';
+    if (phase === 'WAITING_ACTION') {
+      renderTurnActionsInCenter(state);
+      return;
+    }
+
+    if (!p) return;
 
     const actor = getPlayerById(state, p.actorId);
     const target = p.targetId ? getPlayerById(state, p.targetId) : null;
@@ -249,98 +630,122 @@
     if (phase === 'REACTION_CHALLENGE') {
       const isEligible = p.eligibleIds.includes(state.myPlayerId);
       const hasPassed = p.passedIds.includes(state.myPlayerId);
+      let title = '⚔️ Cơ hội Thách thức!';
+      let desc = '';
 
       if (p.type === 'ACTION') {
-        el.reactionTitle.textContent = '⚔️ Cơ hội Thách thức!';
-        let desc = `${actor ? actor.name : ''} tuyên bố ${p.actionName}${target ? ` nhắm vào ${target.name}` : ''} (khai: ${roleLabel(p.claimedRole)}).`;
+        desc = `<strong>${escapeHtml(actor ? actor.name : '')}</strong> tuyên bố <strong>${escapeHtml(p.actionName || '')}</strong>${target ? ` nhắm vào <strong>${escapeHtml(target.name)}</strong>` : ''} (khai: <em>${escapeHtml(roleLabel(p.claimedRole))}</em>).`;
         if (p.targetId === state.myPlayerId && isEligible && !hasPassed) {
           if (p.actionId === 'ASSASSINATE') {
-            desc += ' (Muốn chặn bằng Bá tước hãy bấm Cho qua; nếu Thách thức thua sẽ mất ngay 2 lá và không được chặn.)';
+            desc += '<br><span class="hint">Muốn chặn bằng Bá tước hãy bấm Cho qua; nếu Thách thức thua sẽ mất ngay 2 lá.</span>';
           } else if (p.actionId === 'STEAL') {
-            desc += ' (Muốn chặn Cướp hãy bấm Cho qua; nếu Thách thức thua sẽ không được chặn.)';
+            desc += '<br><span class="hint">Muốn chặn Cướp hãy bấm Cho qua; nếu Thách thức thua sẽ không được chặn.</span>';
           }
         }
-        el.reactionDesc.textContent = desc;
       } else {
-        el.reactionTitle.textContent = '⚔️ Cơ hội Thách thức pha Chặn!';
-        el.reactionDesc.textContent = `${blocker ? blocker.name : ''} tuyên bố dùng ${roleLabel(p.blockRole)} để CHẶN ${p.actionName}.`;
+        title = '⚔️ Thách thức pha Chặn!';
+        desc = `<strong>${escapeHtml(blocker ? blocker.name : '')}</strong> tuyên bố dùng <strong>${escapeHtml(roleLabel(p.blockRole))}</strong> để CHẶN ${escapeHtml(p.actionName || '')}.`;
       }
 
+      renderStageHeader(title, desc);
+      const controls = document.createElement('div');
+      controls.className = 'coup-stage-controls';
+
       if (!isEligible) {
-        el.reactionControls.innerHTML = '<span class="hint">Đang chờ những người chơi khác phản ứng...</span>';
+        controls.innerHTML = `<span class="hint">Đang chờ mọi người phản ứng (${p.passedIds.length}/${p.eligibleIds.length} đã cho qua)...</span>`;
       } else if (hasPassed) {
-        el.reactionControls.innerHTML = `<span class="hint">Bạn đã Cho qua (${p.passedIds.length}/${p.eligibleIds.length}). Đang chờ người khác...</span>`;
+        controls.innerHTML = `<span class="hint">Bạn đã Cho qua (${p.passedIds.length}/${p.eligibleIds.length}). Đang chờ người khác...</span>`;
       } else {
         const chalBtn = document.createElement('button');
+        chalBtn.type = 'button';
         chalBtn.className = 'btn btn-danger';
-        chalBtn.textContent = '⚔️ Thách thức (Bắt bài)';
+        chalBtn.textContent = '⚔️ Nghi ngờ (Thách thức)';
         chalBtn.addEventListener('click', () => ctx.emitAck('game:challenge', {}));
 
         const passBtn = document.createElement('button');
+        passBtn.type = 'button';
         passBtn.className = 'btn btn-secondary';
         passBtn.textContent = `Cho qua (${p.passedIds.length}/${p.eligibleIds.length})`;
         passBtn.addEventListener('click', () => ctx.emitAck('game:pass', {}));
 
-        el.reactionControls.appendChild(chalBtn);
-        el.reactionControls.appendChild(passBtn);
+        controls.appendChild(chalBtn);
+        controls.appendChild(passBtn);
       }
+      el.centerStage.appendChild(controls);
       return;
     }
 
     if (phase === 'REACTION_BLOCK') {
       const isEligible = p.eligibleIds.includes(state.myPlayerId);
       const hasPassed = p.passedIds.includes(state.myPlayerId);
-      el.reactionTitle.textContent = '🛡️ Cơ hội Chặn hành động!';
-      el.reactionDesc.textContent = `${actor ? actor.name : ''} thực hiện ${p.actionName}${target ? ` nhắm vào ${target.name}` : ''}.`;
+      renderStageHeader(
+        '🛡️ Cơ hội Chặn hành động!',
+        `<strong>${escapeHtml(actor ? actor.name : '')}</strong> thực hiện <strong>${escapeHtml(p.actionName || '')}</strong>${target ? ` nhắm vào <strong>${escapeHtml(target.name)}</strong>` : ''}.`,
+      );
+      const controls = document.createElement('div');
+      controls.className = 'coup-stage-controls';
 
       if (!isEligible) {
-        el.reactionControls.innerHTML = '<span class="hint">Đang chờ người đủ điều kiện Chặn...</span>';
+        controls.innerHTML = '<span class="hint">Đang chờ người đủ điều kiện Chặn...</span>';
       } else if (hasPassed) {
-        el.reactionControls.innerHTML = '<span class="hint">Bạn đã Cho qua.</span>';
+        controls.innerHTML = '<span class="hint">Bạn đã Cho qua.</span>';
       } else {
         const roles = p.validBlockRolesForMe || [];
         roles.forEach((rId) => {
           const btn = document.createElement('button');
+          btn.type = 'button';
           btn.className = 'btn btn-warning';
           btn.textContent = `🛡️ Chặn bằng ${roleLabel(rId)}`;
           btn.addEventListener('click', () => ctx.emitAck('game:block', { blockRole: rId }));
-          el.reactionControls.appendChild(btn);
+          controls.appendChild(btn);
         });
 
         const passBtn = document.createElement('button');
+        passBtn.type = 'button';
         passBtn.className = 'btn btn-secondary';
         passBtn.textContent = 'Cho qua';
         passBtn.addEventListener('click', () => ctx.emitAck('game:pass', {}));
-        el.reactionControls.appendChild(passBtn);
+        controls.appendChild(passBtn);
       }
+      el.centerStage.appendChild(controls);
       return;
     }
 
     if (phase === 'RESOLVE_LOSE_CARD' && p.loseCard) {
       const victim = getPlayerById(state, p.loseCard.playerId);
-      el.reactionTitle.textContent = '💀 Chọn lá bài phải lật';
-      el.reactionDesc.textContent = `${victim ? victim.name : ''} phải mất 1 lá (${p.loseCard.reason}).`;
+      renderStageHeader(
+        '💀 Chọn lá bài phải lật',
+        `<strong>${escapeHtml(victim ? victim.name : '')}</strong> phải mất 1 lá (${escapeHtml(p.loseCard.reason || '')}).`,
+      );
+      const controls = document.createElement('div');
+      controls.className = 'coup-stage-controls';
 
       if (p.loseCard.playerId === state.myPlayerId) {
         const me = getPlayerById(state, state.myPlayerId);
         me.cards.forEach((c, idx) => {
           if (c.revealed) return;
           const btn = document.createElement('button');
+          btn.type = 'button';
           btn.className = 'btn btn-danger';
           btn.textContent = `Lật bỏ: ${roleLabel(c.role)}`;
           btn.addEventListener('click', () => ctx.emitAck('game:loseCard', { cardIndex: idx }));
-          el.reactionControls.appendChild(btn);
+          controls.appendChild(btn);
         });
       } else {
-        el.reactionControls.innerHTML = `<span class="hint">Đang chờ ${victim ? victim.name : 'người chơi'} chọn lá bài mất...</span>`;
+        controls.innerHTML = `<span class="hint">Đang chờ ${escapeHtml(victim ? victim.name : 'người chơi')} chọn lá bài mất...</span>`;
       }
+      el.centerStage.appendChild(controls);
       return;
     }
 
     if (phase === 'RESOLVE_EXCHANGE' && p.exchange) {
       const owner = getPlayerById(state, p.exchange.playerId);
-      el.reactionTitle.textContent = '🃏 Đổi bài với chồng bài';
-      el.reactionDesc.textContent = `${owner ? owner.name : ''} đang chọn ${p.exchange.keepCount} lá để giữ lại.`;
+      renderStageHeader(
+        '🃏 Đổi bài với chồng bài',
+        `<strong>${escapeHtml(owner ? owner.name : '')}</strong> đang chọn ${p.exchange.keepCount} lá để giữ lại.`,
+      );
+      const controls = document.createElement('div');
+      controls.className = 'coup-stage-controls';
 
       if (p.exchange.playerId === state.myPlayerId && Array.isArray(p.exchange.pool)) {
         const pool = p.exchange.pool;
@@ -361,56 +766,66 @@
             } else {
               selectedExchangeIndices = [...selectedExchangeIndices.slice(1), idx];
             }
-            renderReactionBanner(state);
+            renderCenterStage(state);
           });
           grid.appendChild(btn);
         });
-        el.reactionControls.appendChild(grid);
+        controls.appendChild(grid);
 
         const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
         confirmBtn.className = 'btn btn-success';
         confirmBtn.disabled = selectedExchangeIndices.length !== keepCount;
         confirmBtn.textContent = `Xác nhận giữ ${selectedExchangeIndices.length}/${keepCount} lá`;
         confirmBtn.addEventListener('click', () => {
           ctx.emitAck('game:exchange', { keptIndices: selectedExchangeIndices });
         });
-        el.reactionControls.appendChild(confirmBtn);
+        controls.appendChild(confirmBtn);
       } else {
-        el.reactionControls.innerHTML = `<span class="hint">Đang chờ ${owner ? owner.name : ''} chọn bài...</span>`;
+        controls.innerHTML = `<span class="hint">Đang chờ ${escapeHtml(owner ? owner.name : '')} chọn bài...</span>`;
       }
+      el.centerStage.appendChild(controls);
       return;
     }
 
     if (phase === 'RESOLVE_EXAMINE_PICK' && p.examine) {
       const exActor = getPlayerById(state, p.examine.actorId);
       const exTarget = getPlayerById(state, p.examine.targetId);
-      el.reactionTitle.textContent = '🔍 Thanh tra kiểm tra bài';
-      el.reactionDesc.textContent = `${exTarget ? exTarget.name : ''} chọn 1 lá bài úp đưa cho ${exActor ? exActor.name : ''} xem.`;
+      renderStageHeader(
+        '🔍 Thanh tra kiểm tra bài',
+        `<strong>${escapeHtml(exTarget ? exTarget.name : '')}</strong> chọn 1 lá bài úp đưa cho <strong>${escapeHtml(exActor ? exActor.name : '')}</strong> xem.`,
+      );
+      const controls = document.createElement('div');
+      controls.className = 'coup-stage-controls';
 
       if (p.examine.targetId === state.myPlayerId) {
         const me = getPlayerById(state, state.myPlayerId);
         me.cards.forEach((c, idx) => {
           if (c.revealed) return;
           const btn = document.createElement('button');
+          btn.type = 'button';
           btn.className = 'btn btn-primary';
           btn.textContent = `Đưa lá ${idx + 1}: ${roleLabel(c.role)}`;
           btn.addEventListener('click', () => ctx.emitAck('game:examinePick', { cardIndex: idx }));
-          el.reactionControls.appendChild(btn);
+          controls.appendChild(btn);
         });
       } else {
-        el.reactionControls.innerHTML = `<span class="hint">Đang chờ ${exTarget ? exTarget.name : ''} chọn lá bài đưa ra...</span>`;
+        controls.innerHTML = `<span class="hint">Đang chờ ${escapeHtml(exTarget ? exTarget.name : '')} chọn lá bài đưa ra...</span>`;
       }
+      el.centerStage.appendChild(controls);
       return;
     }
 
     if (phase === 'RESOLVE_EXAMINE_DECIDE' && p.examine) {
       const exActor = getPlayerById(state, p.examine.actorId);
       const exTarget = getPlayerById(state, p.examine.targetId);
-      el.reactionTitle.textContent = '👁️ Thanh tra ra quyết định';
+      const controls = document.createElement('div');
+      controls.className = 'coup-stage-controls';
 
       if (p.examine.actorId === state.myPlayerId) {
         const seenRole = p.examine.examinedRole;
-        el.reactionDesc.innerHTML = `Lá bài của <strong>${escapeHtml(exTarget ? exTarget.name : '')}</strong> là: <strong style="color:${ROLES[seenRole]?.color || '#fff'}">${roleLabel(seenRole)}</strong>`;
+        const roleColor = ROLES[seenRole] ? ROLES[seenRole].color : '#fff';
+        let descHtml = `Lá bài của <strong>${escapeHtml(exTarget ? exTarget.name : '')}</strong> là: <strong style="color:${roleColor}">${escapeHtml(roleLabel(seenRole))}</strong>`;
 
         const me = getPlayerById(state, state.myPlayerId);
         const myDownIndices = me.cards
@@ -418,12 +833,16 @@
           .filter((i) => i !== -1);
 
         if (!pendingSwapMode) {
+          renderStageHeader('👁️ Thanh tra ra quyết định', descHtml);
+
           const btnKeep = document.createElement('button');
+          btnKeep.type = 'button';
           btnKeep.className = 'btn btn-secondary';
           btnKeep.textContent = '(a) Cho giữ nguyên';
           btnKeep.addEventListener('click', () => ctx.emitAck('game:examineDecide', { decision: 'KEEP' }));
 
           const btnForce = document.createElement('button');
+          btnForce.type = 'button';
           btnForce.className = 'btn btn-warning';
           btnForce.textContent = '(b) Ép bỏ & rút lá mới';
           btnForce.addEventListener('click', () =>
@@ -431,6 +850,7 @@
           );
 
           const btnSwap = document.createElement('button');
+          btnSwap.type = 'button';
           btnSwap.className = 'btn btn-primary';
           btnSwap.textContent = '(c) Tráo với bài trên tay bạn';
           btnSwap.addEventListener('click', () => {
@@ -441,204 +861,191 @@
               });
             } else {
               pendingSwapMode = true;
-              renderReactionBanner(state);
+              renderCenterStage(state);
             }
           });
 
-          el.reactionControls.appendChild(btnKeep);
-          el.reactionControls.appendChild(btnForce);
-          el.reactionControls.appendChild(btnSwap);
+          controls.appendChild(btnKeep);
+          controls.appendChild(btnForce);
+          controls.appendChild(btnSwap);
         } else {
-          el.reactionDesc.innerHTML += ' — Chọn 1 lá úp trên tay bạn để đổi sang cho đối thủ:';
+          descHtml += ' — Chọn 1 lá úp trên tay bạn để đổi sang cho đối thủ:';
+          renderStageHeader('👁️ Chọn lá bài để tráo', descHtml);
+
           myDownIndices.forEach((idx) => {
             const btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'btn btn-primary';
             btn.textContent = `Đưa lá ${idx + 1}: ${roleLabel(me.cards[idx].role)}`;
             btn.addEventListener('click', () => {
               pendingSwapMode = false;
               ctx.emitAck('game:examineDecide', { decision: 'SWAP_HAND', actorCardIndex: idx });
             });
-            el.reactionControls.appendChild(btn);
+            controls.appendChild(btn);
           });
+
           const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
           cancelBtn.className = 'btn btn-ghost';
           cancelBtn.textContent = 'Quay lại';
           cancelBtn.addEventListener('click', () => {
             pendingSwapMode = false;
-            renderReactionBanner(state);
+            renderCenterStage(state);
           });
-          el.reactionControls.appendChild(cancelBtn);
+          controls.appendChild(cancelBtn);
         }
       } else {
-        el.reactionDesc.textContent = `${exActor ? exActor.name : ''} đang xem bài của ${exTarget ? exTarget.name : ''} và chọn phương án...`;
-        el.reactionControls.innerHTML = '<span class="hint">Thông tin lá bài được giữ bí mật.</span>';
+        renderStageHeader(
+          '👁️ Thanh tra ra quyết định',
+          `<strong>${escapeHtml(exActor ? exActor.name : '')}</strong> đang xem bài của <strong>${escapeHtml(exTarget ? exTarget.name : '')}</strong> và chọn phương án...`,
+        );
+        controls.innerHTML = '<span class="hint">Thông tin lá bài được giữ bí mật.</span>';
       }
+      el.centerStage.appendChild(controls);
     }
   }
 
-  function renderGame(state) {
-    el.gameRoomCode.textContent = state.code;
-    el.gameDeckCount.textContent = state.deckCount;
-    el.gameTreasuryPill.classList.toggle('hidden', !state.config.reformation);
-    el.gameTreasury.textContent = state.treasury;
-
-    const currentActor = getPlayerById(state, state.currentTurnPlayerId);
+  function renderSelfSeat(state) {
+    const me = getPlayerById(state, state.myPlayerId);
     const isMyTurn = state.phase === 'WAITING_ACTION' && state.currentTurnPlayerId === state.myPlayerId;
-    const isHost = state.hostId === state.myPlayerId;
+    const isTarget = state.pending && state.pending.targetId === state.myPlayerId;
 
-    el.turnBanner.className = 'turn-banner';
-    if (state.phase === 'FIRST_PLAYER_PICK') {
-      el.turnBanner.innerHTML = `<span>🎲 Đang đấu trí chọn người đi đầu tiên...</span><span class="hint">Chọn 1 số 0–9 ở khung trên</span>`;
-    } else if (state.phase === 'FIRST_PLAYER_RESULT') {
-      const firstWinner =
-        state.firstPlayerChallenge && state.firstPlayerChallenge.result
-          ? state.firstPlayerChallenge.result.winnerName
-          : currentActor
-            ? currentActor.name
-            : '...';
-      el.turnBanner.classList.add('my-turn');
-      el.turnBanner.innerHTML = `<span>🏆 Người đi đầu tiên: <strong>${escapeHtml(firstWinner)}</strong> — chuẩn bị vào Lượt 1!</span>`;
-    } else if (state.phase === 'GAME_OVER') {
-      el.turnBanner.classList.add('game-over');
-      const winner = getPlayerById(state, state.winnerId);
-      el.turnBanner.innerHTML = `
-        <span>🏆 Chiến thắng: <strong>${escapeHtml(winner ? winner.name : 'Không rõ')}</strong>!</span>
-        ${isHost ? '<button id="btn-restart-lobby" class="btn btn-primary btn-sm">Chơi ván mới (Về Sảnh)</button>' : '<span class="hint">Chờ chủ phòng mở ván mới...</span>'}
-      `;
-      const restartBtn = document.getElementById('btn-restart-lobby');
-      if (restartBtn) {
-        restartBtn.addEventListener('click', () => ctx.emitAck('game:restart', {}));
-      }
-    } else if (isMyTurn) {
-      el.turnBanner.classList.add('my-turn');
-      el.turnBanner.innerHTML = `<span>🟢 TỚI LƯỢT CỦA BẠN — Hãy chọn hành động!</span><span id="turn-countdown" class="hint"></span>`;
-    } else {
-      el.turnBanner.innerHTML = `<span>⏳ Lượt của: <strong>${escapeHtml(currentActor ? currentActor.name : '...')}</strong></span><span id="turn-countdown" class="hint"></span>`;
-    }
+    el.selfSeat.dataset.fxAnchor = state.myPlayerId || 'self';
+    el.selfSeat.className = [
+      'coup-self-seat',
+      isMyTurn ? 'active-turn' : '',
+      isTarget ? 'is-target' : '',
+      me && !me.alive ? 'dead' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     if (state.config.reformation) {
       const aliveFactions = new Set(
         state.players.filter((p) => p.alive && p.faction).map((p) => p.faction),
       );
       el.factionLockHint.textContent =
-        aliveFactions.size <= 1
-          ? 'Chỉ còn 1 phe sống sót: Được phép tấn công tự do!'
-          : 'Không được đánh hoặc chặn viện trợ đồng minh cùng phe.';
+        aliveFactions.size <= 1 ? '• Còn 1 phe: Đánh tự do' : '• Cấm đánh đồng minh';
     } else {
-      el.factionLockHint.textContent = 'Chế độ Phe phái đang tắt';
+      el.factionLockHint.textContent = '';
     }
 
-    const opponents = state.players.filter((p) => !p.isSelf);
-    el.opponentsGrid.innerHTML = '';
-    opponents.forEach((p) => {
-      const card = document.createElement('div');
-      card.className = `opp-card${p.id === state.currentTurnPlayerId && state.phase !== 'GAME_OVER' ? ' active-turn' : ''}${p.alive ? '' : ' dead'}`;
-      const cardsHtml = p.cards
-        .map((c) => {
-          if (c.revealed && c.role) {
-            const r = ROLES[c.role];
-            return `<div class="mini-card revealed" style="background:${r ? r.color : '#475569'}22; border-color:${r ? r.color : '#64748b'}">${roleLabel(c.role)}</div>`;
-          }
-          return `<div class="mini-card">Lá úp</div>`;
-        })
-        .join('');
+    if (!me) return;
 
-      card.innerHTML = `
-        <div class="opp-top">
-          <span class="opp-name">${escapeHtml(p.name)}${!p.connected ? ' (Mất mạng)' : ''}</span>
-          ${formatFactionBadge(p.faction)}
-        </div>
-        <div class="opp-meta">
-          <span>🪙 ${p.coins} xu</span>
-          <span>${p.alive ? 'Còn sống' : '💀 Bị loại'}</span>
-        </div>
-        <div class="mini-cards">${cardsHtml}</div>
+    el.selfName.textContent = `${me.name}${me.alive ? '' : ' (Đã bị loại)'}`;
+    el.selfFactionBadge.className = me.faction ? `faction-badge faction-${me.faction}` : 'hidden';
+    el.selfFactionBadge.textContent = me.faction && FACTIONS[me.faction] ? FACTIONS[me.faction].name : '';
+    el.selfCoins.textContent = me.coins;
+
+    el.mandatoryCoupAlert.classList.toggle('hidden', !(isMyTurn && me.coins >= 10));
+
+    el.selfCards.innerHTML = '';
+    me.cards.forEach((c) => {
+      const r = ROLES[c.role] || { name: c.role, color: '#64748b', shortDesc: '' };
+      const div = document.createElement('div');
+      div.className = `role-card${c.revealed ? ' revealed' : ''}`;
+      div.style.borderColor = c.revealed ? '#475569' : r.color;
+      div.innerHTML = `
+        <div class="role-card-title" style="color:${r.color}">${escapeHtml(r.name)} ${c.revealed ? '(Đã lật)' : ''}</div>
+        <div class="role-card-desc">${escapeHtml(r.shortDesc)}</div>
       `;
-      el.opponentsGrid.appendChild(card);
+      el.selfCards.appendChild(div);
     });
+  }
 
-    const me = getPlayerById(state, state.myPlayerId);
-    if (me) {
-      el.selfName.textContent = `${me.name}${me.alive ? '' : ' (Đã bị loại)'}`;
-      el.selfFactionBadge.className = me.faction ? `faction-badge faction-${me.faction}` : 'hidden';
-      el.selfFactionBadge.textContent = me.faction && FACTIONS[me.faction] ? FACTIONS[me.faction].name : '';
-      el.selfCoins.textContent = me.coins;
+  function renderLogs(state) {
+    const logs = state.logs || [];
+    el.lastEvent.textContent = logs.length > 0 ? logs[0].text : 'Chờ diễn biến tiếp theo...';
 
-      el.selfCards.innerHTML = '';
-      me.cards.forEach((c) => {
-        const r = ROLES[c.role] || { name: c.role, color: '#64748b', shortDesc: '' };
-        const div = document.createElement('div');
-        div.className = `role-card${c.revealed ? ' revealed' : ''}`;
-        div.style.borderColor = c.revealed ? '#475569' : r.color;
-        div.innerHTML = `
-          <div class="role-card-title" style="color:${r.color}">${escapeHtml(r.name)} ${c.revealed ? '(Đã lật)' : ''}</div>
-          <div class="role-card-desc">${escapeHtml(r.shortDesc)}</div>
-        `;
-        el.selfCards.appendChild(div);
-      });
-
-      el.mandatoryCoupAlert.classList.toggle('hidden', !(isMyTurn && me.coins >= 10));
-    }
-
-    el.actionsGrid.innerHTML = '';
-    const actionsList = state.availableActions || [];
-    actionsList.forEach((item) => {
-      const meta = ACTION_META[item.actionId] || { title: item.actionId, sub: '' };
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'action-btn';
-      btn.disabled = !item.enabled;
-      btn.title = item.reason || '';
-      btn.innerHTML = `
-        <span class="action-btn-title">${escapeHtml(meta.title)}</span>
-        <span class="action-btn-sub">${escapeHtml(item.enabled ? meta.sub : item.reason || meta.sub)}</span>
-      `;
-      btn.addEventListener('click', () => {
-        if (item.validTargetIds && item.validTargetIds.length > 0) {
-          openTargetModal(state, item.actionId, item.validTargetIds);
-        } else {
-          ctx.emitAck('game:action', { actionId: item.actionId, targetId: null });
+    if (logs.length > 0) {
+      const topId = logs[0].id;
+      if (lastSeenLogId && topId !== lastSeenLogId && !logsOpen) {
+        let newCount = 0;
+        for (const item of logs) {
+          if (item.id === lastSeenLogId) break;
+          newCount += 1;
         }
-      });
-      el.actionsGrid.appendChild(btn);
-    });
+        unreadLogs += Math.max(1, newCount);
+      }
+      lastSeenLogId = topId;
+    } else {
+      lastSeenLogId = null;
+      unreadLogs = 0;
+    }
+    updateLogBadge();
 
     el.actionLogList.innerHTML = '';
-    (state.logs || []).forEach((log) => {
+    logs.forEach((log) => {
       const li = document.createElement('li');
       li.className = `log-item ${log.type || 'info'}`;
       li.textContent = log.text;
       el.actionLogList.appendChild(li);
     });
+  }
 
-    renderReactionBanner(state);
+  function renderGame(state) {
+    el.gameRoomCode.textContent = state.code;
+    el.coupModePill.textContent = `🃏 ${state.config.roleMode} NV • ${state.config.reformation ? 'Phe phái' : 'Truyền thống'}`;
+    el.gameDeckCount.textContent = state.deckCount;
+    el.gameTreasuryPill.classList.toggle('hidden', !state.config.reformation);
+    el.gameTreasury.textContent = state.treasury;
+
+    if (!state.timerEndsAt) {
+      el.timerText.textContent = state.phase === 'GAME_OVER' ? 'Xong' : '--';
+      el.timerBar.style.width = '100%';
+    }
+
+    renderSeats(state);
+    renderSelfSeat(state);
+    renderCenterStage(state);
+    renderLogs(state);
+
+    // Enqueue animations AFTER DOM seats & [data-fx-anchor] elements are mounted
+    if (fxController) {
+      const replayAll = justStartedFromLobby;
+      justStartedFromLobby = false;
+      fxController.enqueue(state.fxEvents, { replayAll });
+    }
   }
 
   function onStateChange(nextState, prevPhase, timerChanged) {
+    if (nextState.phase === 'LOBBY') {
+      pendingTargetAction = null;
+      selectedExchangeIndices = [];
+      pendingSwapMode = false;
+      logsOpen = false;
+      unreadLogs = 0;
+      lastSeenLogId = null;
+      justStartedFromLobby = false;
+      if (el.coupLogDrawer) el.coupLogDrawer.classList.add('hidden');
+      if (fxController) fxController.reset();
+      return;
+    }
+
+    if (prevPhase === 'LOBBY' && nextState.phase !== 'LOBBY') {
+      justStartedFromLobby = true;
+    }
+
     if (timerChanged) {
       selectedExchangeIndices = [];
       pendingSwapMode = false;
     }
-    if (prevPhase !== 'WAITING_ACTION' || nextState.phase !== 'WAITING_ACTION') {
-      el.modalTarget.classList.add('hidden');
+
+    if (
+      nextState.phase !== 'WAITING_ACTION' ||
+      nextState.currentTurnPlayerId !== nextState.myPlayerId ||
+      prevPhase !== 'WAITING_ACTION'
+    ) {
+      pendingTargetAction = null;
     }
   }
 
   function updateTimers(state, serverOffsetMs, timerTotalMs) {
     if (!state || !state.timerEndsAt) return;
     const remainingMs = Math.max(0, state.timerEndsAt - (Date.now() + serverOffsetMs));
-    const secs = (remainingMs / 1000).toFixed(1);
-
-    const turnCd = document.getElementById('turn-countdown');
-    if (turnCd && state.phase === 'WAITING_ACTION') {
-      turnCd.textContent = `⏱️ ${secs}s`;
-    }
-
-    if (!el.reactionBanner.classList.contains('hidden')) {
-      el.reactionTimerText.textContent = `${secs}s`;
-      const pct = Math.max(0, Math.min(100, (remainingMs / timerTotalMs) * 100));
-      el.reactionTimerBar.style.width = `${pct}%`;
-    }
+    el.timerText.textContent = formatCountdown(remainingMs);
+    const pct = Math.max(0, Math.min(100, (remainingMs / timerTotalMs) * 100));
+    el.timerBar.style.width = `${pct}%`;
   }
 
   function getNoteRoles(state) {

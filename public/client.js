@@ -88,6 +88,10 @@
     document.querySelectorAll('main.view').forEach((v) => {
       v.classList.toggle('active', v.id === activeViewId);
     });
+    if (activeViewId !== 'view-game') {
+      const coupLogDrawer = document.getElementById('coup-log-drawer');
+      if (coupLogDrawer) coupLogDrawer.classList.add('hidden');
+    }
     if (activeViewId !== 'view-werewolf') {
       const chatDrawer = document.getElementById('chat-drawer');
       if (chatDrawer) chatDrawer.classList.add('hidden');

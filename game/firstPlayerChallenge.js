@@ -202,7 +202,7 @@ function resolveChallenge(challenge, players) {
       winnerIndex,
       tieBrokenBySpeed: false,
       fallbackReason: 'NO_PICKS',
-      formulaText: 'Không có người chơi nào chọn số trong 15 giây.',
+      formulaText: 'Không có người chơi nào kịp chọn số.',
       summaryText: `⏰ Không ai kịp chọn số! Hệ thống chọn ngẫu nhiên ${winner.name}.`,
       metrics: { sum: 0, avg: null, target: null, isEven: null },
       entries: list.map((p, idx) => ({

@@ -40,6 +40,8 @@ class CoupGame extends BaseGame {
     room.firstPlayerChallenge = template.firstPlayerChallenge;
     room.pending = template.pending;
     room.winnerId = template.winnerId;
+    room.fxEvents = template.fxEvents;
+    room._fxSeq = template._fxSeq;
     room.timerEndsAt = template.timerEndsAt;
     room._timerHandle = template._timerHandle;
     room._stepSeq = template._stepSeq;

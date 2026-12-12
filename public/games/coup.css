@@ -1,0 +1,683 @@
+/* =========================================================
+   Coup Round-Table Layout & Animation Layer
+   Scoped strictly to #view-game / .coup-* / .fx-*
+   ========================================================= */
+
+#view-game {
+  max-width: 1240px;
+}
+
+.coup-mode-pill {
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.coup-table-arena {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 24px;
+  background: radial-gradient(circle at 50% 44%, #132238 0%, #0b1322 72%, #080d18 100%);
+  border: 1px solid rgba(99, 102, 241, 0.24);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.coup-table-felt {
+  display: none;
+}
+
+.coup-seats-layer {
+  position: relative;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+/* Opponent Seat Card */
+.coup-seat {
+  position: relative;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid #334155;
+  border-radius: 14px;
+  padding: 8px 9px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  user-select: none;
+}
+
+.coup-seat.active-turn {
+  border-color: var(--success);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(16, 185, 129, 0.18);
+}
+
+.coup-seat.is-actor {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.3);
+}
+
+.coup-seat.is-target {
+  border-color: #f87171;
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.35);
+}
+
+.coup-seat.is-blocker {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
+}
+
+.coup-seat.dead {
+  opacity: 0.46;
+  filter: grayscale(0.45);
+}
+
+.coup-seat.is-targetable {
+  cursor: pointer;
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.38), 0 0 24px rgba(251, 191, 36, 0.35);
+  animation: coupTargetPulse 1.15s ease-in-out infinite;
+}
+
+.coup-seat.is-targetable:hover {
+  border-color: #fde68a;
+  background: rgba(30, 41, 59, 0.98);
+}
+
+.coup-seat-target-cta {
+  margin-top: 5px;
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  border-radius: 999px;
+  padding: 2px 6px;
+}
+
+.coup-seat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.coup-seat-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.coup-conn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
+}
+
+.coup-conn-dot.offline {
+  background: #ef4444;
+}
+
+.coup-seat-name {
+  font-weight: 700;
+  font-size: 0.84rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coup-seat-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  font-size: 0.76rem;
+}
+
+.coup-seat-coins {
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.coup-seat-status {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(51, 65, 85, 0.75);
+  color: #cbd5e1;
+}
+
+.coup-seat-status.turn {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+.coup-seat-status.passed {
+  background: rgba(99, 102, 241, 0.22);
+  color: #c7d2fe;
+}
+
+.coup-seat-status.target {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+}
+
+.coup-seat-status.dead {
+  background: rgba(100, 116, 139, 0.28);
+  color: #94a3b8;
+}
+
+.coup-seat .mini-cards {
+  gap: 4px;
+}
+
+.coup-seat .mini-card {
+  padding: 5px 3px;
+  font-size: 0.68rem;
+  border-radius: 6px;
+}
+
+/* Center Action Hub */
+.coup-center-hub {
+  position: relative;
+  z-index: 15;
+  width: 100%;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(129, 140, 248, 0.45);
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coup-center-hub.phase-reaction {
+  border-color: #818cf8;
+  background: rgba(24, 24, 62, 0.94);
+}
+
+.coup-center-hub.phase-my-turn {
+  border-color: rgba(16, 185, 129, 0.65);
+}
+
+.coup-center-hub.phase-gameover {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: rgba(28, 25, 18, 0.94);
+}
+
+.coup-hub-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coup-hub-piles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coup-deck-anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #1e293b, #0f172a);
+  border: 1px solid #475569;
+  box-shadow: 2px 2px 0 #334155, 4px 4px 0 #1e293b;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.coup-treasury-anchor {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.coup-hub-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.coup-timer-text {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: #fde68a;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.coup-timer-track {
+  margin: 0;
+  height: 5px;
+}
+
+.coup-last-event {
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  background: rgba(2, 6, 23, 0.55);
+  border-left: 3px solid #6366f1;
+  padding: 5px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coup-center-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coup-stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coup-stage-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: #f8fafc;
+}
+
+.coup-stage-desc {
+  font-size: 0.84rem;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.coup-stage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.coup-action-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 255px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.coup-action-group-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.coup-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 6px;
+}
+
+.coup-actions-grid .action-btn {
+  padding: 7px 9px;
+  border-radius: 9px;
+  gap: 2px;
+}
+
+.coup-actions-grid .action-btn-title {
+  font-size: 0.8rem;
+}
+
+.coup-actions-grid .action-btn-sub {
+  font-size: 0.69rem;
+  line-height: 1.2;
+}
+
+.coup-target-box {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coup-target-quick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Compact FirstPlayerUI inside Center Hub */
+.coup-center-stage .fp-num-grid {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.coup-center-stage .fp-num-btn {
+  min-height: 38px;
+  font-size: 1.05rem;
+}
+
+.coup-center-stage .fp-result-list {
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+/* Self Seat (Always 6 o'clock) */
+.coup-self-seat {
+  position: relative;
+  z-index: 15;
+  width: 100%;
+  background: linear-gradient(180deg, rgba(22, 32, 52, 0.96), rgba(15, 23, 42, 0.98));
+  border: 2px solid #334155;
+  border-radius: 16px;
+  padding: 10px 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.coup-self-seat.active-turn {
+  border-color: var(--success);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.26), 0 12px 30px rgba(16, 185, 129, 0.18);
+}
+
+.coup-self-seat.is-target {
+  border-color: #f87171;
+}
+
+.coup-self-seat.dead {
+  opacity: 0.58;
+}
+
+.coup-self-seat .self-header {
+  margin-bottom: 8px;
+}
+
+.coup-self-seat .self-cards {
+  margin-bottom: 0;
+  gap: 8px;
+}
+
+.coup-self-seat .role-card {
+  padding: 9px 10px;
+  border-top-width: 4px;
+}
+
+.coup-self-seat .alert-warn {
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  font-size: 0.8rem;
+}
+
+/* Desktop / Tablet Circular Table Layout */
+@media (min-width: 768px) {
+  .coup-table-arena {
+    display: block;
+    min-height: 670px;
+    padding: 0;
+  }
+
+  .coup-table-felt {
+    display: block;
+    position: absolute;
+    inset: 42px 68px 82px 68px;
+    border-radius: 999px;
+    background: radial-gradient(ellipse at center, #18352f 0%, #102427 58%, #0d1826 100%);
+    border: 6px solid #2b2118;
+    box-shadow:
+      inset 0 0 0 2px rgba(245, 158, 11, 0.26),
+      inset 0 0 60px rgba(0, 0, 0, 0.55),
+      0 20px 50px rgba(0, 0, 0, 0.55);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .coup-seats-layer {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  .coup-seat {
+    position: absolute;
+    left: var(--seat-x, 50%);
+    top: var(--seat-y, 12%);
+    transform: translate(-50%, -50%);
+    width: clamp(134px, 14vw, 158px);
+    pointer-events: auto;
+  }
+
+  .coup-seat.is-targetable:hover {
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+
+  .coup-center-hub {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    transform: translate(-50%, -50%);
+    width: clamp(350px, 43vw, 470px);
+    z-index: 22;
+  }
+
+  .coup-self-seat {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    width: min(500px, calc(100% - 40px));
+    z-index: 24;
+  }
+}
+
+@media (min-width: 980px) {
+  .coup-table-arena {
+    min-height: 705px;
+  }
+}
+
+/* FX Overlay Layer & Tokens */
+.coup-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 35;
+}
+
+.coup-fx-token {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.coup-fx-card {
+  width: 30px;
+  height: 42px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, #312e81, #1e1b4b);
+  border: 1.5px solid #a5b4fc;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  font-size: 0.95rem;
+}
+
+.coup-fx-coin {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fef08a, #d97706);
+  border: 1.5px solid #fde047;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.5);
+  font-size: 0.82rem;
+}
+
+.coup-fx-icon-token {
+  font-size: 1.65rem;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
+}
+
+.coup-fx-beam-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.coup-fx-beam-badge {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #0f172a;
+  border: 2px solid #f59e0b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.coup-fx-toast {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1.5px solid #6366f1;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coup-fx-toast.tone-danger {
+  border-color: #ef4444;
+  background: rgba(69, 10, 10, 0.94);
+  color: #fecaca;
+}
+
+.coup-fx-toast.tone-warn {
+  border-color: #f59e0b;
+  background: rgba(66, 32, 6, 0.94);
+  color: #fde68a;
+}
+
+.coup-fx-toast.tone-success {
+  border-color: #10b981;
+  background: rgba(6, 78, 59, 0.94);
+  color: #a7f3d0;
+}
+
+/* Seat Animation Keyframes */
+@keyframes coupTargetPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35), 0 0 14px rgba(251, 191, 36, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.6), 0 0 26px rgba(251, 191, 36, 0.5);
+  }
+}
+
+@keyframes fxHit {
+  0%, 100% { filter: brightness(1); }
+  20% { filter: brightness(1.35); box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.8); }
+  30% { margin-left: -4px; }
+  50% { margin-left: 4px; }
+  70% { margin-left: -3px; }
+}
+
+@keyframes fxHitHeavy {
+  0%, 100% { filter: brightness(1); }
+  15% { filter: brightness(1.45); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.9), 0 0 28px rgba(239, 68, 68, 0.75); }
+  25% { margin-left: -6px; margin-top: -3px; }
+  45% { margin-left: 6px; margin-top: 3px; }
+  65% { margin-left: -4px; margin-top: 0; }
+}
+
+@keyframes fxShake {
+  0%, 100% { margin-left: 0; }
+  20% { margin-left: -5px; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.75); }
+  40% { margin-left: 5px; }
+  60% { margin-left: -4px; }
+  80% { margin-left: 3px; }
+}
+
+@keyframes fxShield {
+  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
+  35% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.75), 0 0 26px rgba(251, 191, 36, 0.5); }
+}
+
+@keyframes fxScan {
+  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
+  40% { box-shadow: 0 0 0 5px rgba(6, 182, 212, 0.8), 0 0 26px rgba(6, 182, 212, 0.55); }
+}
+
+@keyframes fxGain {
+  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
+  40% { box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.7), 0 0 22px rgba(16, 185, 129, 0.45); }
+}
+
+.fx-hit { animation: fxHit 0.65s ease; }
+.fx-hit-heavy { animation: fxHitHeavy 0.75s ease; }
+.fx-shake { animation: fxShake 0.6s ease; }
+.fx-shield { animation: fxShield 0.7s ease; }
+.fx-scan { animation: fxScan 0.7s ease; }
+.fx-gain { animation: fxGain 0.55s ease; }
+
+/* Action Log Drawer */
+.coup-log-drawer .log-list {
+  flex: 1;
+  max-height: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coup-seat.is-targetable,
+  .fx-hit,
+  .fx-hit-heavy,
+  .fx-shake,
+  .fx-shield,
+  .fx-scan,
+  .fx-gain {
+    animation: none !important;
+  }
+}

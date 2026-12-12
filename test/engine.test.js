@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createGameEngine } = require('../game/engine');
-const { PHASES } = require('../game/rules');
+const { PHASES, DEFAULT_TIMERS_MS } = require('../game/rules');
 
 const LONG_TIMERS = {
   FIRST_PLAYER_PICK: 60000,
@@ -220,4 +220,85 @@ test('8. STEAL third-party challenge allows target block, and bluff Assassin ref
   assert.equal(s2.room.phase, PHASES.RESOLVE_LOSE_CARD);
   assert.equal(s2.room.pending.loseCard.playerId, A2.id);
   assert.equal(B2.cards.filter((c) => !c.revealed).length, 2);
+});
+
+test('9. Coup default timers are updated to 2m first-player, 1m30s action/challenge/block, and 60s resolve', () => {
+  assert.equal(DEFAULT_TIMERS_MS.FIRST_PLAYER_PICK, 120000);
+  assert.equal(DEFAULT_TIMERS_MS.FIRST_PLAYER_RESULT, 4500);
+  assert.equal(DEFAULT_TIMERS_MS.WAITING_ACTION, 90000);
+  assert.equal(DEFAULT_TIMERS_MS.REACTION_CHALLENGE, 90000);
+  assert.equal(DEFAULT_TIMERS_MS.REACTION_BLOCK, 90000);
+  assert.equal(DEFAULT_TIMERS_MS.RESOLVE_CARD, 60000);
+});
+
+test('10. fxEvents emit structured animation cues without leaking private unrevealed card roles', (t) => {
+  const { engine, room, players } = setupStartedRoom(t, ['Alice', 'Bob', 'Charlie'], { reformation: true });
+  const [A, B, C] = players;
+  // Give A 9 coins so after B steals 2, A still has 7 coins to COUP
+  setHand(A, ['INQUISITOR', 'ASSASSIN'], 9);
+  setHand(B, ['DUKE', 'CAPTAIN'], 3);
+  setHand(C, ['CONTESSA', 'AMBASSADOR'], 3);
+  A.faction = 'LOYALIST';
+  B.faction = 'REFORMIST';
+  C.faction = 'REFORMIST';
+
+  // DEAL_CARDS was emitted on startGame
+  assert.equal(
+    room.fxEvents.some((e) => e.type === 'DEAL_CARDS' && e.count === 2 && e.playerIds.length === 3),
+    true,
+  );
+
+  // EXAMINE -> pass -> pick -> SWAP_HAND
+  assert.equal(engine.handleAction(room, A.id, 'EXAMINE', B.id).ok, true);
+  assert.equal(engine.handlePass(room, B.id).ok, true);
+  assert.equal(engine.handlePass(room, C.id).ok, true);
+  assert.equal(room.phase, PHASES.RESOLVE_EXAMINE_PICK);
+  assert.equal(engine.handleExaminePick(room, B.id, 0).ok, true);
+  assert.equal(room.phase, PHASES.RESOLVE_EXAMINE_DECIDE);
+  assert.equal(engine.handleExamineDecide(room, A.id, 'SWAP_HAND', 0).ok, true);
+
+  const seqAfterExamine = room._fxSeq;
+  const examineViewC = engine.sanitizeStateForPlayer(room, C.id);
+  const examineTypes = examineViewC.fxEvents.map((e) => e.type);
+  assert.equal(examineTypes.includes('DECLARE_ACTION'), true);
+  assert.equal(examineTypes.includes('EXAMINE_START'), true);
+  assert.equal(examineTypes.includes('EXAMINE_SWAP'), true);
+  // Private examined card (DUKE/INQUISITOR) must NOT be in EXAMINE_START or EXAMINE_SWAP payload
+  const swapEv = examineViewC.fxEvents.find((e) => e.type === 'EXAMINE_SWAP');
+  assert.equal(swapEv.role, undefined);
+  assert.equal(swapEv.examinedRole, undefined);
+
+  // B's turn: STEAL from A, challenged by A (proven!) -> RETURN_CARD + DRAW_CARD + LOSE_CARD
+  assert.equal(room.players[room.currentTurnIndex].id, B.id);
+  assert.equal(engine.handleAction(room, B.id, 'STEAL', A.id).ok, true);
+  assert.equal(engine.handleChallenge(room, A.id).ok, true);
+  assert.equal(room.phase, PHASES.RESOLVE_LOSE_CARD);
+  assert.equal(engine.handleLoseCard(room, A.id, 1).ok, true);
+
+  const viewC = engine.sanitizeStateForPlayer(room, C.id);
+  const typesAfterSteal = viewC.fxEvents.filter((e) => e.seq > seqAfterExamine).map((e) => e.type);
+  assert.equal(typesAfterSteal.includes('CHALLENGE'), true);
+  assert.equal(typesAfterSteal.includes('CHALLENGE_RESULT'), true);
+  assert.equal(typesAfterSteal.includes('RETURN_CARD'), true);
+  assert.equal(typesAfterSteal.includes('DRAW_CARD'), true);
+  assert.equal(typesAfterSteal.includes('LOSE_CARD'), true);
+  assert.equal(typesAfterSteal.includes('STEAL'), true);
+
+  // C's turn: INCOME -> COIN_GAIN, then A's turn: COUP on B -> COUP + LOSE_CARD
+  assert.equal(room.players[room.currentTurnIndex].id, C.id);
+  assert.equal(engine.handleAction(room, C.id, 'INCOME').ok, true);
+  assert.equal(room.fxEvents.some((e) => e.type === 'COIN_GAIN' && e.toId === C.id), true);
+
+  assert.equal(room.players[room.currentTurnIndex].id, A.id);
+  assert.equal(engine.handleAction(room, A.id, 'COUP', B.id).ok, true);
+  assert.equal(room.fxEvents.some((e) => e.type === 'COUP' && e.fromId === A.id && e.toId === B.id), true);
+
+  // Monotonic _fxSeq preserved across restartToLobby
+  const seqBeforeRestart = room._fxSeq;
+  room.phase = PHASES.GAME_OVER;
+  assert.equal(engine.restartToLobby(room, A.id).ok, true);
+  assert.equal(room.fxEvents.length, 0);
+  assert.equal(room._fxSeq, seqBeforeRestart);
+  assert.equal(engine.startGame(room, A.id).ok, true);
+  assert.ok(room._fxSeq > seqBeforeRestart);
 });

@@ -55,11 +55,37 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       pending: null,
       winnerId: null,
       logs: [],
+      fxEvents: [],
+      _fxSeq: 0,
       timerEndsAt: null,
       _timerHandle: null,
       _stepSeq: 0,
       _continuation: null,
     };
+  }
+
+  function pushFx(room, type, payload = {}) {
+    if (!Array.isArray(room.fxEvents)) room.fxEvents = [];
+    if (!Number.isInteger(room._fxSeq)) room._fxSeq = 0;
+    room._fxSeq += 1;
+    room.fxEvents.push({
+      seq: room._fxSeq,
+      ts: Date.now(),
+      type,
+      ...payload,
+    });
+    if (room.fxEvents.length > 16) {
+      room.fxEvents.splice(0, room.fxEvents.length - 16);
+    }
+  }
+
+  function formatDurationText(ms) {
+    const totalSec = Math.max(1, Math.round(ms / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    if (mins > 0 && secs > 0) return `${mins} phút ${secs} giây`;
+    if (mins > 0) return `${mins} phút`;
+    return `${secs} giây`;
   }
 
   function addLog(room, text, type = 'info') {
@@ -267,6 +293,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     room.pending = null;
     room._continuation = null;
     room.logs = [];
+    room.fxEvents = [];
 
     room.players.forEach((p, idx) => {
       const c1 = room.deck.pop();
@@ -285,6 +312,10 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     });
 
     room.currentTurnIndex = -1;
+    pushFx(room, 'DEAL_CARDS', {
+      playerIds: room.players.map((p) => p.id),
+      count: 2,
+    });
     addLog(
       room,
       `Ván đấu bắt đầu! (${room.players.length} người, ${room.config.roleMode} nhân vật, ${room.config.copiesPerRole} lá/nhân vật, ${room.config.reformation ? 'Bật Phe phái' : 'Tắt Phe phái'}).`,
@@ -302,7 +333,11 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     room.currentTurnIndex = -1;
     room.firstPlayerChallenge = createChallengeState(room.players, { forcedQuestionId });
     const q = room.firstPlayerChallenge.question;
-    addLog(room, `🎲 Đấu trí chọn người đi đầu tiên: ${q.icon} ${q.title} (15 giây)!`, 'system');
+    addLog(
+      room,
+      `🎲 Đấu trí chọn người đi đầu tiên: ${q.icon} ${q.title} (${formatDurationText(timers.FIRST_PLAYER_PICK)})!`,
+      'system',
+    );
 
     scheduleTimeout(room, timers.FIRST_PLAYER_PICK, () => {
       if (room.phase !== PHASES.FIRST_PLAYER_PICK) return;
@@ -370,6 +405,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     room.winnerId = null;
     room.currentTurnIndex = 0;
     room.logs = [];
+    room.fxEvents = [];
     for (const p of room.players) {
       p.cards = [];
       p.coins = 0;
@@ -461,6 +497,11 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     if (!card || card.revealed) return false;
     card.revealed = true;
     syncAliveStatus(player);
+    pushFx(room, 'LOSE_CARD', {
+      playerId: player.id,
+      role: card.role,
+      eliminated: !player.alive,
+    });
     addLog(
       room,
       `💀 ${player.name} mất lá ${getRoleName(card.role)} (${reason}).${player.alive ? '' : ' Đã bị loại!'}`,
@@ -561,6 +602,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     // 1 for losing the challenge + 1 for the unblockable assassination.
     revealCardAtIndex(room, victim, downIndices[0], challengeReason);
     if (actor && actor.alive) {
+      pushFx(room, 'ASSASSINATE', { fromId: actor.id, toId: victim.id });
       addLog(room, `🗡️ ${actor.name} ám sát ${victim.name}!`, 'action');
       revealCardAtIndex(room, victim, downIndices[1], 'Bị Ám sát');
     }
@@ -691,12 +733,14 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     switch (pending.actionId) {
       case 'FOREIGN_AID': {
         actor.coins += 2;
+        pushFx(room, 'COIN_GAIN', { toId: actor.id, amount: 2, source: 'center' });
         addLog(room, `💰 ${actor.name} nhận 2 xu Viện trợ nước ngoài.`, 'action');
         advanceTurn(room);
         break;
       }
       case 'TAX': {
         actor.coins += 3;
+        pushFx(room, 'COIN_GAIN', { toId: actor.id, amount: 3, source: 'center' });
         addLog(room, `👑 ${actor.name} thu thuế +3 xu (Công tước).`, 'action');
         advanceTurn(room);
         break;
@@ -705,6 +749,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         const amount = room.treasury;
         actor.coins += amount;
         room.treasury = 0;
+        pushFx(room, 'COIN_GAIN', { toId: actor.id, amount, source: 'treasury' });
         addLog(room, `🏦 ${actor.name} tham nhũng toàn bộ ${amount} xu từ Quỹ dự trữ!`, 'action');
         advanceTurn(room);
         break;
@@ -713,11 +758,13 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         const stolen = Math.min(2, target.coins);
         target.coins -= stolen;
         actor.coins += stolen;
+        pushFx(room, 'STEAL', { fromId: target.id, toId: actor.id, amount: stolen });
         addLog(room, `🏴‍☠️ ${actor.name} cướp ${stolen} xu từ ${target.name}.`, 'action');
         advanceTurn(room);
         break;
       }
       case 'ASSASSINATE': {
+        pushFx(room, 'ASSASSINATE', { fromId: actor.id, toId: target.id });
         addLog(room, `🗡️ ${actor.name} ám sát ${target.name}!`, 'action');
         promptLoseCard(room, target.id, 'Bị Ám sát', () => advanceTurn(room));
         break;
@@ -745,6 +792,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
             pool,
           },
         };
+        pushFx(room, 'DRAW_CARD', { toId: actor.id, count: actualDraw });
         addLog(
           room,
           `🃏 ${actor.name} rút ${actualDraw} lá bài để chọn đổi bài.`,
@@ -761,6 +809,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         break;
       }
       case 'EXAMINE': {
+        pushFx(room, 'EXAMINE_START', { fromId: actor.id, toId: target.id });
         startExaminePick(room, actor.id, target.id);
         break;
       }
@@ -882,6 +931,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
 
     if (decision === 'KEEP') {
       bumpStep(room);
+      pushFx(room, 'EXAMINE_KEEP', { fromId: actor.id, toId: target.id });
       addLog(room, `🔍 ${actor.name} cho phép ${target.name} giữ nguyên lá bài vừa kiểm tra.`, 'action');
       advanceTurn(room);
       return { ok: true };
@@ -893,6 +943,8 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       room.deck.push(oldRole);
       room.deck = shuffle(room.deck);
       target.cards[targetCardIndex].role = room.deck.pop();
+      pushFx(room, 'RETURN_CARD', { fromId: target.id, count: 1 });
+      pushFx(room, 'DRAW_CARD', { toId: target.id, count: 1 });
       addLog(room, `🔄 ${actor.name} ép ${target.name} bỏ lá vừa soi vào chồng bài và rút 1 lá mới.`, 'action');
       advanceTurn(room);
       return { ok: true };
@@ -921,6 +973,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       actor.cards[chosenActorIdx].role = targetOldRole;
       target.cards[targetCardIndex].role = actorOldRole;
 
+      pushFx(room, 'EXAMINE_SWAP', { fromId: actor.id, toId: target.id });
       addLog(
         room,
         `🤝 ${actor.name} đã tráo 1 lá bài trên tay với ${target.name} (chỉ 2 bên biết bài mới).`,
@@ -976,6 +1029,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       room.deck.push(r);
     }
     room.deck = shuffle(room.deck);
+    pushFx(room, 'RETURN_CARD', { fromId: actor.id, count: returnedRoles.length });
     addLog(room, `✅ ${actor.name} đã hoàn tất đổi bài và trả ${returnedRoles.length} lá về chồng bài.`, 'action');
     advanceTurn(room);
     return { ok: true };
@@ -998,6 +1052,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     if (actionId === 'INCOME') {
       bumpStep(room);
       actor.coins += 1;
+      pushFx(room, 'COIN_GAIN', { toId: actor.id, amount: 1, source: 'center' });
       addLog(room, `💵 ${actor.name} Thu nhập (+1 xu).`, 'action');
       advanceTurn(room);
       return { ok: true };
@@ -1008,6 +1063,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       room.treasury += 1;
       actor.faction =
         actor.faction === FACTIONS.LOYALIST.id ? FACTIONS.REFORMIST.id : FACTIONS.LOYALIST.id;
+      pushFx(room, 'CONVERT', {
+        fromId: actor.id,
+        toId: actor.id,
+        faction: actor.faction,
+        cost: 1,
+      });
       addLog(
         room,
         `🏳️ ${actor.name} trả 1 xu vào Quỹ dự trữ để đổi sang phe ${FACTIONS[actor.faction].name}.`,
@@ -1022,6 +1083,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       room.treasury += 2;
       target.faction =
         target.faction === FACTIONS.LOYALIST.id ? FACTIONS.REFORMIST.id : FACTIONS.LOYALIST.id;
+      pushFx(room, 'CONVERT', {
+        fromId: actor.id,
+        toId: target.id,
+        faction: target.faction,
+        cost: 2,
+      });
       addLog(
         room,
         `🏳️ ${actor.name} trả 2 xu vào Quỹ dự trữ ép ${target.name} đổi sang phe ${FACTIONS[target.faction].name}.`,
@@ -1033,12 +1100,19 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
 
     if (actionId === 'COUP') {
       bumpStep(room);
+      pushFx(room, 'COUP', { fromId: actor.id, toId: target.id });
       addLog(room, `💥 ${actor.name} Đảo chính (7 xu) nhắm vào ${target.name}!`, 'action');
       promptLoseCard(room, target.id, 'Bị Đảo chính', () => advanceTurn(room));
       return { ok: true };
     }
 
     if (actionId === 'FOREIGN_AID') {
+      pushFx(room, 'DECLARE_ACTION', {
+        fromId: actor.id,
+        toId: null,
+        actionId,
+        claimedRole: null,
+      });
       addLog(room, `🌍 ${actor.name} xin Viện trợ nước ngoài (+2 xu).`, 'action');
       enterReactionBlock(room, {
         type: 'ACTION',
@@ -1051,6 +1125,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
 
     // All remaining actions can be challenged first
     const targetSuffix = target ? ` → ${target.name}` : '';
+    pushFx(room, 'DECLARE_ACTION', {
+      fromId: actor.id,
+      toId: target ? target.id : null,
+      actionId,
+      claimedRole: def.claimRole,
+    });
     addLog(room, `🎭 ${actor.name} tuyên bố ${def.name}${targetSuffix}.`, 'action');
 
     enterReactionChallenge(room, {
@@ -1110,6 +1190,11 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
 
     if (snapshot.type === 'ACTION') {
       const actor = getPlayer(room, snapshot.actorId);
+      pushFx(room, 'CHALLENGE', {
+        fromId: challenger.id,
+        toId: actor.id,
+        claimedRole: snapshot.claimedRole,
+      });
       addLog(room, `⚔️ ${challenger.name} THÁCH THỨC ${actor.name}!`, 'challenge');
 
       if (snapshot.reverseChallenge) {
@@ -1117,6 +1202,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         const dukeIndex = actor.cards.findIndex((c) => !c.revealed && c.role === 'DUKE');
         if (dukeIndex !== -1) {
           // Actor actually HAS Duke -> Actor LOSES! Auto-reveal Duke, Treasury untouched
+          pushFx(room, 'CHALLENGE_RESULT', {
+            winnerId: challenger.id,
+            loserId: actor.id,
+            outcome: 'BLUFF_CAUGHT',
+            role: 'DUKE',
+          });
           addLog(
             room,
             `❌ ${actor.name} thực chất CÓ Công tước! Tiền vẫn giữ nguyên trong Quỹ dự trữ (${room.treasury} xu).`,
@@ -1144,6 +1235,17 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         actor.coins += embezzledAmount;
         room.treasury = 0;
 
+        pushFx(room, 'CHALLENGE_RESULT', {
+          winnerId: actor.id,
+          loserId: challenger.id,
+          outcome: 'PROVEN',
+        });
+        pushFx(room, 'RETURN_CARD', { fromId: actor.id, count: redrawCount });
+        pushFx(room, 'DRAW_CARD', { toId: actor.id, count: redrawCount });
+        if (embezzledAmount > 0) {
+          pushFx(room, 'COIN_GAIN', { toId: actor.id, amount: embezzledAmount, source: 'treasury' });
+        }
+
         addLog(
           room,
           `✅ ${actor.name} lật cả tay chứng minh KHÔNG có Công tước (${provenNames}), đổi ${redrawCount} lá mới và lấy ${embezzledAmount} xu Quỹ dự trữ!`,
@@ -1160,6 +1262,14 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
 
       if (hasCard) {
         swapProvenCardWithDeck(room, actor, claimedRole);
+        pushFx(room, 'CHALLENGE_RESULT', {
+          winnerId: actor.id,
+          loserId: challenger.id,
+          outcome: 'PROVEN',
+          role: claimedRole,
+        });
+        pushFx(room, 'RETURN_CARD', { fromId: actor.id, count: 1 });
+        pushFx(room, 'DRAW_CARD', { toId: actor.id, count: 1 });
         addLog(
           room,
           `✅ ${actor.name} chứng minh có ${getRoleName(claimedRole)} và đổi 1 lá mới từ chồng bài!`,
@@ -1176,6 +1286,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       }
 
       // Actor bluffed -> loses challenge
+      pushFx(room, 'CHALLENGE_RESULT', {
+        winnerId: challenger.id,
+        loserId: actor.id,
+        outcome: 'BLUFF_CAUGHT',
+        role: claimedRole,
+      });
       if (snapshot.actionId === 'ASSASSINATE') {
         actor.coins += ACTIONS.ASSASSINATE.cost;
         addLog(
@@ -1197,11 +1313,25 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     // Challenge on BLOCK
     const blocker = getPlayer(room, snapshot.blockerId);
     const blockRole = snapshot.blockRole;
+    pushFx(room, 'CHALLENGE', {
+      fromId: challenger.id,
+      toId: blocker.id,
+      claimedRole: blockRole,
+      isBlock: true,
+    });
     addLog(room, `⚔️ ${challenger.name} THÁCH THỨC pha chặn (${getRoleName(blockRole)}) của ${blocker.name}!`, 'challenge');
 
     const blockerHasCard = blocker.cards.some((c) => !c.revealed && c.role === blockRole);
     if (blockerHasCard) {
       swapProvenCardWithDeck(room, blocker, blockRole);
+      pushFx(room, 'CHALLENGE_RESULT', {
+        winnerId: blocker.id,
+        loserId: challenger.id,
+        outcome: 'PROVEN',
+        role: blockRole,
+      });
+      pushFx(room, 'RETURN_CARD', { fromId: blocker.id, count: 1 });
+      pushFx(room, 'DRAW_CARD', { toId: blocker.id, count: 1 });
       addLog(
         room,
         `✅ ${blocker.name} chứng minh có ${getRoleName(blockRole)} và đổi 1 lá mới! Pha chặn thành công.`,
@@ -1211,6 +1341,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: true };
     }
 
+    pushFx(room, 'CHALLENGE_RESULT', {
+      winnerId: challenger.id,
+      loserId: blocker.id,
+      outcome: 'BLUFF_CAUGHT',
+      role: blockRole,
+    });
     addLog(
       room,
       `❌ ${blocker.name} chặn láo (không có ${getRoleName(blockRole)})!`,
@@ -1254,6 +1390,12 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
 
     const snapshot = { ...pending };
     bumpStep(room);
+    pushFx(room, 'BLOCK', {
+      fromId: blocker.id,
+      toId: actor ? actor.id : null,
+      blockRole,
+      actionId: snapshot.actionId,
+    });
     addLog(
       room,
       `🛡️ ${blocker.name} tuyên bố dùng ${getRoleName(blockRole)} để CHẶN!`,
@@ -1376,6 +1518,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
           ? getAvailableActionsForPlayer(room, viewerPlayerId)
           : [],
       logs: room.logs.slice(0, 30),
+      fxEvents: (room.fxEvents || []).slice(),
       timerEndsAt: room.timerEndsAt,
       serverNow: Date.now(),
     };

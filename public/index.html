@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Board Game Online — Coup, Ma Sói &amp; Secret Hitler</title>
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/games/coup.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -172,73 +173,76 @@
     </div>
   </main>
 
-  <!-- GAME VIEW -->
+  <!-- GAME VIEW (Coup Round Table) -->
   <main id="view-game" class="view">
     <header class="topbar game-topbar">
       <div class="topbar-left">
         <span class="pill-code" id="game-room-code">-----</span>
-        <span class="stat-pill">🃏 Chồng bài: <strong id="game-deck-count">0</strong></span>
-        <span class="stat-pill treasury-pill" id="game-treasury-pill">🏦 Quỹ: <strong id="game-treasury">0</strong> xu</span>
+        <span class="stat-pill coup-mode-pill" id="coup-mode-pill">🃏 6 NV • Phe phái</span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="btn-coup-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
+          📜 Nhật ký <span id="coup-log-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-coup-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
         <button id="btn-toggle-notes" class="btn btn-sm btn-secondary">📝 Ghi chú</button>
         <button type="button" id="btn-open-rules" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
       </div>
     </header>
 
-    <!-- Sticky Reaction / Decision Banner: always unobstructed -->
-    <section id="reaction-banner" class="reaction-banner hidden">
-      <div class="reaction-top">
-        <div id="reaction-title" class="reaction-title">Thông báo pha</div>
-        <div id="reaction-timer-text" class="reaction-timer-text">7.0s</div>
-      </div>
-      <div class="timer-track">
-        <div id="reaction-timer-bar" class="timer-bar"></div>
-      </div>
-      <div id="reaction-desc" class="reaction-desc"></div>
-      <div id="reaction-controls" class="reaction-controls"></div>
-    </section>
+    <section id="coup-arena" class="coup-table-arena" aria-label="Bàn tròn Coup">
+      <div class="coup-table-felt" aria-hidden="true"></div>
 
-    <div class="game-layout">
-      <!-- Turn & Winner Banner -->
-      <section id="turn-banner" class="turn-banner"></section>
+      <!-- Opponents seated around the oval -->
+      <div id="coup-seats-layer" class="coup-seats-layer"></div>
 
-      <!-- Opponents Grid -->
-      <section class="panel opponents-panel">
-        <div class="panel-header">
-          <h2>Người chơi khác</h2>
-          <span class="hint" id="faction-lock-hint"></span>
+      <!-- Center Hub: Deck, Treasury, Timer & Dynamic Action/Reaction Controls -->
+      <section id="coup-center-hub" class="coup-center-hub" data-fx-anchor="center">
+        <div class="coup-hub-top">
+          <div class="coup-hub-piles">
+            <div id="coup-deck-anchor" class="coup-deck-anchor" data-fx-anchor="deck" title="Chồng bài">
+              <span>🂠</span>
+              <span>Chồng bài: <strong id="game-deck-count">0</strong></span>
+            </div>
+            <div id="game-treasury-pill" class="stat-pill treasury-pill coup-treasury-anchor" data-fx-anchor="treasury" title="Quỹ dự trữ">
+              🏦 Quỹ: <strong id="game-treasury">0</strong> xu
+            </div>
+          </div>
+          <div class="coup-hub-timer">
+            <span id="coup-timer-text" class="coup-timer-text">--</span>
+          </div>
         </div>
-        <div id="opponents-grid" class="opponents-grid"></div>
+
+        <div class="timer-track coup-timer-track">
+          <div id="coup-timer-bar" class="timer-bar"></div>
+        </div>
+
+        <div id="coup-last-event" class="coup-last-event">Chờ bắt đầu ván đấu...</div>
+
+        <div id="coup-center-stage" class="coup-center-stage"></div>
       </section>
 
-      <!-- Self Hand & Actions -->
-      <section class="panel self-panel">
+      <!-- Self Seat (Always anchored at 6 o'clock) -->
+      <section id="coup-self-seat" class="coup-self-seat">
         <div class="self-header">
           <div class="self-identity">
             <strong id="self-name">Bạn</strong>
             <span id="self-faction-badge" class="faction-badge"></span>
+            <span class="hint" id="faction-lock-hint"></span>
           </div>
           <div class="self-coins">🪙 <span id="self-coins">0</span> xu</div>
         </div>
-
-        <div id="self-cards" class="self-cards"></div>
 
         <div id="mandatory-coup-alert" class="alert-warn hidden">
           ⚠️ Bạn đang có từ 10 xu trở lên — bắt buộc phải chọn <strong>Đảo chính (Coup)</strong>!
         </div>
 
-        <div id="actions-grid" class="actions-grid"></div>
+        <div id="self-cards" class="self-cards"></div>
       </section>
 
-      <!-- Action Logs -->
-      <section class="panel log-panel">
-        <div class="panel-header">
-          <h2>Nhật ký ván đấu</h2>
-        </div>
-        <ul id="action-log-list" class="log-list"></ul>
-      </section>
-    </div>
+      <!-- Floating Animation Overlay -->
+      <div id="coup-fx-layer" class="coup-fx-layer" aria-hidden="true"></div>
+    </section>
   </main>
 
   <!-- WEREWOLF GAME VIEW -->
@@ -370,16 +374,6 @@
     </div>
   </main>
 
-  <!-- TARGET PICKER MODAL -->
-  <div id="modal-target" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3 id="target-modal-title">Chọn mục tiêu</h3>
-      <p id="target-modal-subtitle" class="hint"></p>
-      <div id="target-list" class="target-list"></div>
-      <button id="btn-cancel-target" class="btn btn-ghost btn-block">Hủy</button>
-    </div>
-  </div>
-
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -427,7 +421,7 @@
 
       <div id="rules-content-coup" class="rules-content hidden">
         <p><strong>Mục tiêu (2–8 người):</strong> Mỗi người bắt đầu với 2 xu và 2 lá bài úp. Người còn ít nhất 1 lá úp cuối cùng sẽ thắng. Có <strong>≥ 10 xu</strong> đầu lượt bắt buộc phải <strong>Đảo chính (7 xu)</strong>.</p>
-        <p><strong>Giành lượt đi đầu tiên:</strong> Đầu ván cả bàn có <strong>15 giây</strong> trả lời 1 câu hỏi đấu trí chọn số <code>0–9</code> (nếu hòa, người bấm nhanh hơn thắng) để quyết định ai đi lượt đầu.</p>
+        <p><strong>Giành lượt đi đầu tiên:</strong> Đầu ván cả bàn có <strong>2 phút</strong> trả lời 1 câu hỏi đấu trí chọn số <code>0–9</code> (nếu hòa, người bấm nhanh hơn thắng) để quyết định ai đi lượt đầu.</p>
         <p><strong>Hành động cơ bản:</strong> <strong>Thu nhập</strong> (+1 xu, không thể chặn/thách thức) • <strong>Viện trợ</strong> (+2 xu, bị Công tước chặn) • <strong>Đảo chính</strong> (trả 7 xu ép 1 đối thủ mất 1 lá, không thể chặn/thách thức).</p>
         <p><strong>Chế độ nhân vật:</strong> <em>5 nhân vật</em> gồm 5 vai cơ bản (bỏ Thanh tra); <em>6 nhân vật</em> thêm Thanh tra dùng song song với Đại sứ.</p>
         <ul>
@@ -505,6 +499,18 @@
     </form>
   </aside>
 
+  <!-- COUP ACTION LOG DRAWER -->
+  <aside id="coup-log-drawer" class="chat-drawer coup-log-drawer hidden" aria-label="Nhật ký ván đấu Coup">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký ván đấu</h3>
+        <p class="hint">Theo dõi chi tiết các pha hành động &amp; thách thức.</p>
+      </div>
+      <button type="button" id="btn-close-coup-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="action-log-list" class="log-list"></ul>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -523,6 +529,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/games/registry.js"></script>
   <script src="/games/firstPlayerUi.js"></script>
+  <script src="/games/coupFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>
