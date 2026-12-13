@@ -12,6 +12,7 @@ const WEREWOLF_EVENTS = [
   'ww:dayVote',
   'ww:hunterShoot',
   'ww:chat',
+  'ww:react',
 ];
 
 class WerewolfGame extends BaseGame {
@@ -79,6 +80,8 @@ class WerewolfGame extends BaseGame {
         return this.engine.handleHunterShoot(room, playerId, payload.targetId);
       case 'ww:chat':
         return this.engine.handleChat(room, playerId, payload.channel, payload.text);
+      case 'ww:react':
+        return this.engine.handleReaction(room, playerId, payload.targetId, payload.reaction);
       default:
         return super.handleEvent(room, playerId, eventName, payload);
     }

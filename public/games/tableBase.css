@@ -199,6 +199,21 @@
   color: #c4b5fd;
 }
 
+.fx-seat-bubble.tone-wolves {
+  background: rgba(69, 10, 10, 0.96);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
+.fx-seat-bubble.tone-wolves::after {
+  background: rgba(69, 10, 10, 0.96);
+  border-color: #f87171;
+}
+
+.fx-seat-bubble.tone-wolves .fx-seat-bubble-sender {
+  color: #fca5a5;
+}
+
 /* Floating Reaction Pill above target seat */
 .fx-seat-reaction-pill {
   position: absolute;
@@ -228,6 +243,12 @@
   background: rgba(124, 45, 18, 0.95);
   border: 1.5px solid #fb923c;
   color: #ffedd5;
+}
+
+.fx-seat-reaction-pill.tone-lynch {
+  background: rgba(127, 29, 29, 0.95);
+  border: 1.5px solid #f87171;
+  color: #fee2e2;
 }
 
 /* Interactive Seat Reaction Popover */
@@ -277,6 +298,12 @@
   background: rgba(249, 115, 22, 0.22);
   border-color: rgba(251, 146, 60, 0.65);
   color: #fed7aa;
+}
+
+.seat-reaction-btn.lynch {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.7);
+  color: #fecaca;
 }
 
 /* Shared Seat & Token Animation Keyframes */

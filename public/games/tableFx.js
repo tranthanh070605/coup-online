@@ -420,7 +420,8 @@
       if (senderName) {
         const senderEl = document.createElement('span');
         senderEl.className = 'fx-seat-bubble-sender';
-        senderEl.textContent = tone === 'dead' ? `👻 ${senderName}` : senderName;
+        senderEl.textContent =
+          tone === 'dead' ? `👻 ${senderName}` : tone === 'wolves' ? `🐺 ${senderName}` : senderName;
         bubble.appendChild(senderEl);
       }
       const msgEl = document.createElement('span');

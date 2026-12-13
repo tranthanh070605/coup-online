@@ -189,6 +189,14 @@ const WW_DEFAULT_TIMERS_MS = {
   INSPECT_READ_MS: 3500,
 };
 
+const WW_REACTIONS = {
+  TRUST: 'TRUST',
+  SUSPECT: 'SUSPECT',
+  LYNCH: 'LYNCH',
+};
+
+const WW_REACTION_COOLDOWN_MS = 2000;
+
 function isWolfRole(roleId) {
   return Boolean(WW_ROLES[roleId] && WW_ROLES[roleId].team === WW_TEAMS.WOLF);
 }
@@ -317,6 +325,8 @@ module.exports = {
   WW_PHASES,
   WW_NIGHT_STEPS,
   WW_DEFAULT_TIMERS_MS,
+  WW_REACTIONS,
+  WW_REACTION_COOLDOWN_MS,
   isWolfRole,
   normalizeRoleCounts,
   getRecommendedRoleCounts,

@@ -586,3 +586,109 @@ test('17. Plugin Registry extensibility: adding a new BaseGame class works witho
   assert.equal(mgr.restartToLobby(room, p1.id).ok, true);
   assert.equal(room.phase, 'LOBBY');
 });
+
+test('18. Werewolf seat reactions (ww:react): TRUST/SUSPECT/LYNCH, night block, mute block, dead/self guard, 2s cooldown', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['W', 'MW', 'V1', 'V2', 'V3'],
+    ['WEREWOLF', 'MUTE_WITCH', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [w, mw, v1, v2, v3] = players;
+
+  // Rejected during night phase
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(mgr.ww.handleReaction(room, v1.id, w.id, 'TRUST').ok, false);
+
+  // Wolf kills v3, Mute Witch mutes v1 -> enter Day 1 Discussion
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, v3.id, true).ok, true);
+  assert.equal(mgr.ww.handleNightAction(room, mw.id, { targetId: v1.id }).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+
+  // Muted player cannot react; dead target cannot be reacted; self-target rejected; invalid reaction rejected
+  assert.equal(mgr.ww.handleReaction(room, v1.id, w.id, 'SUSPECT').ok, false);
+  assert.equal(mgr.sanitizeStateForPlayer(room, v1.id).canReact, false);
+  assert.equal(mgr.ww.handleReaction(room, v2.id, v3.id, 'TRUST').ok, false);
+  assert.equal(mgr.ww.handleReaction(room, v3.id, v2.id, 'TRUST').ok, false);
+  assert.equal(mgr.ww.handleReaction(room, v2.id, v2.id, 'TRUST').ok, false);
+  assert.equal(mgr.ww.handleReaction(room, v2.id, w.id, 'INVALID').ok, false);
+
+  // Valid reaction works & triggers 2s cooldown
+  assert.equal(mgr.sanitizeStateForPlayer(room, v2.id).canReact, true);
+  assert.equal(mgr.handleGameEvent(room, v2.id, 'ww:react', { targetId: w.id, reaction: 'SUSPECT' }).ok, true);
+  assert.equal(mgr.ww.handleReaction(room, v2.id, mw.id, 'LYNCH').ok, false);
+
+  // Reset cooldown and verify TRUST & LYNCH work cleanly
+  room.ww._reactionCooldowns[v2.id] = 0;
+  assert.equal(mgr.ww.handleReaction(room, v2.id, mw.id, 'TRUST').ok, true);
+  room.ww._reactionCooldowns[v2.id] = 0;
+  assert.equal(mgr.ww.handleReaction(room, v2.id, w.id, 'LYNCH').ok, true);
+});
+
+test('19. Werewolf scoped FX privacy & monotonic sequence across restart', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['G', 'W', 'CW', 'WS', 'S', 'Wi', 'MW', 'H', 'V1', 'V2'],
+    ['GUARD', 'WEREWOLF', 'CURSED_WOLF', 'WOLF_SEER', 'SEER', 'WITCH', 'MUTE_WITCH', 'HUNTER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [g, w, cw, ws, s, wi, mw, h, v1] = players;
+
+  // Guard protects v1 (PLAYER: g only)
+  assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: v1.id }).ok, true);
+  // Wolves target h (WOLVES only)
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, h.id, true).ok, true);
+  assert.equal(mgr.ww.handleWolfVote(room, cw.id, h.id, true).ok, true);
+  assert.equal(mgr.ww.handleWolfVote(room, ws.id, h.id, true).ok, true);
+  // Cursed Wolf curses h (WOLVES only)
+  assert.equal(mgr.ww.handleNightAction(room, cw.id, { decision: 'CURSE' }).ok, true);
+  // Wolf Seer scans s (PLAYER: ws only)
+  assert.equal(mgr.ww.handleNightAction(room, ws.id, { targetId: s.id }).ok, true);
+  assert.equal(mgr.ww.handleNightAction(room, ws.id, { done: true }).ok, true);
+  // Seer scans w (PLAYER: s only)
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { targetId: w.id }).ok, true);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { done: true }).ok, true);
+  // Witch poisons v1 (PLAYER: wi only)
+  assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: false, poisonTargetId: v1.id }).ok, true);
+  // Mute Witch mutes s (PLAYER: mw only)
+  assert.equal(mgr.ww.handleNightAction(room, mw.id, { targetId: s.id }).ok, true);
+
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+
+  // Verify _audience is stripped and strict scoping is enforced
+  const gFx = mgr.sanitizeStateForPlayer(room, g.id).fxEvents;
+  const wFx = mgr.sanitizeStateForPlayer(room, w.id).fxEvents;
+  const sFx = mgr.sanitizeStateForPlayer(room, s.id).fxEvents;
+  const wiFx = mgr.sanitizeStateForPlayer(room, wi.id).fxEvents;
+  const mwFx = mgr.sanitizeStateForPlayer(room, mw.id).fxEvents;
+
+  for (const list of [gFx, wFx, sFx, wiFx, mwFx]) {
+    assert.equal(list.every((ev) => !Object.prototype.hasOwnProperty.call(ev, '_audience')), true);
+    assert.equal(list.some((ev) => ev.type === 'WW_DEAL_ROLES'), true);
+    assert.equal(list.some((ev) => ev.type === 'WW_PHASE_NIGHT'), true);
+    assert.equal(list.some((ev) => ev.type === 'WW_DAWN_SUMMARY'), true);
+  }
+
+  // Guard only sees WW_GUARD_PROTECT, never wolf/seer/witch/mute FX
+  assert.equal(gFx.some((ev) => ev.type === 'WW_GUARD_PROTECT'), true);
+  assert.equal(gFx.some((ev) => ev.type === 'WW_WOLF_VOTE' || ev.type === 'WW_CURSE' || ev.type === 'WW_WITCH_POISON'), false);
+
+  // Wolves see WW_WOLF_VOTE & WW_CURSE, not Guard/Seer/Witch/Mute FX
+  assert.equal(wFx.some((ev) => ev.type === 'WW_WOLF_VOTE'), true);
+  assert.equal(wFx.some((ev) => ev.type === 'WW_CURSE'), true);
+  assert.equal(wFx.some((ev) => ev.type === 'WW_GUARD_PROTECT' || ev.type === 'WW_SEER_SCAN' || ev.type === 'WW_WITCH_POISON'), false);
+
+  // Seer sees WW_SEER_SCAN, Witch sees WW_WITCH_POISON, Mute Witch sees WW_MUTE_CAST
+  assert.equal(sFx.some((ev) => ev.type === 'WW_SEER_SCAN'), true);
+  assert.equal(sFx.some((ev) => ev.type === 'WW_WOLF_SEER_SCAN'), false);
+  assert.equal(wiFx.some((ev) => ev.type === 'WW_WITCH_POISON'), true);
+  assert.equal(mwFx.some((ev) => ev.type === 'WW_MUTE_CAST'), true);
+
+  // Monotonic _wwFxSeq preserved across restartToLobby -> startGame
+  const maxSeqBeforeRestart = Math.max(...wFx.map((ev) => ev.seq));
+  room.phase = WW_PHASES.GAME_OVER;
+  assert.equal(mgr.restartToLobby(room, g.id).ok, true);
+  assert.equal(room._wwFxEvents.length, 0);
+  assert.equal(mgr.startGame(room, g.id).ok, true);
+  const newDealEvents = mgr.sanitizeStateForPlayer(room, g.id).fxEvents;
+  assert.equal(newDealEvents.length, 1);
+  assert.equal(newDealEvents[0].seq > maxSeqBeforeRestart, true);
+});

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
   <link rel="stylesheet" href="/games/secretHitler.css" />
+  <link rel="stylesheet" href="/games/werewolf.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -248,7 +249,7 @@
     </section>
   </main>
 
-  <!-- WEREWOLF GAME VIEW -->
+  <!-- WEREWOLF GAME VIEW (Round Table: Night Forest & Dawn Campfire) -->
   <main id="view-werewolf" class="view">
     <header class="topbar game-topbar">
       <div class="topbar-left">
@@ -260,29 +261,47 @@
         <button type="button" id="btn-ww-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
           💬 Chat <span id="ww-chat-badge" class="chat-badge hidden">0</span>
         </button>
+        <button type="button" id="btn-ww-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
+          📜 Nhật ký <span id="ww-log-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-ww-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
         <button type="button" id="btn-ww-toggle-notes" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
         <button type="button" id="btn-ww-open-rules" class="btn btn-sm btn-ghost" data-open-rules>📖 Chức năng</button>
       </div>
     </header>
 
-    <section id="ww-moderator-banner" class="ww-moderator-banner night">
-      <div class="reaction-top">
-        <div id="ww-mod-title" class="reaction-title">Quản trò</div>
-        <div id="ww-timer-text" class="reaction-timer-text">45.0s</div>
-      </div>
-      <div id="ww-timer-track" class="timer-track">
-        <div id="ww-timer-bar" class="timer-bar"></div>
-      </div>
-      <div id="ww-mod-desc" class="reaction-desc"></div>
-      <div id="ww-mod-controls" class="ww-mod-controls"></div>
-    </section>
+    <section id="ww-arena" class="ww-table-arena theme-night" aria-label="Bàn tròn Ma Sói">
+      <div class="ww-table-felt" aria-hidden="true"></div>
 
-    <div class="game-layout">
-      <section class="panel ww-self-panel">
+      <!-- Opponents seated clockwise around the round table -->
+      <div id="ww-seats-layer" class="ww-seats-layer"></div>
+
+      <!-- Center Moderator Hub: Timer, Night Stepper, Last Event & Dynamic Controls -->
+      <section id="ww-center-hub" class="ww-center-hub" data-fx-anchor="center">
+        <div class="ww-hub-top">
+          <div id="ww-mod-title" class="ww-mod-title">Quản trò</div>
+          <span id="ww-timer-text" class="ww-timer-text">45.0s</span>
+        </div>
+
+        <div id="ww-timer-track" class="timer-track ww-timer-track">
+          <div id="ww-timer-bar" class="timer-bar"></div>
+        </div>
+
+        <div id="ww-night-stepper" class="ww-night-stepper hidden" aria-label="Tiến trình gọi đêm"></div>
+
+        <div id="ww-last-event" class="ww-last-event">Chờ Quản trò bắt đầu...</div>
+
+        <div id="ww-mod-desc" class="ww-mod-desc"></div>
+        <div id="ww-mod-controls" class="ww-mod-controls"></div>
+      </section>
+
+      <!-- Self Seat (Always anchored at 6 o'clock) -->
+      <section id="ww-self-seat" class="ww-self-seat">
         <div class="self-header">
           <div class="self-identity">
             <strong id="ww-self-name">Bạn</strong>
             <span id="ww-self-status-badge" class="badge badge-alive">Còn sống</span>
+            <span id="ww-self-badges" class="ww-self-badges"></span>
           </div>
           <button type="button" id="btn-ww-toggle-secret" class="btn btn-xs btn-ghost">👁️ Ẩn/Hiện thẻ</button>
         </div>
@@ -291,23 +310,12 @@
         <div id="ww-wolf-mates-box" class="ww-wolf-mates-box hidden"></div>
         <div id="ww-wolf-notice-box" class="alert-warn hidden"></div>
         <div id="ww-inspect-history" class="ww-inspect-history hidden"></div>
+        <div id="ww-self-target-cta" class="ww-seat-target-cta hidden"></div>
       </section>
 
-      <section class="panel">
-        <div class="panel-header">
-          <h2>Dân làng</h2>
-          <span class="hint">Thẻ vai trò người khác được giữ bí mật</span>
-        </div>
-        <div id="ww-players-grid" class="opponents-grid"></div>
-      </section>
-
-      <section class="panel log-panel">
-        <div class="panel-header">
-          <h2>Nhật ký Quản trò</h2>
-        </div>
-        <ul id="ww-log-list" class="log-list"></ul>
-      </section>
-    </div>
+      <!-- Floating FX, 3-Channel Chat Bubbles & 3-Button Reaction Popover Overlay -->
+      <div id="ww-fx-layer" class="fx-layer ww-fx-layer" aria-hidden="true"></div>
+    </section>
   </main>
 
   <!-- SECRET HITLER GAME VIEW (Layout B: Policy Strip + Classic Parliament Round Table) -->
@@ -517,6 +525,18 @@
     </form>
   </aside>
 
+  <!-- WEREWOLF ACTION LOG DRAWER -->
+  <aside id="ww-log-drawer" class="chat-drawer ww-log-drawer hidden" aria-label="Nhật ký Quản trò Ma Sói">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký Quản trò</h3>
+        <p class="hint">Diễn biến đêm, bình minh &amp; bỏ phiếu treo cổ.</p>
+      </div>
+      <button type="button" id="btn-close-ww-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="ww-log-list" class="log-list"></ul>
+  </aside>
+
   <!-- SECRET HITLER ACTION LOG DRAWER -->
   <aside id="sh-log-drawer" class="chat-drawer sh-log-drawer hidden" aria-label="Nhật ký nghị trường Secret Hitler">
     <div class="notes-header">
@@ -563,6 +583,7 @@
   <script src="/games/tableFx.js"></script>
   <script src="/games/coupFx.js"></script>
   <script src="/games/secretHitlerFx.js"></script>
+  <script src="/games/werewolfFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>

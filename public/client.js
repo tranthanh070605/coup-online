@@ -95,6 +95,8 @@
     if (activeViewId !== 'view-werewolf') {
       const chatDrawer = document.getElementById('chat-drawer');
       if (chatDrawer) chatDrawer.classList.add('hidden');
+      const wwLogDrawer = document.getElementById('ww-log-drawer');
+      if (wwLogDrawer) wwLogDrawer.classList.add('hidden');
     }
     if (activeViewId !== 'view-secret-hitler') {
       const shChatDrawer = document.getElementById('sh-chat-drawer');
