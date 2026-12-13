@@ -25,6 +25,12 @@ const {
   resolveChallenge,
   sanitizeChallengeForPlayer,
 } = require('./firstPlayerChallenge');
+const {
+  initFxState,
+  pushFxEvent,
+  clearFxEvents,
+  snapshotFxEvents,
+} = require('./fxQueue');
 
 function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
   const timers = {
@@ -65,18 +71,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
   }
 
   function pushFx(room, type, payload = {}) {
-    if (!Array.isArray(room.fxEvents)) room.fxEvents = [];
-    if (!Number.isInteger(room._fxSeq)) room._fxSeq = 0;
-    room._fxSeq += 1;
-    room.fxEvents.push({
-      seq: room._fxSeq,
-      ts: Date.now(),
-      type,
-      ...payload,
-    });
-    if (room.fxEvents.length > 16) {
-      room.fxEvents.splice(0, room.fxEvents.length - 16);
-    }
+    pushFxEvent(room, type, payload, { maxSize: 16 });
   }
 
   function formatDurationText(ms) {
@@ -293,7 +288,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     room.pending = null;
     room._continuation = null;
     room.logs = [];
-    room.fxEvents = [];
+    initFxState(room);
 
     room.players.forEach((p, idx) => {
       const c1 = room.deck.pop();
@@ -405,7 +400,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     room.winnerId = null;
     room.currentTurnIndex = 0;
     room.logs = [];
-    room.fxEvents = [];
+    initFxState(room);
     for (const p of room.players) {
       p.cards = [];
       p.coins = 0;
@@ -1518,7 +1513,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
           ? getAvailableActionsForPlayer(room, viewerPlayerId)
           : [],
       logs: room.logs.slice(0, 30),
-      fxEvents: (room.fxEvents || []).slice(),
+      fxEvents: snapshotFxEvents(room),
       timerEndsAt: room.timerEndsAt,
       serverNow: Date.now(),
     };

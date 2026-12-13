@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Board Game Online — Coup, Ma Sói &amp; Secret Hitler</title>
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
+  <link rel="stylesheet" href="/games/secretHitler.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -150,6 +152,7 @@
               <span>Cơ cấu phe &amp; Bảng Phát xít (5–10 người)</span>
               <span class="config-summary" id="sh-lobby-board-badge">Bảng 5–6 người</span>
             </div>
+            <div id="sh-board-preview-tabs" class="sh-preview-tabs" aria-label="Xem trước 3 bảng Phát xít"></div>
             <p class="config-note" id="sh-lobby-summary"></p>
             <p id="sh-lobby-validation-msg" class="alert-warn hidden"></p>
             <div id="sh-lobby-board-preview" class="sh-lobby-preview"></div>
@@ -241,7 +244,7 @@
       </section>
 
       <!-- Floating Animation Overlay -->
-      <div id="coup-fx-layer" class="coup-fx-layer" aria-hidden="true"></div>
+      <div id="coup-fx-layer" class="fx-layer coup-fx-layer" aria-hidden="true"></div>
     </section>
   </main>
 
@@ -307,70 +310,85 @@
     </div>
   </main>
 
-  <!-- SECRET HITLER GAME VIEW -->
+  <!-- SECRET HITLER GAME VIEW (Layout B: Policy Strip + Classic Parliament Round Table) -->
   <main id="view-secret-hitler" class="view">
     <header class="topbar game-topbar">
       <div class="topbar-left">
         <span class="pill-code" id="sh-room-code">-----</span>
         <span class="stat-pill" id="sh-phase-pill">🦅 Vòng 1</span>
-        <span class="stat-pill" id="sh-deck-pill">🃏 Rút: 17 • Bỏ: 0</span>
       </div>
       <div class="topbar-right">
         <button type="button" id="btn-sh-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
           💬 Chat <span id="sh-chat-badge" class="chat-badge hidden">0</span>
         </button>
+        <button type="button" id="btn-sh-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
+          📜 Nhật ký <span id="sh-log-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-sh-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
         <button type="button" id="btn-sh-toggle-notes" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
         <button type="button" id="btn-sh-open-rules" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
       </div>
     </header>
 
-    <section id="sh-action-banner" class="sh-action-banner">
-      <div class="reaction-top">
-        <div id="sh-banner-title" class="reaction-title">Chờ bắt đầu...</div>
-        <div id="sh-timer-text" class="reaction-timer-text">60.0s</div>
-      </div>
-      <div id="sh-timer-track" class="timer-track">
-        <div id="sh-timer-bar" class="timer-bar"></div>
-      </div>
-      <div id="sh-banner-desc" class="reaction-desc"></div>
-      <div id="sh-banner-controls" class="sh-banner-controls"></div>
-    </section>
-
-    <!-- CENTERPIECE: TWO POLICY BOARDS IN THE MIDDLE OF THE SCREEN -->
-    <section id="sh-boards-center" class="sh-boards-center" aria-label="Hai bảng chính sách">
-      <div id="sh-board-liberal" class="sh-board sh-board-liberal"></div>
-      <div id="sh-board-fascist" class="sh-board sh-board-fascist"></div>
-    </section>
-
-    <div class="game-layout">
-      <section class="panel sh-players-panel">
-        <div class="panel-header">
-          <h2>Bàn chơi (<span id="sh-alive-count">0/0</span> còn sống)</h2>
-          <span class="hint" id="sh-gov-hint">Chính phủ đương nhiệm</span>
-        </div>
-        <div id="sh-players-grid" class="opponents-grid"></div>
+    <div id="sh-stage-shell" class="sh-stage-shell">
+      <!-- TOP STRIP (Layout B): TWO POLICY BOARDS -->
+      <section id="sh-boards-center" class="sh-boards-strip" aria-label="Hai bảng chính sách">
+        <div id="sh-board-liberal" class="sh-board sh-board-liberal"></div>
+        <div id="sh-board-fascist" class="sh-board sh-board-fascist"></div>
       </section>
 
-      <section class="panel sh-self-panel">
-        <div class="self-header">
-          <div class="self-identity">
-            <strong id="sh-self-name">Bạn</strong>
-            <span id="sh-self-status-badge" class="badge badge-alive">Còn sống</span>
+      <!-- CLASSIC PARLIAMENT ROUND TABLE -->
+      <section id="sh-arena" class="sh-table-arena" aria-label="Bàn tròn Nghị trường Secret Hitler">
+        <div class="sh-table-felt" aria-hidden="true"></div>
+
+        <!-- Opponents seated clockwise around the parliament table -->
+        <div id="sh-seats-layer" class="sh-seats-layer"></div>
+
+        <!-- Center Hub: Draw/Discard piles, Timer, Last Event & Dynamic Action Stage -->
+        <section id="sh-center-hub" class="sh-center-hub" data-fx-anchor="center">
+          <div class="sh-hub-top">
+            <div class="sh-hub-piles">
+              <div id="sh-draw-anchor" class="sh-pile-anchor" data-fx-anchor="sh-draw" title="Chồng bài rút">
+                <span>🃏</span>
+                <span>Rút: <strong id="sh-draw-count">17</strong></span>
+              </div>
+              <div id="sh-discard-anchor" class="sh-pile-anchor discard" data-fx-anchor="sh-discard" title="Chồng bài bỏ">
+                <span>🗑️</span>
+                <span>Bỏ: <strong id="sh-discard-count">0</strong></span>
+              </div>
+              <span class="stat-pill" id="sh-alive-pill">👥 <strong id="sh-alive-count">0/0</strong></span>
+            </div>
+            <span id="sh-timer-text" class="sh-timer-text">60.0s</span>
           </div>
-          <button type="button" id="btn-sh-toggle-secret" class="btn btn-xs btn-ghost">👁️ Ẩn/Hiện thẻ</button>
-        </div>
 
-        <div id="sh-self-role-card" class="ww-self-role-card"></div>
-        <div id="sh-mates-box" class="ww-wolf-mates-box hidden"></div>
-        <div id="sh-investigate-history" class="ww-inspect-history hidden"></div>
+          <div id="sh-timer-track" class="timer-track sh-timer-track">
+            <div id="sh-timer-bar" class="timer-bar"></div>
+          </div>
+
+          <div id="sh-last-event" class="sh-last-event">Chờ bắt đầu phiên họp nghị trường...</div>
+
+          <div id="sh-center-stage" class="sh-center-stage"></div>
+        </section>
+
+        <!-- Self Seat (Always anchored at 6 o'clock) -->
+        <section id="sh-self-seat" class="sh-self-seat">
+          <div class="self-header">
+            <div class="self-identity">
+              <strong id="sh-self-name">Bạn</strong>
+              <span id="sh-self-status-badge" class="badge badge-alive">Còn sống</span>
+              <span id="sh-self-badges" class="sh-self-badges"></span>
+            </div>
+            <button type="button" id="btn-sh-toggle-secret" class="btn btn-xs btn-ghost">👁️ Ẩn/Hiện thẻ</button>
+          </div>
+
+          <div id="sh-self-role-card" class="ww-self-role-card"></div>
+          <div id="sh-mates-box" class="ww-wolf-mates-box hidden"></div>
+          <div id="sh-investigate-history" class="ww-inspect-history hidden"></div>
+        </section>
       </section>
 
-      <section class="panel log-panel">
-        <div class="panel-header">
-          <h2>Nhật ký nghị trường</h2>
-        </div>
-        <ul id="sh-log-list" class="log-list"></ul>
-      </section>
+      <!-- Unified Floating FX, Chat Bubbles & Reaction Popover Overlay -->
+      <div id="sh-fx-layer" class="fx-layer sh-fx-layer" aria-hidden="true"></div>
     </div>
   </main>
 
@@ -499,6 +517,18 @@
     </form>
   </aside>
 
+  <!-- SECRET HITLER ACTION LOG DRAWER -->
+  <aside id="sh-log-drawer" class="chat-drawer sh-log-drawer hidden" aria-label="Nhật ký nghị trường Secret Hitler">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký Nghị trường</h3>
+        <p class="hint">Theo dõi các phiên bầu cử, lập pháp &amp; quyền Tổng thống.</p>
+      </div>
+      <button type="button" id="btn-close-sh-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="sh-log-list" class="log-list"></ul>
+  </aside>
+
   <!-- COUP ACTION LOG DRAWER -->
   <aside id="coup-log-drawer" class="chat-drawer coup-log-drawer hidden" aria-label="Nhật ký ván đấu Coup">
     <div class="notes-header">
@@ -529,7 +559,10 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/games/registry.js"></script>
   <script src="/games/firstPlayerUi.js"></script>
+  <script src="/games/roundTable.js"></script>
+  <script src="/games/tableFx.js"></script>
   <script src="/games/coupFx.js"></script>
+  <script src="/games/secretHitlerFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>

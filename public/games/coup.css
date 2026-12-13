@@ -504,111 +504,12 @@
   }
 }
 
-/* FX Overlay Layer & Tokens */
+/* FX Overlay Layer inherited from tableBase.css (.fx-layer) */
 .coup-fx-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: visible;
   z-index: 35;
 }
 
-.coup-fx-token {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-.coup-fx-card {
-  width: 30px;
-  height: 42px;
-  border-radius: 6px;
-  background: linear-gradient(145deg, #312e81, #1e1b4b);
-  border: 1.5px solid #a5b4fc;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
-  font-size: 0.95rem;
-}
-
-.coup-fx-coin {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fef08a, #d97706);
-  border: 1.5px solid #fde047;
-  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.5);
-  font-size: 0.82rem;
-}
-
-.coup-fx-icon-token {
-  font-size: 1.65rem;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
-}
-
-.coup-fx-beam-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.coup-fx-beam-badge {
-  position: absolute;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: #0f172a;
-  border: 2px solid #f59e0b;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1rem;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
-  pointer-events: none;
-}
-
-.coup-fx-toast {
-  position: absolute;
-  left: 50%;
-  top: 14px;
-  transform: translateX(-50%);
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: #f8fafc;
-  background: rgba(15, 23, 42, 0.94);
-  border: 1.5px solid #6366f1;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
-  white-space: nowrap;
-  max-width: calc(100% - 24px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.coup-fx-toast.tone-danger {
-  border-color: #ef4444;
-  background: rgba(69, 10, 10, 0.94);
-  color: #fecaca;
-}
-
-.coup-fx-toast.tone-warn {
-  border-color: #f59e0b;
-  background: rgba(66, 32, 6, 0.94);
-  color: #fde68a;
-}
-
-.coup-fx-toast.tone-success {
-  border-color: #10b981;
-  background: rgba(6, 78, 59, 0.94);
-  color: #a7f3d0;
-}
-
-/* Seat Animation Keyframes */
+/* Seat Target Pulse Keyframe */
 @keyframes coupTargetPulse {
   0%, 100% {
     box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35), 0 0 14px rgba(251, 191, 36, 0.25);
@@ -618,52 +519,6 @@
   }
 }
 
-@keyframes fxHit {
-  0%, 100% { filter: brightness(1); }
-  20% { filter: brightness(1.35); box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.8); }
-  30% { margin-left: -4px; }
-  50% { margin-left: 4px; }
-  70% { margin-left: -3px; }
-}
-
-@keyframes fxHitHeavy {
-  0%, 100% { filter: brightness(1); }
-  15% { filter: brightness(1.45); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.9), 0 0 28px rgba(239, 68, 68, 0.75); }
-  25% { margin-left: -6px; margin-top: -3px; }
-  45% { margin-left: 6px; margin-top: 3px; }
-  65% { margin-left: -4px; margin-top: 0; }
-}
-
-@keyframes fxShake {
-  0%, 100% { margin-left: 0; }
-  20% { margin-left: -5px; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.75); }
-  40% { margin-left: 5px; }
-  60% { margin-left: -4px; }
-  80% { margin-left: 3px; }
-}
-
-@keyframes fxShield {
-  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
-  35% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.75), 0 0 26px rgba(251, 191, 36, 0.5); }
-}
-
-@keyframes fxScan {
-  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
-  40% { box-shadow: 0 0 0 5px rgba(6, 182, 212, 0.8), 0 0 26px rgba(6, 182, 212, 0.55); }
-}
-
-@keyframes fxGain {
-  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
-  40% { box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.7), 0 0 22px rgba(16, 185, 129, 0.45); }
-}
-
-.fx-hit { animation: fxHit 0.65s ease; }
-.fx-hit-heavy { animation: fxHitHeavy 0.75s ease; }
-.fx-shake { animation: fxShake 0.6s ease; }
-.fx-shield { animation: fxShield 0.7s ease; }
-.fx-scan { animation: fxScan 0.7s ease; }
-.fx-gain { animation: fxGain 0.55s ease; }
-
 /* Action Log Drawer */
 .coup-log-drawer .log-list {
   flex: 1;
@@ -671,13 +526,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .coup-seat.is-targetable,
-  .fx-hit,
-  .fx-hit-heavy,
-  .fx-shake,
-  .fx-shield,
-  .fx-scan,
-  .fx-gain {
+  .coup-seat.is-targetable {
     animation: none !important;
   }
 }

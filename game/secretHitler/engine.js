@@ -8,10 +8,13 @@ const {
   SH_PHASES,
   SH_ELECTION_TIMER_OPTIONS,
   SH_DEFAULT_TIMERS_MS,
+  SH_REACTIONS,
+  SH_REACTION_COOLDOWN_MS,
   getRoleDistribution,
   hitlerKnowsFascists,
   getBoardKey,
   getFascistTrack,
+  getAllBoardPreviews,
   createPolicyDeck,
   createDefaultSHConfig,
   validateSHConfig,
@@ -23,6 +26,12 @@ const {
   resolveChallenge,
   sanitizeChallengeForPlayer,
 } = require('../firstPlayerChallenge');
+const {
+  initFxState,
+  pushFxEvent,
+  clearFxEvents,
+  snapshotFxEvents,
+} = require('../fxQueue');
 
 function shuffle(arr) {
   const copy = arr.slice();
@@ -69,6 +78,26 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
   function getCurrentPresident(room) {
     if (!room.sh) return null;
     return room.players[room.sh.presidentIndex] || null;
+  }
+
+  function pushFx(room, type, payload = {}) {
+    pushFxEvent(room, type, payload, {
+      maxSize: 20,
+      seqKey: '_shFxSeq',
+      listKey: '_shFxEvents',
+    });
+  }
+
+  function isLegislativeSilent(room, playerId) {
+    const sh = room.sh;
+    if (!sh) return false;
+    const inLegislative =
+      room.phase === SH_PHASES.SH_LEG_PRESIDENT ||
+      room.phase === SH_PHASES.SH_LEG_CHANCELLOR ||
+      room.phase === SH_PHASES.SH_LEG_VETO_CONFIRM;
+    if (!inLegislative) return false;
+    const pres = getCurrentPresident(room);
+    return Boolean((pres && pres.id === playerId) || sh.nominatedChancellorId === playerId);
   }
 
   function addLog(room, text, type = 'info') {
@@ -183,6 +212,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       boardKey: getBoardKey(clamped),
       fascistTrack: getFascistTrack(clamped),
       hitlerKnowsFascists: hitlerKnowsFascists(clamped),
+      boardPreviews: getAllBoardPreviews(),
     };
   }
 
@@ -340,10 +370,16 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       },
       winner: null,
       winReason: null,
+      _reactionCooldowns: {},
       timerEndsAt: null,
       _timerHandle: null,
       _stepSeq: 0,
     };
+
+    initFxState(room, '_shFxSeq', '_shFxEvents');
+    pushFx(room, 'DEAL_ROLES', {
+      playerIds: room.players.map((p) => p.id),
+    });
 
     room.phase = SH_PHASES.SH_ROLE_REVEAL;
     addLog(
@@ -401,6 +437,10 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     sh.presidentIndex = result.winnerIndex;
     room.phase = SH_PHASES.SH_FIRST_PRESIDENT_RESULT;
 
+    const firstPres = room.players[result.winnerIndex];
+    if (firstPres) {
+      pushFx(room, 'PRESIDENT_SELECT', { presidentId: firstPres.id });
+    }
     addLog(room, result.summaryText, 'info');
     addLog(room, `👑 Tổng thống đầu tiên của ván đấu: ${result.winnerName}!`, 'info');
 
@@ -463,6 +503,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     sh.nominatedChancellorId = targetId;
     sh.votes = {};
     room.phase = SH_PHASES.SH_VOTE;
+    pushFx(room, 'NOMINATE', { fromId: pres.id, toId: targetId });
     addLog(
       room,
       `📜 Tổng thống ${pres.name} đề cử ${target.name} làm Thủ tướng. Toàn bàn bỏ phiếu JA / NEIN!`,
@@ -509,6 +550,14 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     };
 
     room.phase = SH_PHASES.SH_VOTE_RESULT;
+    pushFx(room, 'VOTE_REVEAL', {
+      passed,
+      jaCount,
+      neinCount,
+      presidentId: pres ? pres.id : null,
+      chancellorId: chan ? chan.id : null,
+      votes: voteMap,
+    });
     addLog(
       room,
       `🗳️ Kết quả bầu cử (${jaCount} JA - ${neinCount} NEIN): Chính phủ ${pres ? pres.name : ''} & ${chan ? chan.name : ''} ${passed ? 'ĐẮC CỬ!' : 'THẤT BẠI!'}`,
@@ -624,6 +673,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     room.phase = SH_PHASES.SH_LEG_PRESIDENT;
     const pres = getCurrentPresident(room);
     const chan = getPlayer(room, sh.nominatedChancellorId);
+    pushFx(room, 'LEG_DRAW', { toId: pres ? pres.id : null, count: drawn.length });
     addLog(
       room,
       `📜 Phiên Lập pháp: Tổng thống ${pres ? pres.name : ''} rút 3 lá Chính sách (cấm trao đổi với Thủ tướng ${chan ? chan.name : ''}).`,
@@ -659,6 +709,11 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     bumpStep(room);
     room.phase = SH_PHASES.SH_LEG_CHANCELLOR;
     const chan = getPlayer(room, room.sh.nominatedChancellorId);
+    pushFx(room, 'LEG_PASS', {
+      fromId: pres.id,
+      toId: chan ? chan.id : null,
+      count: cards.length,
+    });
     addLog(
       room,
       `📜 Tổng thống đã bỏ úp 1 lá và chuyển 2 lá cho Thủ tướng ${chan ? chan.name : ''}.`,
@@ -694,7 +749,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     }
     room.sh.legislative = null;
 
-    enactPolicy(room, chosen, { fromChaos: false });
+    enactPolicy(room, chosen, { fromChaos: false, actorId: playerId });
     return { ok: true };
   }
 
@@ -716,6 +771,10 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     const chan = getPlayer(room, playerId);
     bumpStep(room);
     room.phase = SH_PHASES.SH_LEG_VETO_CONFIRM;
+    pushFx(room, 'VETO_PROPOSE', {
+      fromId: chan ? chan.id : playerId,
+      toId: pres ? pres.id : null,
+    });
     addLog(
       room,
       `⛔ Thủ tướng ${chan ? chan.name : ''} đề xuất PHỦ QUYẾT chương trình nghị sự! Chờ Tổng thống ${pres ? pres.name : ''} quyết định.`,
@@ -741,12 +800,19 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     }
 
     const sh = room.sh;
+    const chan = getPlayer(room, sh.nominatedChancellorId);
     if (approve) {
       const cards = sh.legislative.chancellorCards || [];
       for (const c of cards) sh.discardPile.push(c);
       sh.legislative = null;
       ensureDrawPile(room, 3);
       sh.electionTracker += 1;
+      pushFx(room, 'VETO_DECIDE', {
+        fromId: pres.id,
+        toId: chan ? chan.id : null,
+        approved: true,
+        discardCount: cards.length,
+      });
       addLog(
         room,
         `⛔ Tổng thống ${pres.name} ĐỒNG Ý PHỦ QUYẾT! Cả 2 lá đều bị bỏ; Theo dõi bầu cử tăng lên ${sh.electionTracker}/3.`,
@@ -762,9 +828,13 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     }
 
     sh.legislative.vetoRejected = true;
-    const chan = getPlayer(room, sh.nominatedChancellorId);
     bumpStep(room);
     room.phase = SH_PHASES.SH_LEG_CHANCELLOR;
+    pushFx(room, 'VETO_DECIDE', {
+      fromId: pres.id,
+      toId: chan ? chan.id : null,
+      approved: false,
+    });
     addLog(
       room,
       `❌ Tổng thống ${pres.name} TỪ CHỐI Phủ quyết! Thủ tướng ${chan ? chan.name : ''} bắt buộc phải ban hành 1 trong 2 lá.`,
@@ -778,13 +848,18 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     return { ok: true };
   }
 
-  function enactPolicy(room, policy, { fromChaos = false } = {}) {
+  function enactPolicy(room, policy, { fromChaos = false, actorId = null } = {}) {
     const sh = room.sh;
     if (!sh) return;
 
     if (policy === SH_PARTIES.LIBERAL) {
       sh.liberalPolicies += 1;
       ensureDrawPile(room, 3);
+      if (fromChaos) {
+        pushFx(room, 'CHAOS_POLICY', { policy, slotIndex: sh.liberalPolicies });
+      } else {
+        pushFx(room, 'POLICY_ENACT', { fromId: actorId, policy, slotIndex: sh.liberalPolicies });
+      }
       if (!fromChaos) {
         addLog(room, `🕊️ Đã ban hành Chính sách TỰ DO (${sh.liberalPolicies}/5)!`, 'liberal');
       }
@@ -799,6 +874,11 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
 
     sh.fascistPolicies += 1;
     ensureDrawPile(room, 3);
+    if (fromChaos) {
+      pushFx(room, 'CHAOS_POLICY', { policy, slotIndex: sh.fascistPolicies });
+    } else {
+      pushFx(room, 'POLICY_ENACT', { fromId: actorId, policy, slotIndex: sh.fascistPolicies });
+    }
     if (!fromChaos) {
       addLog(room, `🦅 Đã ban hành Chính sách PHÁT XÍT (${sh.fascistPolicies}/6)!`, 'fascist');
     }
@@ -833,6 +913,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
         peekCards,
       };
       room.phase = SH_PHASES.SH_EXEC_PEEK;
+      pushFx(room, 'EXEC_PEEK', { toId: pres.id, count: peekCards.length });
       addLog(room, `👁️ Quyền Điều hành: Tổng thống ${pres.name} được xem trước 3 lá đầu chồng bài Chính sách.`, 'warn');
       schedulePhaseTimer(room, timers.EXEC_RESULT, () => {
         finishPendingExec(room);
@@ -935,6 +1016,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
 
       bumpStep(room);
       room.phase = SH_PHASES.SH_EXEC_INVESTIGATE_RESULT;
+      pushFx(room, 'EXEC_INVESTIGATE', { fromId: pres.id, toId: targetId });
       addLog(
         room,
         `🔍 Tổng thống ${pres.name} đã điều tra bí mật Thẻ Phe của ${target.name}.`,
@@ -952,6 +1034,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       sh.presidentIndex = targetIdx;
       sh.pendingPower = null;
       sh.round += 1;
+      pushFx(room, 'EXEC_SPECIAL_ELECTION', { fromId: pres.id, toId: targetId });
       addLog(
         room,
         `🎖️ Bầu cử đặc biệt: ${pres.name} chỉ định ${target.name} làm Ứng cử viên Tổng thống vòng này!`,
@@ -964,13 +1047,15 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     if (room.phase === SH_PHASES.SH_EXEC_KILL) {
       target.alive = false;
       const targetState = sh.playerState[targetId];
+      const killedHitler = Boolean(targetState && targetState.role === 'HITLER');
+      pushFx(room, 'EXEC_KILL', { fromId: pres.id, toId: targetId, killedHitler });
       addLog(room, `🔫 Tổng thống ${pres.name} đã HÀNH HÌNH ${target.name}!`, 'danger');
       pushChatMessage(room, 'table', {
         text: `🔫 ${target.name} đã bị hành hình bởi Tổng thống ${pres.name}!`,
         system: true,
       });
 
-      if (targetState && targetState.role === 'HITLER') {
+      if (killedHitler) {
         finishGame(
           room,
           SH_PARTIES.LIBERAL,
@@ -1024,13 +1109,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       };
     }
 
-    const inLegislative =
-      room.phase === SH_PHASES.SH_LEG_PRESIDENT ||
-      room.phase === SH_PHASES.SH_LEG_CHANCELLOR ||
-      room.phase === SH_PHASES.SH_LEG_VETO_CONFIRM;
-    const pres = getCurrentPresident(room);
-    const isLegSpeaker =
-      inLegislative && ((pres && pres.id === playerId) || sh.nominatedChancellorId === playerId);
+    const isLegSpeaker = isLegislativeSilent(room, playerId);
 
     let tablePerm;
     if (!player.alive) {
@@ -1076,6 +1155,44 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     return { ok: true };
   }
 
+  function handleReaction(room, playerId, targetId, reaction) {
+    if (!room.sh || room.phase === SH_PHASES.LOBBY || room.phase === SH_PHASES.GAME_OVER) {
+      return { ok: false, error: 'Chỉ gửi biểu cảm được khi ván đấu đang diễn ra.' };
+    }
+    if (reaction !== SH_REACTIONS.TRUST && reaction !== SH_REACTIONS.SUSPECT) {
+      return { ok: false, error: 'Biểu cảm không hợp lệ.' };
+    }
+    const sender = getPlayer(room, playerId);
+    if (!sender || !sender.alive) {
+      return { ok: false, error: 'Chỉ người chơi còn sống mới có thể gửi biểu cảm.' };
+    }
+    const target = getPlayer(room, targetId);
+    if (!target || !target.alive || target.id === playerId) {
+      return { ok: false, error: 'Mục tiêu biểu cảm không hợp lệ.' };
+    }
+    if (isLegislativeSilent(room, playerId)) {
+      return {
+        ok: false,
+        error: 'Tổng thống và Thủ tướng bị cấm trao đổi hoặc ra hiệu trong phiên Lập pháp.',
+      };
+    }
+
+    const now = Date.now();
+    const cooldowns = room.sh._reactionCooldowns || (room.sh._reactionCooldowns = {});
+    const lastTs = cooldowns[playerId] || 0;
+    if (now - lastTs < SH_REACTION_COOLDOWN_MS) {
+      return { ok: false, error: 'Vui lòng chờ 2 giây trước khi gửi biểu cảm tiếp.' };
+    }
+    cooldowns[playerId] = now;
+
+    pushFx(room, 'SEAT_REACTION', {
+      fromId: playerId,
+      toId: targetId,
+      reaction,
+    });
+    return { ok: true };
+  }
+
   function restartToLobby(room, requesterId) {
     if (room.phase !== SH_PHASES.GAME_OVER) {
       return { ok: false, error: 'Chỉ về sảnh được sau khi ván kết thúc.' };
@@ -1084,6 +1201,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
       return { ok: false, error: 'Chỉ chủ phòng mới có thể đưa phòng về sảnh.' };
     }
     clearTimer(room);
+    clearFxEvents(room, '_shFxEvents');
     room.phase = SH_PHASES.LOBBY;
     room.sh = null;
     for (const p of room.players) {
@@ -1207,6 +1325,12 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
 
     const canSeeDeadChat = Boolean((viewer && !viewer.alive) || room.phase === SH_PHASES.GAME_OVER);
     const chatPerms = getChatPermissions(room, viewerPlayerId);
+    const canReact = Boolean(
+      viewer &&
+        viewer.alive &&
+        room.phase !== SH_PHASES.GAME_OVER &&
+        !isLegislativeSilent(room, viewerPlayerId),
+    );
 
     return {
       gameType: 'secret-hitler',
@@ -1257,6 +1381,8 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
         permissions: chatPerms,
       },
       logs: sh.logs.slice(0, 40),
+      fxEvents: snapshotFxEvents(room, '_shFxEvents'),
+      canReact,
       winner: sh.winner,
       winReason: sh.winReason,
       timerEndsAt: sh.timerEndsAt,
@@ -1283,6 +1409,7 @@ function createSecretHitlerEngine(onStateChange = () => {}, timersOverride = {})
     handleExecAction,
     handleExecDone,
     handleChat,
+    handleReaction,
     sanitizeStateForPlayer,
   };
 }

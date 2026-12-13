@@ -63,6 +63,19 @@ const SH_PHASES = {
 
 const SH_ELECTION_TIMER_OPTIONS = [30, 45, 60, 90];
 
+const SH_REACTIONS = {
+  TRUST: 'TRUST',
+  SUSPECT: 'SUSPECT',
+};
+
+const SH_REACTION_COOLDOWN_MS = 2000;
+
+const SH_BOARD_BRACKETS = [
+  { key: '5-6', label: '5–6 người', playerCounts: [5, 6] },
+  { key: '7-8', label: '7–8 người', playerCounts: [7, 8] },
+  { key: '9-10', label: '9–10 người', playerCounts: [9, 10] },
+];
+
 const SH_DEFAULT_TIMERS_MS = {
   ROLE_REVEAL: 12000,
   FIRST_PLAYER_PICK: 15000,
@@ -131,6 +144,23 @@ function getFascistTrack(playerCount) {
   });
 }
 
+function getAllBoardPreviews() {
+  return SH_BOARD_BRACKETS.map((bracket) => {
+    const sampleCount = bracket.playerCounts[0];
+    return {
+      key: bracket.key,
+      label: bracket.label,
+      playerCounts: bracket.playerCounts.slice(),
+      distributions: bracket.playerCounts.map((n) => ({
+        players: n,
+        ...getRoleDistribution(n),
+      })),
+      hitlerKnowsFascists: hitlerKnowsFascists(sampleCount),
+      fascistTrack: getFascistTrack(sampleCount),
+    };
+  });
+}
+
 function createPolicyDeck() {
   const deck = [];
   for (let i = 0; i < 6; i += 1) deck.push(SH_PARTIES.LIBERAL);
@@ -168,10 +198,14 @@ module.exports = {
   SH_PHASES,
   SH_ELECTION_TIMER_OPTIONS,
   SH_DEFAULT_TIMERS_MS,
+  SH_REACTIONS,
+  SH_REACTION_COOLDOWN_MS,
+  SH_BOARD_BRACKETS,
   getRoleDistribution,
   hitlerKnowsFascists,
   getBoardKey,
   getFascistTrack,
+  getAllBoardPreviews,
   createPolicyDeck,
   createDefaultSHConfig,
   validateSHConfig,

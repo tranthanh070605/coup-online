@@ -539,3 +539,126 @@ test('9. Lobby election timer config, timeout auto-resolution & RoomManager game
   assert.equal(mgr.selectGame(room, players[0].id, GAME_TYPES.WEREWOLF).ok, true);
   assert.equal(mgr.startGame(room, players[0].id).ok, true);
 });
+
+test('10. Lobby config exposes all 3 boardPreviews (5-6, 7-8, 9-10) even with 1 player', (t) => {
+  const mgr = createRoomManager(() => {}, { secretHitler: FAST_SH_TIMERS });
+  const room = mgr.createRoom('SHPV');
+  t.after(() => mgr.destroyRoom(room));
+
+  const hostRes = mgr.addPlayer(room, 'Host', 'sock-host');
+  assert.equal(hostRes.ok, true);
+  assert.equal(mgr.selectGame(room, hostRes.player.id, GAME_TYPES.SECRET_HITLER).ok, true);
+
+  const view = mgr.sanitizeStateForPlayer(room, hostRes.player.id);
+  const cfg = view.shConfig;
+  assert.equal(cfg.validation.ok, false);
+  assert.equal(Array.isArray(cfg.boardPreviews), true);
+  assert.equal(cfg.boardPreviews.length, 3);
+  assert.deepEqual(
+    cfg.boardPreviews.map((b) => b.key),
+    ['5-6', '7-8', '9-10'],
+  );
+
+  const [b56, b78, b910] = cfg.boardPreviews;
+  assert.equal(b56.hitlerKnowsFascists, true);
+  assert.equal(b56.fascistTrack[2].power, SH_POWERS.PEEK);
+  assert.equal(b78.hitlerKnowsFascists, false);
+  assert.equal(b78.fascistTrack[1].power, SH_POWERS.INVESTIGATE);
+  assert.equal(b78.fascistTrack[2].power, SH_POWERS.SPECIAL_ELECTION);
+  assert.equal(b910.hitlerKnowsFascists, false);
+  assert.equal(b910.fascistTrack[0].power, SH_POWERS.INVESTIGATE);
+  assert.equal(b910.fascistTrack[1].power, SH_POWERS.INVESTIGATE);
+  assert.equal(b910.distributions.length, 2);
+  assert.deepEqual(b910.distributions[1], { players: 10, liberal: 6, fascist: 3, hitler: 1 });
+});
+
+test('11. Secret Hitler fxEvents emit structured cues without leaking secrets & keep monotonic seq across restart', (t) => {
+  const { mgr, room, players } = setupSHGame(
+    t,
+    ['P0', 'P1', 'P2', 'P3', 'P4'],
+    ['LIBERAL', 'LIBERAL', 'LIBERAL', 'FASCIST', 'HITLER'],
+    {
+      presidentIndex: 0,
+      drawPile: ['FASCIST', 'FASCIST', 'FASCIST', 'LIBERAL', 'FASCIST', 'LIBERAL'],
+    },
+  );
+
+  const initialView = mgr.sanitizeStateForPlayer(room, players[0].id);
+  const initialTypes = initialView.fxEvents.map((e) => e.type);
+  assert.equal(initialTypes.includes('DEAL_ROLES'), true);
+  assert.equal(initialTypes.includes('PRESIDENT_SELECT'), true);
+
+  // Set 2 Fascist policies so next Fascist policy triggers PEEK
+  room.sh.fascistPolicies = 2;
+  electGovernment(mgr, room, players, players[1].id);
+  assert.equal(mgr.sh.handlePresidentDiscard(room, players[0].id, 0).ok, true);
+  assert.equal(mgr.sh.handleChancellorEnact(room, players[1].id, 0).ok, true);
+  assert.equal(room.phase, SH_PHASES.SH_EXEC_PEEK);
+
+  const viewOther = mgr.sanitizeStateForPlayer(room, players[2].id);
+  const types = viewOther.fxEvents.map((e) => e.type);
+  assert.equal(types.includes('NOMINATE'), true);
+  assert.equal(types.includes('VOTE_REVEAL'), true);
+  assert.equal(types.includes('LEG_DRAW'), true);
+  assert.equal(types.includes('LEG_PASS'), true);
+  assert.equal(types.includes('POLICY_ENACT'), true);
+  assert.equal(types.includes('EXEC_PEEK'), true);
+
+  // Privacy: EXEC_PEEK must never expose peekCards; LEG_DRAW/LEG_PASS must not expose card colors
+  const peekEv = viewOther.fxEvents.find((e) => e.type === 'EXEC_PEEK');
+  assert.equal(peekEv.peekCards, undefined);
+  const legDrawEv = viewOther.fxEvents.find((e) => e.type === 'LEG_DRAW');
+  assert.equal(legDrawEv.cards, undefined);
+
+  // Finish game & restart -> monotonic _shFxSeq preserved
+  const seqBeforeRestart = room._shFxSeq;
+  room.phase = SH_PHASES.GAME_OVER;
+  assert.equal(mgr.restartToLobby(room, players[0].id).ok, true);
+  assert.equal(room._shFxEvents.length, 0);
+  assert.equal(room._shFxSeq, seqBeforeRestart);
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+  assert.ok(room._shFxSeq > seqBeforeRestart);
+});
+
+test('12. Seat reactions (sh:react): TRUST/SUSPECT, 2s cooldown, dead/self guards & Legislative silence', async (t) => {
+  const { mgr, room, players } = setupSHGame(
+    t,
+    ['P0', 'P1', 'P2', 'P3', 'P4'],
+    ['LIBERAL', 'LIBERAL', 'LIBERAL', 'FASCIST', 'HITLER'],
+    {
+      presidentIndex: 0,
+      drawPile: ['LIBERAL', 'LIBERAL', 'LIBERAL', 'FASCIST', 'FASCIST', 'FASCIST'],
+    },
+  );
+
+  // Invalid reaction / self-target rejected
+  assert.equal(mgr.sh.handleReaction(room, players[0].id, players[0].id, 'TRUST').ok, false);
+  assert.equal(mgr.sh.handleReaction(room, players[0].id, players[1].id, 'LOVE').ok, false);
+
+  // Valid reaction succeeds & pushes SEAT_REACTION
+  assert.equal(mgr.sh.handleReaction(room, players[0].id, players[1].id, 'TRUST').ok, true);
+  const view1 = mgr.sanitizeStateForPlayer(room, players[2].id);
+  const reactEv = view1.fxEvents.find((e) => e.type === 'SEAT_REACTION');
+  assert.ok(reactEv);
+  assert.equal(reactEv.fromId, players[0].id);
+  assert.equal(reactEv.toId, players[1].id);
+  assert.equal(reactEv.reaction, 'TRUST');
+
+  // Cooldown blocks immediate second reaction from P0
+  assert.equal(mgr.sh.handleReaction(room, players[0].id, players[2].id, 'SUSPECT').ok, false);
+
+  // Enter Legislative session (P0 President, P1 Chancellor)
+  electGovernment(mgr, room, players, players[1].id);
+  assert.equal(room.phase, SH_PHASES.SH_LEG_PRESIDENT);
+
+  // P0 & P1 silenced during Legislative; P2 can react freely
+  assert.equal(mgr.sh.handleReaction(room, players[1].id, players[2].id, 'TRUST').ok, false);
+  assert.equal(mgr.sanitizeStateForPlayer(room, players[1].id).canReact, false);
+  assert.equal(mgr.sanitizeStateForPlayer(room, players[2].id).canReact, true);
+  assert.equal(mgr.sh.handleReaction(room, players[2].id, players[3].id, 'SUSPECT').ok, true);
+
+  // Dead player cannot send or receive reactions
+  players[4].alive = false;
+  assert.equal(mgr.sh.handleReaction(room, players[4].id, players[2].id, 'TRUST').ok, false);
+  assert.equal(mgr.sh.handleReaction(room, players[3].id, players[4].id, 'TRUST').ok, false);
+});

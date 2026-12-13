@@ -1,0 +1,368 @@
+/* =========================================================
+   Shared Round-Table FX Layer, Chat Bubbles, Reaction Popover & Keyframes
+   Inherited by Coup, Secret Hitler, and future board games.
+   ========================================================= */
+
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 35;
+}
+
+.fx-token {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.fx-card {
+  width: 30px;
+  height: 42px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, #312e81, #1e1b4b);
+  border: 1.5px solid #a5b4fc;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  font-size: 0.95rem;
+}
+
+.fx-policy-card {
+  width: 32px;
+  height: 44px;
+  border-radius: 6px;
+  font-size: 1rem;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+}
+
+.fx-policy-card.liberal {
+  background: linear-gradient(145deg, #0284c7, #0c4a6e);
+  border: 1.5px solid #7dd3fc;
+}
+
+.fx-policy-card.fascist {
+  background: linear-gradient(145deg, #dc2626, #7f1d1d);
+  border: 1.5px solid #fca5a5;
+}
+
+.fx-policy-card.back {
+  background: linear-gradient(145deg, #3f281d, #1c100b);
+  border: 1.5px solid #d4a359;
+}
+
+.fx-coin {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fef08a, #d97706);
+  border: 1.5px solid #fde047;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.5);
+  font-size: 0.82rem;
+}
+
+.fx-icon-token {
+  font-size: 1.65rem;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
+}
+
+.fx-beam-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.fx-beam-badge {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #0f172a;
+  border: 2px solid #f59e0b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.fx-toast {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1.5px solid #6366f1;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 42;
+}
+
+.fx-toast.tone-danger {
+  border-color: #ef4444;
+  background: rgba(69, 10, 10, 0.94);
+  color: #fecaca;
+}
+
+.fx-toast.tone-warn {
+  border-color: #f59e0b;
+  background: rgba(66, 32, 6, 0.94);
+  color: #fde68a;
+}
+
+.fx-toast.tone-success {
+  border-color: #10b981;
+  background: rgba(6, 78, 59, 0.94);
+  color: #a7f3d0;
+}
+
+/* Floating Chat Bubble above speaker's seat */
+.fx-seat-bubble {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  max-width: 215px;
+  min-width: 90px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1.5px solid #d4a359;
+  color: #f8fafc;
+  font-size: 0.76rem;
+  line-height: 1.32;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  z-index: 45;
+  pointer-events: none;
+  word-break: break-word;
+  animation: fxBubblePop 0.2s ease-out;
+}
+
+.fx-seat-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%) rotate(45deg);
+  width: 9px;
+  height: 9px;
+  background: rgba(15, 23, 42, 0.96);
+  border-right: 1.5px solid #d4a359;
+  border-bottom: 1.5px solid #d4a359;
+}
+
+.fx-seat-bubble.place-below {
+  transform: translate(-50%, 0);
+}
+
+.fx-seat-bubble.place-below::after {
+  bottom: auto;
+  top: -6px;
+  border-right: none;
+  border-bottom: none;
+  border-left: 1.5px solid #d4a359;
+  border-top: 1.5px solid #d4a359;
+}
+
+.fx-seat-bubble.tone-dead {
+  background: rgba(30, 27, 75, 0.95);
+  border-color: #a78bfa;
+  color: #ede9fe;
+}
+
+.fx-seat-bubble.tone-dead::after {
+  background: rgba(30, 27, 75, 0.95);
+  border-color: #a78bfa;
+}
+
+.fx-seat-bubble-sender {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #fcd34d;
+  margin-bottom: 1px;
+}
+
+.fx-seat-bubble.tone-dead .fx-seat-bubble-sender {
+  color: #c4b5fd;
+}
+
+/* Floating Reaction Pill above target seat */
+.fx-seat-reaction-pill {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 44;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+  animation: fxBubblePop 0.2s ease-out;
+}
+
+.fx-seat-reaction-pill.place-below {
+  transform: translate(-50%, 0);
+}
+
+.fx-seat-reaction-pill.tone-trust {
+  background: rgba(6, 78, 59, 0.95);
+  border: 1.5px solid #34d399;
+  color: #d1fae5;
+}
+
+.fx-seat-reaction-pill.tone-suspect {
+  background: rgba(124, 45, 18, 0.95);
+  border: 1.5px solid #fb923c;
+  color: #ffedd5;
+}
+
+/* Interactive Seat Reaction Popover */
+.seat-reaction-popover {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(17, 24, 39, 0.98);
+  border: 1.5px solid #d4a359;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  z-index: 48;
+  pointer-events: auto;
+  animation: fxBubblePop 0.16s ease-out;
+}
+
+.seat-reaction-popover.place-below {
+  transform: translate(-50%, 0);
+}
+
+.seat-reaction-btn {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.seat-reaction-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+
+.seat-reaction-btn.trust {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
+.seat-reaction-btn.suspect {
+  background: rgba(249, 115, 22, 0.22);
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #fed7aa;
+}
+
+/* Shared Seat & Token Animation Keyframes */
+@keyframes fxBubblePop {
+  from {
+    opacity: 0;
+    scale: 0.88;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes fxBallotFlip {
+  0% {
+    transform: rotateX(90deg) scale(0.85);
+    opacity: 0;
+  }
+  100% {
+    transform: rotateX(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+.fx-ballot-flip {
+  animation: fxBallotFlip 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fxHit {
+  0%, 100% { filter: brightness(1); }
+  20% { filter: brightness(1.35); box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.8); }
+  30% { margin-left: -4px; }
+  50% { margin-left: 4px; }
+  70% { margin-left: -3px; }
+}
+
+@keyframes fxHitHeavy {
+  0%, 100% { filter: brightness(1); }
+  15% { filter: brightness(1.45); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.9), 0 0 28px rgba(239, 68, 68, 0.75); }
+  25% { margin-left: -6px; margin-top: -3px; }
+  45% { margin-left: 6px; margin-top: 3px; }
+  65% { margin-left: -4px; margin-top: 0; }
+}
+
+@keyframes fxShake {
+  0%, 100% { margin-left: 0; }
+  20% { margin-left: -5px; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.75); }
+  40% { margin-left: 5px; }
+  60% { margin-left: -4px; }
+  80% { margin-left: 3px; }
+}
+
+@keyframes fxShield {
+  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
+  35% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.75), 0 0 26px rgba(251, 191, 36, 0.5); }
+}
+
+@keyframes fxScan {
+  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
+  40% { box-shadow: 0 0 0 5px rgba(6, 182, 212, 0.8), 0 0 26px rgba(6, 182, 212, 0.55); }
+}
+
+@keyframes fxGain {
+  0%, 100% { box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42); }
+  40% { box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.7), 0 0 22px rgba(16, 185, 129, 0.45); }
+}
+
+.fx-hit { animation: fxHit 0.65s ease; }
+.fx-hit-heavy { animation: fxHitHeavy 0.75s ease; }
+.fx-shake { animation: fxShake 0.6s ease; }
+.fx-shield { animation: fxShield 0.7s ease; }
+.fx-scan { animation: fxScan 0.7s ease; }
+.fx-gain { animation: fxGain 0.55s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-hit,
+  .fx-hit-heavy,
+  .fx-shake,
+  .fx-shield,
+  .fx-scan,
+  .fx-gain,
+  .fx-seat-bubble,
+  .fx-seat-reaction-pill,
+  .seat-reaction-popover,
+  .fx-ballot-flip {
+    animation: none !important;
+  }
+}

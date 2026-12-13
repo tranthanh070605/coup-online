@@ -99,6 +99,8 @@
     if (activeViewId !== 'view-secret-hitler') {
       const shChatDrawer = document.getElementById('sh-chat-drawer');
       if (shChatDrawer) shChatDrawer.classList.add('hidden');
+      const shLogDrawer = document.getElementById('sh-log-drawer');
+      if (shLogDrawer) shLogDrawer.classList.add('hidden');
     }
   }
 

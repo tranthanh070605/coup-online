@@ -18,6 +18,7 @@ const SECRET_HITLER_EVENTS = [
   'sh:execAction',
   'sh:execDone',
   'sh:chat',
+  'sh:react',
 ];
 
 class SecretHitlerGame extends BaseGame {
@@ -83,6 +84,8 @@ class SecretHitlerGame extends BaseGame {
         return this.engine.handleExecDone(room, playerId);
       case 'sh:chat':
         return this.engine.handleChat(room, playerId, payload.channel, payload.text);
+      case 'sh:react':
+        return this.engine.handleReaction(room, playerId, payload.targetId, payload.reaction);
       default:
         return super.handleEvent(room, playerId, eventName, payload);
     }

@@ -2,6 +2,7 @@
   'use strict';
 
   const { escapeHtml } = window.GameRegistry;
+  const { computeSeatPositions, getOrderedOpponents, formatCountdown } = window.RoundTable;
 
   const FX_STORAGE_KEY = 'coup_fx_enabled';
 
@@ -53,16 +54,6 @@
     RESOLVE_EXCHANGE: 60000,
     RESOLVE_EXAMINE_PICK: 60000,
     RESOLVE_EXAMINE_DECIDE: 60000,
-  };
-
-  const SEAT_ANGLE_PRESETS = {
-    1: [270],
-    2: [215, 325],
-    3: [180, 270, 360],
-    4: [162, 234, 306, 378],
-    5: [154, 212, 270, 328, 386],
-    6: [148, 197, 246, 294, 343, 392],
-    7: [142, 185, 227, 270, 313, 355, 398],
   };
 
   let selectedExchangeIndices = [];
@@ -133,45 +124,6 @@
   function formatFactionBadge(factionId) {
     if (!factionId || !FACTIONS[factionId]) return '';
     return `<span class="faction-badge faction-${factionId}">${FACTIONS[factionId].name}</span>`;
-  }
-
-  function formatCountdown(remainingMs) {
-    const clamped = Math.max(0, remainingMs);
-    if (clamped >= 60000) {
-      const totalSec = Math.ceil(clamped / 1000);
-      const mins = Math.floor(totalSec / 60);
-      const secs = String(totalSec % 60).padStart(2, '0');
-      return `${mins}:${secs}`;
-    }
-    return `${(clamped / 1000).toFixed(1)}s`;
-  }
-
-  function computeSeatPositions(opponentCount) {
-    const count = Math.max(1, Math.min(7, opponentCount));
-    const angles = SEAT_ANGLE_PRESETS[count] || SEAT_ANGLE_PRESETS[7];
-    const cx = 50;
-    const cy = 48;
-    const rx = 42.5;
-    const ry = 39;
-
-    return angles.map((deg) => {
-      const rad = (deg * Math.PI) / 180;
-      return {
-        xPct: +(cx + rx * Math.cos(rad)).toFixed(2),
-        yPct: +(cy + ry * Math.sin(rad)).toFixed(2),
-      };
-    });
-  }
-
-  function getOrderedOpponents(players, myPlayerId) {
-    if (!Array.isArray(players) || players.length === 0) return [];
-    const myIdx = players.findIndex((p) => p.id === myPlayerId);
-    if (myIdx === -1) return players.filter((p) => !p.isSelf);
-    const ordered = [];
-    for (let offset = 1; offset < players.length; offset += 1) {
-      ordered.push(players[(myIdx + offset) % players.length]);
-    }
-    return ordered;
   }
 
   function loadFxPreference() {
