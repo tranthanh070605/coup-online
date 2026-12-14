@@ -121,6 +121,41 @@
     return ROLES[roleId] ? ROLES[roleId].name : roleId;
   }
 
+  const CARD_BACK_SRC = '/assets/coup/card-back.jpg';
+
+  function roleImgSrc(roleId) {
+    return roleId && ROLES[roleId]
+      ? `/assets/coup/${String(roleId).toLowerCase()}.jpg`
+      : CARD_BACK_SRC;
+  }
+
+  function createCardPickButton({ roleId, subtitle = '', selected = false, danger = false, onClick }) {
+    const r = ROLES[roleId];
+    const color = r ? r.color : '#64748b';
+    const label = roleLabel(roleId);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = [
+      'coup-pick-card',
+      selected ? 'selected' : '',
+      danger ? 'danger' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    btn.style.setProperty('--role-color', color);
+    btn.innerHTML = `
+      <div class="coup-pick-card-art-wrap">
+        <img class="coup-pick-card-art" src="${roleImgSrc(roleId)}" alt="${escapeHtml(label)}" />
+      </div>
+      <div class="coup-pick-card-meta">
+        <span class="coup-pick-card-name" style="color:${color}">${escapeHtml(label)}</span>
+        ${subtitle ? `<span class="coup-pick-card-sub">${escapeHtml(subtitle)}</span>` : ''}
+      </div>
+    `;
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
   function formatFactionBadge(factionId) {
     if (!factionId || !FACTIONS[factionId]) return '';
     return `<span class="faction-badge faction-${factionId}">${FACTIONS[factionId].name}</span>`;
@@ -349,9 +384,18 @@
         .map((c) => {
           if (c.revealed && c.role) {
             const r = ROLES[c.role];
-            return `<div class="mini-card revealed" style="background:${r ? r.color : '#475569'}22; border-color:${r ? r.color : '#64748b'}">${escapeHtml(roleLabel(c.role))}</div>`;
+            return `
+              <div class="mini-card revealed" style="--role-color:${r ? r.color : '#64748b'}" title="${escapeHtml(roleLabel(c.role))} (Đã lật)">
+                <img class="mini-card-art" src="${roleImgSrc(c.role)}" alt="${escapeHtml(roleLabel(c.role))}" />
+                <span class="mini-card-label">${escapeHtml(roleLabel(c.role))}</span>
+              </div>
+            `;
           }
-          return '<div class="mini-card">🂠 Lá úp</div>';
+          return `
+            <div class="mini-card facedown" title="Lá bài úp">
+              <img class="mini-card-art" src="${CARD_BACK_SRC}" alt="Lá úp" />
+            </div>
+          `;
         })
         .join('');
 
@@ -674,15 +718,20 @@
 
       if (p.loseCard.playerId === state.myPlayerId) {
         const me = getPlayerById(state, state.myPlayerId);
+        const grid = document.createElement('div');
+        grid.className = 'picker-grid';
         me.cards.forEach((c, idx) => {
           if (c.revealed) return;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'btn btn-danger';
-          btn.textContent = `Lật bỏ: ${roleLabel(c.role)}`;
-          btn.addEventListener('click', () => ctx.emitAck('game:loseCard', { cardIndex: idx }));
-          controls.appendChild(btn);
+          grid.appendChild(
+            createCardPickButton({
+              roleId: c.role,
+              subtitle: 'Lật bỏ',
+              danger: true,
+              onClick: () => ctx.emitAck('game:loseCard', { cardIndex: idx }),
+            }),
+          );
         });
+        controls.appendChild(grid);
       } else {
         controls.innerHTML = `<span class="hint">Đang chờ ${escapeHtml(victim ? victim.name : 'người chơi')} chọn lá bài mất...</span>`;
       }
@@ -706,21 +755,24 @@
         const grid = document.createElement('div');
         grid.className = 'picker-grid';
         pool.forEach((rId, idx) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `pick-card-btn${selectedExchangeIndices.includes(idx) ? ' selected' : ''}`;
-          btn.textContent = `${idx + 1}. ${roleLabel(rId)}`;
-          btn.addEventListener('click', () => {
-            if (selectedExchangeIndices.includes(idx)) {
-              selectedExchangeIndices = selectedExchangeIndices.filter((i) => i !== idx);
-            } else if (selectedExchangeIndices.length < keepCount) {
-              selectedExchangeIndices.push(idx);
-            } else {
-              selectedExchangeIndices = [...selectedExchangeIndices.slice(1), idx];
-            }
-            renderCenterStage(state);
-          });
-          grid.appendChild(btn);
+          const isSelected = selectedExchangeIndices.includes(idx);
+          grid.appendChild(
+            createCardPickButton({
+              roleId: rId,
+              subtitle: isSelected ? '✓ Giữ lại' : `Lá #${idx + 1}`,
+              selected: isSelected,
+              onClick: () => {
+                if (selectedExchangeIndices.includes(idx)) {
+                  selectedExchangeIndices = selectedExchangeIndices.filter((i) => i !== idx);
+                } else if (selectedExchangeIndices.length < keepCount) {
+                  selectedExchangeIndices.push(idx);
+                } else {
+                  selectedExchangeIndices = [...selectedExchangeIndices.slice(1), idx];
+                }
+                renderCenterStage(state);
+              },
+            }),
+          );
         });
         controls.appendChild(grid);
 
@@ -752,15 +804,19 @@
 
       if (p.examine.targetId === state.myPlayerId) {
         const me = getPlayerById(state, state.myPlayerId);
+        const grid = document.createElement('div');
+        grid.className = 'picker-grid';
         me.cards.forEach((c, idx) => {
           if (c.revealed) return;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'btn btn-primary';
-          btn.textContent = `Đưa lá ${idx + 1}: ${roleLabel(c.role)}`;
-          btn.addEventListener('click', () => ctx.emitAck('game:examinePick', { cardIndex: idx }));
-          controls.appendChild(btn);
+          grid.appendChild(
+            createCardPickButton({
+              roleId: c.role,
+              subtitle: `Đưa lá ${idx + 1}`,
+              onClick: () => ctx.emitAck('game:examinePick', { cardIndex: idx }),
+            }),
+          );
         });
+        controls.appendChild(grid);
       } else {
         controls.innerHTML = `<span class="hint">Đang chờ ${escapeHtml(exTarget ? exTarget.name : '')} chọn lá bài đưa ra...</span>`;
       }
@@ -776,7 +832,8 @@
 
       if (p.examine.actorId === state.myPlayerId) {
         const seenRole = p.examine.examinedRole;
-        const roleColor = ROLES[seenRole] ? ROLES[seenRole].color : '#fff';
+        const roleMeta = ROLES[seenRole];
+        const roleColor = roleMeta ? roleMeta.color : '#fff';
         let descHtml = `Lá bài của <strong>${escapeHtml(exTarget ? exTarget.name : '')}</strong> là: <strong style="color:${roleColor}">${escapeHtml(roleLabel(seenRole))}</strong>`;
 
         const me = getPlayerById(state, state.myPlayerId);
@@ -786,6 +843,18 @@
 
         if (!pendingSwapMode) {
           renderStageHeader('👁️ Thanh tra ra quyết định', descHtml);
+
+          const preview = document.createElement('div');
+          preview.className = 'coup-examined-preview';
+          preview.style.setProperty('--role-color', roleColor);
+          preview.innerHTML = `
+            <img class="coup-examined-preview-art" src="${roleImgSrc(seenRole)}" alt="${escapeHtml(roleLabel(seenRole))}" />
+            <div class="coup-examined-preview-info">
+              <div class="coup-examined-preview-name" style="color:${roleColor}">${escapeHtml(roleLabel(seenRole))}</div>
+              <div class="coup-examined-preview-desc">${escapeHtml(roleMeta ? roleMeta.shortDesc : '')}</div>
+            </div>
+          `;
+          el.centerStage.appendChild(preview);
 
           const btnKeep = document.createElement('button');
           btnKeep.type = 'button';
@@ -824,17 +893,21 @@
           descHtml += ' — Chọn 1 lá úp trên tay bạn để đổi sang cho đối thủ:';
           renderStageHeader('👁️ Chọn lá bài để tráo', descHtml);
 
+          const grid = document.createElement('div');
+          grid.className = 'picker-grid';
           myDownIndices.forEach((idx) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'btn btn-primary';
-            btn.textContent = `Đưa lá ${idx + 1}: ${roleLabel(me.cards[idx].role)}`;
-            btn.addEventListener('click', () => {
-              pendingSwapMode = false;
-              ctx.emitAck('game:examineDecide', { decision: 'SWAP_HAND', actorCardIndex: idx });
-            });
-            controls.appendChild(btn);
+            grid.appendChild(
+              createCardPickButton({
+                roleId: me.cards[idx].role,
+                subtitle: `Đưa lá ${idx + 1}`,
+                onClick: () => {
+                  pendingSwapMode = false;
+                  ctx.emitAck('game:examineDecide', { decision: 'SWAP_HAND', actorCardIndex: idx });
+                },
+              }),
+            );
           });
+          controls.appendChild(grid);
 
           const cancelBtn = document.createElement('button');
           cancelBtn.type = 'button';
@@ -896,10 +969,17 @@
       const r = ROLES[c.role] || { name: c.role, color: '#64748b', shortDesc: '' };
       const div = document.createElement('div');
       div.className = `role-card${c.revealed ? ' revealed' : ''}`;
+      div.style.setProperty('--role-color', r.color);
       div.style.borderColor = c.revealed ? '#475569' : r.color;
       div.innerHTML = `
-        <div class="role-card-title" style="color:${r.color}">${escapeHtml(r.name)} ${c.revealed ? '(Đã lật)' : ''}</div>
-        <div class="role-card-desc">${escapeHtml(r.shortDesc)}</div>
+        <div class="role-card-art-wrap">
+          <img class="role-card-art" src="${roleImgSrc(c.role)}" alt="${escapeHtml(r.name)}" />
+          ${c.revealed ? '<span class="role-card-lost-stamp">ĐÃ LẬT</span>' : ''}
+        </div>
+        <div class="role-card-info">
+          <div class="role-card-title" style="color:${r.color}">${escapeHtml(r.name)}</div>
+          <div class="role-card-desc">${escapeHtml(r.shortDesc)}</div>
+        </div>
       `;
       el.selfCards.appendChild(div);
     });

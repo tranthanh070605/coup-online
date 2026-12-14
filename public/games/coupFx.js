@@ -15,6 +15,8 @@
     NO_DUKE: 'Không Công tước',
   };
 
+  const CARD_BACK_HTML = '<img class="fx-coup-card-img" src="/assets/coup/card-back.jpg" alt="" />';
+
   const COUP_EFFECT_HANDLERS = {
     DEAL_CARDS: (ev, fx) => {
       const ids = Array.isArray(ev.playerIds) ? ev.playerIds : [];
@@ -23,8 +25,8 @@
           fx.flyToken({
             from: 'deck',
             to: pid,
-            html: '<span>🂠</span>',
-            className: 'fx-card',
+            html: CARD_BACK_HTML,
+            className: 'fx-card fx-coup-card',
             duration: 420,
             delay: (idx * 2 + c) * 70,
             arc: idx % 2 === 0 ? -34 : 34,
@@ -37,13 +39,29 @@
     },
 
     DRAW_CARD: (ev, fx) => {
-      fx.flyBatch({ from: 'deck', to: ev.toId, count: ev.count || 1, kind: 'card', arc: -36 });
+      fx.flyBatch({
+        from: 'deck',
+        to: ev.toId,
+        count: ev.count || 1,
+        kind: 'card',
+        cardClass: 'fx-card fx-coup-card',
+        html: CARD_BACK_HTML,
+        arc: -36,
+      });
       fx.pulseSeat(ev.toId, 'fx-gain', 550);
       return 380;
     },
 
     RETURN_CARD: (ev, fx) => {
-      fx.flyBatch({ from: ev.fromId, to: 'deck', count: ev.count || 1, kind: 'card', arc: 36 });
+      fx.flyBatch({
+        from: ev.fromId,
+        to: 'deck',
+        count: ev.count || 1,
+        kind: 'card',
+        cardClass: 'fx-card fx-coup-card',
+        html: CARD_BACK_HTML,
+        arc: 36,
+      });
       return 360;
     },
 
@@ -169,8 +187,8 @@
       fx.flyToken({
         from: ev.fromId,
         to: ev.toId,
-        html: '<span>🂠</span>',
-        className: 'fx-card',
+        html: CARD_BACK_HTML,
+        className: 'fx-card fx-coup-card',
         duration: 500,
         arc: -44,
         rotate: 16,
@@ -178,8 +196,8 @@
       fx.flyToken({
         from: ev.toId,
         to: ev.fromId,
-        html: '<span>🂠</span>',
-        className: 'fx-card',
+        html: CARD_BACK_HTML,
+        className: 'fx-card fx-coup-card',
         duration: 500,
         arc: -44,
         rotate: -16,
