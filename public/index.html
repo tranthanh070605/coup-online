@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup, Ma Sói &amp; Secret Hitler</title>
+  <title>Board Game Online — Coup, Ma Sói, Secret Hitler &amp; Love Letter</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
   <link rel="stylesheet" href="/games/secretHitler.css" />
   <link rel="stylesheet" href="/games/werewolf.css" />
+  <link rel="stylesheet" href="/games/loveLetter.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -17,7 +18,7 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup • Ma Sói • Secret Hitler</h1>
+      <h1>Coup • Ma Sói • Secret Hitler • Love Letter</h1>
       <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
@@ -72,6 +73,7 @@
             <button type="button" class="seg-btn" data-gametype="coup">🃏 Coup (2–8 người)</button>
             <button type="button" class="seg-btn" data-gametype="werewolf">🐺 Ma Sói (5–10 người)</button>
             <button type="button" class="seg-btn" data-gametype="secret-hitler">🦅 Secret Hitler (5–10 người)</button>
+            <button type="button" class="seg-btn" data-gametype="love-letter">💌 Love Letter (2–8 người)</button>
           </div>
         </div>
 
@@ -166,6 +168,29 @@
               <button type="button" class="seg-btn" data-shtimer="45">45 giây</button>
               <button type="button" class="seg-btn" data-shtimer="60">60 giây</button>
               <button type="button" class="seg-btn" data-shtimer="90">90 giây</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-config-love-letter" class="hidden">
+          <div class="config-block">
+            <div class="config-label">
+              <span>Chế độ Bộ bài (2–8 người)</span>
+              <span class="config-summary" id="ll-deck-summary">16 lá cơ bản</span>
+            </div>
+            <div class="seg-group" id="ll-cfg-deck-group">
+              <button type="button" class="seg-btn" data-lldeck="AUTO">Tự động (2–4p: 16 lá • 5–8p: 32 lá)</button>
+              <button type="button" class="seg-btn" data-lldeck="PREMIUM_32">Luôn bật 32 lá (17 nhân vật)</button>
+            </div>
+            <p class="config-note" id="ll-deck-note">5–8 người tự động dùng bộ 32 lá (4 Trái Tim thắng).</p>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Thời gian mỗi lượt đánh bài</span></div>
+            <div class="seg-group" id="ll-cfg-timer-group">
+              <button type="button" class="seg-btn" data-lltimer="60">60 giây</button>
+              <button type="button" class="seg-btn" data-lltimer="90">90 giây</button>
+              <button type="button" class="seg-btn" data-lltimer="120">120 giây</button>
             </div>
           </div>
         </div>
@@ -400,6 +425,79 @@
     </div>
   </main>
 
+  <!-- GAME VIEW (Love Letter Premium Round Table) -->
+  <main id="view-love-letter" class="view">
+    <header class="topbar game-topbar ll-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="ll-room-code">-----</span>
+        <span class="stat-pill" id="ll-round-pill">💌 Vòng 1</span>
+        <span class="stat-pill ll-pill-deck" id="ll-deck-pill">🃏 16 lá</span>
+        <span class="stat-pill ll-pill-goal" id="ll-goal-pill">❤️ Mục tiêu: 4</span>
+      </div>
+      <div class="topbar-right">
+        <span id="ll-timer-text" class="timer-pill">90.0s</span>
+        <button type="button" id="btn-ll-toggle-deck" class="btn btn-sm btn-secondary">🃏 Bộ bài</button>
+        <button type="button" id="btn-ll-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
+          💬 Chat <span id="ll-chat-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-ll-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
+          📜 Nhật ký <span id="ll-log-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-ll-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
+      </div>
+    </header>
+
+    <div class="timer-track">
+      <div id="ll-timer-bar" class="timer-bar"></div>
+    </div>
+
+    <div id="ll-stage-shell" class="ll-stage-shell">
+      <section id="ll-fp-panel" class="panel hidden">
+        <h3 id="ll-fp-title">🎲 Chọn người đi đầu</h3>
+        <p id="ll-fp-desc" class="hint"></p>
+        <div id="ll-fp-controls"></div>
+      </section>
+
+      <section id="ll-arena" class="ll-table-arena" aria-label="Bàn tròn Love Letter">
+        <div class="ll-table-felt" aria-hidden="true"></div>
+        <div id="ll-seats-layer" class="ll-seats-layer"></div>
+
+        <section id="ll-center-hub" class="ll-center-hub" data-fx-anchor="center">
+          <div id="ll-deck-anchor" class="ll-deck-stack" data-fx-anchor="deck">
+            <div class="ll-deck-img-wrap">
+              <img src="/assets/love-letter/card-back.png" alt="Chồng bài rút" />
+              <span id="ll-deck-count" class="ll-deck-count-pill">0</span>
+            </div>
+            <span class="hint">Chồng rút</span>
+          </div>
+          <div id="ll-burned-strip" class="ll-burned-strip"></div>
+          <div id="ll-last-played-box" class="ll-last-played-box hidden"></div>
+        </section>
+      </section>
+
+      <div id="ll-private-notices"></div>
+      <div id="ll-resolve-panel" class="ll-resolve-panel hidden"></div>
+      <div id="ll-round-panel" class="ll-round-panel hidden"></div>
+
+      <section id="ll-self-dock" class="ll-self-dock">
+        <div class="ll-self-header">
+          <div class="self-identity">
+            <strong id="ll-self-name">Bạn</strong>
+            <span id="ll-self-hearts" class="ll-hearts">❤️ 0</span>
+            <span id="ll-self-badges" class="ll-badges"></span>
+          </div>
+          <span id="ll-turn-banner" class="hint">Đang chờ lượt...</span>
+        </div>
+        <div id="ll-hand-row" class="ll-hand-row"></div>
+        <div id="ll-action-bar" class="ll-action-bar hidden"></div>
+      </section>
+
+      <div id="ll-fx-layer" class="fx-layer" aria-hidden="true"></div>
+    </div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -477,6 +575,33 @@
           <li><strong>1. Bầu cử:</strong> Tổng thống lần lượt xoay theo chiều kim đồng hồ và đề cử Thủ tướng. Thủ tướng tiền nhiệm (và cả Tổng thống tiền nhiệm nếu còn &gt; 5 người sống) bị giới hạn nhiệm kỳ. Cả bàn bỏ phiếu <strong>JA!</strong> / <strong>NEIN!</strong> — cần <strong>&gt; 50% JA</strong> (hòa = thất bại). Nếu thất bại <strong>3 lần liên tiếp</strong>, dân chúng tự lật lá bài trên cùng ban hành (bỏ qua quyền lực bảng &amp; xóa giới hạn nhiệm kỳ).</li>
           <li><strong>2. Lập pháp (Cấm trao đổi!):</strong> Tổng thống rút <strong>3 lá</strong>, bỏ úp 1 lá và đưa <strong>2 lá</strong> cho Thủ tướng; Thủ tướng bỏ 1 lá và ban hành <strong>1 lá</strong>. Sau khi có <strong>5 Chính sách Phát xít</strong>, Thủ tướng có thể đề xuất <strong>Phủ quyết (Veto)</strong>; nếu Tổng thống đồng ý thì bỏ cả 2 lá và +1 Theo dõi bầu cử.</li>
           <li><strong>3. Điều hành (Quyền Tổng thống trên bảng Phát xít):</strong> <strong>👁️ Xem trước 3 lá</strong> (5–6p ở ô 3), <strong>🔍 Điều tra Thẻ Phe</strong> (không lộ Hitler, không điều tra trùng người), <strong>🎖️ Bầu cử đặc biệt</strong> (sau đó quay lại thứ tự gốc), <strong>🔫 Hành hình</strong> (nếu không phải Hitler vẫn giữ kín danh tính).</li>
+        </ul>
+      </div>
+
+      <div id="rules-content-love-letter" class="rules-content hidden">
+        <p><strong>Tổng quan (2–8 người):</strong> Đầu ván đấu trí <strong>1 phút 30 giây</strong> chọn số <code>0–9</code> tìm người đi đầu. Mỗi vòng rút 1 lá bỏ úp bí mật (bàn 2 người bỏ ngửa thêm 3 lá) và chia mỗi người 1 lá. Tới lượt rút 1 lá rồi đánh 1 trong 2 lá. Thắng vòng khi là người sống sót cuối cùng hoặc giữ lá cao điểm nhất khi hết chồng bài. Mốc thắng: <strong>2p: 7 ❤️ • 3p: 5 ❤️ • 4–8p: 4 ❤️</strong>.</p>
+        <h4>📜 Bộ Cơ Bản (16 lá — mặc định 2–4 người)</h4>
+        <ul>
+          <li><strong>[1] Lính Canh (×5/8):</strong> Đoán số (≠ 1) trên tay 1 người khác; đúng → loại họ.</li>
+          <li><strong>[2] Linh Mục (×2):</strong> Bí mật xem lá bài của 1 người khác.</li>
+          <li><strong>[3] Nam Tước (×2):</strong> Bí mật so bài với 1 người khác; số nhỏ hơn bị loại.</li>
+          <li><strong>[4] Hầu Gái (×2):</strong> Miễn nhiễm mục tiêu cho đến đầu lượt sau của bạn.</li>
+          <li><strong>[5] Hoàng Tử (×2):</strong> Ép 1 người (hoặc mình) bỏ bài &amp; rút mới.</li>
+          <li><strong>[6] Nhà Vua (×1):</strong> Đổi lá trên tay với 1 người khác.</li>
+          <li><strong>[7] Nữ Bá Tước (×1):</strong> Bắt buộc đánh nếu cầm cùng Nhà Vua (6) hoặc Hoàng Tử (5).</li>
+          <li><strong>[8] Công Chúa (×1):</strong> Đánh hoặc bị ép bỏ lá này → thua ngay. Cuối vòng thắng Giám Mục (9).</li>
+        </ul>
+        <h4>👑 Mở Rộng Premium (+16 lá → 32 lá cho 5–8 người hoặc tùy chọn)</h4>
+        <ul>
+          <li><strong>[0] Sát Thủ (×1):</strong> Bị Lính Canh nhắm → Lính Canh bị loại, bạn bỏ Sát Thủ &amp; rút bài mới.</li>
+          <li><strong>[0] Chú Hề (×1):</strong> Đặt dấu lên 1 người khác; nếu họ thắng vòng, bạn nhận +1 ❤️.</li>
+          <li><strong>[2] Hồng Y (×2):</strong> Chọn 2 người tráo bài cho nhau, rồi xem bài mới của 1 trong 2 người.</li>
+          <li><strong>[3] Nữ Nam Tước (×2):</strong> Bí mật xem bài của 1 hoặc 2 người chơi khác.</li>
+          <li><strong>[4] Kẻ Nịnh Bợ (×2):</strong> Lá kế tiếp có chọn mục tiêu bắt buộc nhắm vào người bạn chọn.</li>
+          <li><strong>[5] Bá Tước (×2):</strong> Mỗi lá trong chồng bỏ cộng +1 điểm khi so bài hết chồng rút.</li>
+          <li><strong>[6] Cảnh Sát Trưởng (×1):</strong> Nếu đã ở trong chồng bỏ khi bạn bị loại → nhận +1 ❤️.</li>
+          <li><strong>[7] Thái Hậu (×1):</strong> So bài với 1 người khác; số <strong>cao hơn</strong> bị loại.</li>
+          <li><strong>[9] Giám Mục (×1):</strong> Đoán số (≠ 1) → đúng nhận +1 ❤️, mục tiêu chọn giữ hoặc đổi bài.</li>
         </ul>
       </div>
     </div>
@@ -561,6 +686,47 @@
     <ul id="action-log-list" class="log-list"></ul>
   </aside>
 
+  <!-- LOVE LETTER CHAT DRAWER -->
+  <aside id="ll-chat-drawer" class="chat-drawer hidden" aria-label="Khung chat Love Letter">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Thảo luận Bàn Tiệc</h3>
+        <p class="hint">Người bị loại tạm khóa chat đến khi kết thúc vòng.</p>
+      </div>
+      <button type="button" id="btn-ll-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="ll-chat-messages" class="chat-messages"></div>
+    <div id="ll-chat-lock-note" class="chat-lock-note hidden"></div>
+    <form id="ll-chat-form" class="chat-form">
+      <input id="ll-chat-input" type="text" maxlength="300" placeholder="Nhập tin nhắn..." autocomplete="off" />
+      <button type="submit" id="ll-chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
+
+  <!-- LOVE LETTER LOG DRAWER -->
+  <aside id="ll-log-drawer" class="chat-drawer hidden" aria-label="Nhật ký Love Letter">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký Cung Điện</h3>
+        <p class="hint">Theo dõi các lá đã đánh, phản đòn &amp; trao Trái Tim.</p>
+      </div>
+      <button type="button" id="btn-ll-close-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="ll-log-list" class="log-list"></ul>
+  </aside>
+
+  <!-- LOVE LETTER DECK TRACKER DRAWER -->
+  <aside id="ll-deck-drawer" class="chat-drawer hidden" aria-label="Bảng đếm bộ bài Love Letter">
+    <div class="notes-header">
+      <div>
+        <h3>🃏 Bảng đếm Bộ bài</h3>
+        <p id="ll-deck-summary-note" class="hint">Số lá đã lộ (chồng bỏ + bài ngửa) và số lá còn lại.</p>
+      </div>
+      <button type="button" id="btn-ll-close-deck" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="ll-deck-grid" class="ll-deck-grid"></div>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -584,9 +750,11 @@
   <script src="/games/coupFx.js"></script>
   <script src="/games/secretHitlerFx.js"></script>
   <script src="/games/werewolfFx.js"></script>
+  <script src="/games/loveLetterFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>
+  <script src="/games/loveLetter.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>

@@ -104,6 +104,14 @@
       const shLogDrawer = document.getElementById('sh-log-drawer');
       if (shLogDrawer) shLogDrawer.classList.add('hidden');
     }
+    if (activeViewId !== 'view-love-letter') {
+      const llChatDrawer = document.getElementById('ll-chat-drawer');
+      if (llChatDrawer) llChatDrawer.classList.add('hidden');
+      const llLogDrawer = document.getElementById('ll-log-drawer');
+      if (llLogDrawer) llLogDrawer.classList.add('hidden');
+      const llDeckDrawer = document.getElementById('ll-deck-drawer');
+      if (llDeckDrawer) llDeckDrawer.classList.add('hidden');
+    }
   }
 
   // Initialize every registered game plugin
