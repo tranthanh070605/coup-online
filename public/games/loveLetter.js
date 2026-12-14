@@ -182,7 +182,7 @@
   function closeReactionPopover() {
     activeReactionTargetId = null;
     if (el.fxLayer) {
-      el.fxLayer.querySelectorAll('.reaction-popover').forEach((n) => n.remove());
+      el.fxLayer.querySelectorAll('.seat-reaction-popover').forEach((n) => n.remove());
     }
   }
 
@@ -194,28 +194,46 @@
       return;
     }
     closeReactionPopover();
-    activeReactionTargetId = targetId;
 
     const anchor = fxController.getAnchor(targetId);
-    const layerWidth = el.fxLayer.getBoundingClientRect().width || 360;
-    const clamped = window.TableFX.clampAnchorPosition(anchor.x, anchor.y, layerWidth, 96);
-    const targetName = state.players.find((p) => p.id === targetId)?.name || 'Người chơi';
+    if (!anchor.el) return;
+    activeReactionTargetId = targetId;
+
+    const { x, placeBelow } = window.TableFX.clampAnchorPosition(
+      anchor.x,
+      anchor.top,
+      anchor.layerWidth || el.fxLayer.clientWidth || 600,
+      98,
+    );
+    const y = placeBelow ? anchor.bottom + 8 : anchor.top - 8;
 
     const pop = document.createElement('div');
-    pop.className = 'reaction-popover';
-    pop.style.left = `${clamped.x}px`;
-    pop.style.top = `${clamped.placeBelow ? (anchor.bottom || anchor.y + 36) + 8 : Math.max(8, (anchor.top || anchor.y) - 56)}px`;
-    pop.innerHTML = `
-      <span class="reaction-target-label">${escapeHtml(targetName)}</span>
-      <button type="button" class="reaction-choice" data-react="TRUST">👍 Tin tưởng</button>
-      <button type="button" class="reaction-choice" data-react="SUSPECT">🤨 Nghi ngờ</button>
-    `;
-    pop.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-react]');
-      if (!btn) return;
-      ctx.emitGameEvent('ll:react', { targetId, reaction: btn.dataset.react });
+    pop.className = `seat-reaction-popover${placeBelow ? ' place-below' : ''}`;
+    pop.style.left = `${x}px`;
+    pop.style.top = `${y}px`;
+
+    const trustBtn = document.createElement('button');
+    trustBtn.type = 'button';
+    trustBtn.className = 'seat-reaction-btn trust';
+    trustBtn.textContent = '👍 Tin tưởng';
+    trustBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       closeReactionPopover();
+      await ctx.emitGameEvent('ll:react', { targetId, reaction: 'TRUST' });
     });
+
+    const suspectBtn = document.createElement('button');
+    suspectBtn.type = 'button';
+    suspectBtn.className = 'seat-reaction-btn suspect';
+    suspectBtn.textContent = '🤨 Nghi ngờ';
+    suspectBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      closeReactionPopover();
+      await ctx.emitGameEvent('ll:react', { targetId, reaction: 'SUSPECT' });
+    });
+
+    pop.appendChild(trustBtn);
+    pop.appendChild(suspectBtn);
     el.fxLayer.appendChild(pop);
   }
 
@@ -319,7 +337,7 @@
     document.addEventListener('click', (e) => {
       if (
         activeReactionTargetId &&
-        !e.target.closest('.reaction-popover') &&
+        !e.target.closest('.seat-reaction-popover') &&
         !e.target.closest('.ll-seat-react-btn')
       ) {
         closeReactionPopover();
@@ -405,8 +423,8 @@
       const pos = positions[idx];
       const seat = document.createElement('div');
       seat.className = 'll-seat';
-      seat.style.left = `${pos.xPct}%`;
-      seat.style.top = `${pos.yPct}%`;
+      seat.style.setProperty('--seat-x', `${pos.xPct}%`);
+      seat.style.setProperty('--seat-y', `${pos.yPct}%`);
 
       const isActive = state.activePlayerId === opp.id;
       const isTargetable = Boolean(legal && legal.eligibleIds.includes(opp.id));
@@ -668,6 +686,9 @@
   }
 
   function renderSelfDock(state) {
+    if (el.selfDock && state.myPlayerId) {
+      el.selfDock.dataset.fxAnchor = state.myPlayerId;
+    }
     const me = state.players.find((p) => p.isSelf);
     el.selfName.textContent = me ? `${me.name} (Bạn)` : 'Bạn';
     el.selfHearts.textContent = `❤️ ${state.myState.tokens}/${state.targetTokens}`;
@@ -899,7 +920,12 @@
         if (seenBubbleMsgIds.has(m.id)) return;
         seenBubbleMsgIds.add(m.id);
         if (!m.system && m.senderId && m.senderId !== state.myPlayerId && fxController) {
-          fxController.showChatBubble(m.senderId, m.text, { senderName: m.senderName });
+          fxController.showSeatBubble(m.senderId, {
+            text: m.text,
+            senderName: m.senderName,
+            tone: 'table',
+            duration: 5500,
+          });
         }
       });
       if (!chatOpen && msgs.length > seenChatCount) {
@@ -927,6 +953,15 @@
     el.selfDock.classList.toggle('hidden', isFp);
 
     if (isFp && state.firstPlayerChallenge && window.FirstPlayerUI) {
+      if (el.roundPanel) {
+        el.roundPanel.classList.add('hidden');
+        el.roundPanel.innerHTML = '';
+      }
+      if (el.resolvePanel) {
+        el.resolvePanel.classList.add('hidden');
+        el.resolvePanel.innerHTML = '';
+      }
+      if (el.privateNotices) el.privateNotices.innerHTML = '';
       window.FirstPlayerUI.renderChallengeControls({
         titleEl: el.fpTitle,
         descEl: el.fpDesc,
@@ -972,6 +1007,15 @@
       selectedGuessValue = null;
       seenBubbleMsgIds.clear();
       dismissedNoticeIds.clear();
+      if (el.roundPanel) {
+        el.roundPanel.classList.add('hidden');
+        el.roundPanel.innerHTML = '';
+      }
+      if (el.resolvePanel) {
+        el.resolvePanel.classList.add('hidden');
+        el.resolvePanel.innerHTML = '';
+      }
+      if (el.privateNotices) el.privateNotices.innerHTML = '';
       if (fxController) fxController.reset();
       return;
     }

@@ -63,13 +63,15 @@
   border-radius: 4px;
 }
 
-/* Royal Burgundy Table Arena */
+/* Royal Burgundy Table Arena (mobile-first grid; desktop oval >= 768px) */
 .ll-table-arena {
   position: relative;
   width: 100%;
-  min-height: 430px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   border-radius: 26px;
-  padding: 14px;
+  padding: 12px;
   background:
     radial-gradient(ellipse at 50% 45%, rgba(127, 29, 58, 0.45) 0%, rgba(42, 12, 22, 0.94) 68%, rgba(20, 7, 13, 0.98) 100%);
   border: 2px solid rgba(212, 175, 55, 0.42);
@@ -80,26 +82,22 @@
 }
 
 .ll-table-felt {
-  position: relative;
-  width: 100%;
-  min-height: 390px;
-  border-radius: 220px;
-  border: 2px dashed rgba(212, 175, 55, 0.25);
-  background: radial-gradient(ellipse at center, rgba(107, 20, 46, 0.52) 0%, rgba(42, 12, 22, 0.72) 100%);
+  display: none;
 }
 
 .ll-seats-layer {
   position: relative;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
   width: 100%;
-  height: 390px;
 }
 
 .ll-seat {
-  position: absolute;
-  transform: translate(-50%, -50%);
+  position: relative;
+  width: 100%;
   z-index: 15;
-  width: 162px;
-  max-width: 34vw;
 }
 
 .ll-seat-card {
@@ -280,20 +278,19 @@
 
 /* Center Hub */
 .ll-center-hub {
-  position: absolute;
-  left: 50%;
-  top: 48%;
-  transform: translate(-50%, -50%);
+  position: relative;
   z-index: 12;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 10px;
   padding: 10px 14px;
   border-radius: 16px;
   background: rgba(22, 7, 13, 0.88);
   border: 1.5px solid rgba(212, 175, 55, 0.45);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.62);
-  max-width: 90%;
+  width: 100%;
 }
 
 .ll-deck-stack {
@@ -580,22 +577,57 @@
   opacity: 0.48;
 }
 
-@media (max-width: 640px) {
+@media (min-width: 768px) {
   .ll-table-arena {
-    min-height: 330px;
-    padding: 8px;
-    border-radius: 18px;
+    display: block;
+    min-height: 460px;
+    padding: 0;
   }
 
-  .ll-table-felt,
+  .ll-table-felt {
+    display: block;
+    position: absolute;
+    inset: 34px 48px;
+    border-radius: 999px;
+    border: 2px dashed rgba(212, 175, 55, 0.25);
+    background: radial-gradient(ellipse at center, rgba(107, 20, 46, 0.52) 0%, rgba(42, 12, 22, 0.72) 100%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
   .ll-seats-layer {
-    min-height: 300px;
-    height: 300px;
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    z-index: 20;
   }
 
   .ll-seat {
-    width: 118px;
-    max-width: 35vw;
+    position: absolute;
+    left: var(--seat-x, 50%);
+    top: var(--seat-y, 50%);
+    transform: translate(-50%, -50%);
+    width: clamp(134px, 14vw, 168px);
+    pointer-events: auto;
+  }
+
+  .ll-center-hub {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    transform: translate(-50%, -50%);
+    width: auto;
+    max-width: 440px;
+    z-index: 22;
+  }
+}
+
+@media (max-width: 640px) {
+  .ll-table-arena {
+    padding: 8px;
+    border-radius: 18px;
   }
 
   .ll-seat-card {

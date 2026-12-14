@@ -207,6 +207,14 @@ function createLoveLetterEngine(onStateChange = () => {}, timersOverride = {}) {
     return { card: null, fromHiddenBurned: false };
   }
 
+  function parseStrictInt(raw) {
+    if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') {
+      return NaN;
+    }
+    const n = Number(raw);
+    return Number.isInteger(n) ? n : NaN;
+  }
+
   function awardTokens(room, playerId, amount, reasonText) {
     const ll = room.ll;
     const ps = ll.playerState[playerId];
@@ -215,7 +223,12 @@ function createLoveLetterEngine(onStateChange = () => {}, timersOverride = {}) {
     ps.tokens += amount;
     pushFx(room, 'LL_HEART_GAIN', { toId: playerId, amount, reason: reasonText });
     addLog(room, `❤️ ${p.name} nhận +${amount} Trái Tim (${reasonText}) → ${ps.tokens}/${ll.targetTokens}.`, 'success');
-    if (ps.tokens >= ll.targetTokens) {
+
+    const maxTokens = Math.max(...room.players.map((pl) => ll.playerState[pl.id].tokens));
+    const leadersAtTarget = room.players.filter(
+      (pl) => ll.playerState[pl.id].tokens === maxTokens && maxTokens >= ll.targetTokens,
+    );
+    if (leadersAtTarget.length === 1 && leadersAtTarget[0].id === playerId) {
       ll.winnerIds = [playerId];
       ll.matchEndReason = `${p.name} đạt đủ ${ps.tokens}/${ll.targetTokens} Trái Tim (${reasonText})!`;
       room.phase = 'GAME_OVER';
@@ -257,6 +270,7 @@ function createLoveLetterEngine(onStateChange = () => {}, timersOverride = {}) {
     ll.jesterMark = null;
     ll.sycophantTargetId = null;
     ll.pendingResolve = null;
+    ll.privateNotices = [];
     ll.lastPlayed = null;
     ll.roundResult = null;
     ll._nextRoundReadyIds = [];
@@ -697,7 +711,7 @@ function createLoveLetterEngine(onStateChange = () => {}, timersOverride = {}) {
     let guessValue = null;
     const cardDef = LL_CARDS[card.id];
     if (cardDef && cardDef.needsGuess && cleanedIds.length > 0) {
-      const val = Number(rawGuessValue);
+      const val = parseStrictInt(rawGuessValue);
       if (!Number.isInteger(val) || !getValidGuessValues(ll.deckSize).includes(val)) {
         return { ok: false, error: 'Vui lòng chọn con số đoán hợp lệ (khác 1).' };
       }
@@ -728,7 +742,7 @@ function createLoveLetterEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: false, error: 'Chưa đến lượt của bạn.' };
     }
     const ps = ll.playerState[playerId];
-    const cardIndex = Number(payload.cardIndex);
+    const cardIndex = parseStrictInt(payload.cardIndex);
     if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= ps.hand.length) {
       return { ok: false, error: 'Lá bài chọn không hợp lệ.' };
     }

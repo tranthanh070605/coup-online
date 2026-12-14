@@ -854,3 +854,80 @@ test('Timeout auto-play & restartToLobby', async (t) => {
   assert.equal(room.phase, 'LOBBY');
   assert.equal(room.ll, null);
 });
+
+test('awardTokens mid-round during tiebreak does not prematurely crown trailing player', (t) => {
+  const { mgr, room, players } = setupLLGame(t, ['An', 'Binh', 'Chi'], {
+    config: { deckMode: LL_DECK_MODES.PREMIUM_32 },
+  });
+  const [p1, p2, p3] = players;
+  // Tiebreak round state: p1 and p2 are tied at 5/5, p3 is trailing at 4/5
+  room.ll.playerState[p1.id].tokens = 5;
+  room.ll.playerState[p2.id].tokens = 5;
+  room.ll.playerState[p3.id].tokens = 4;
+
+  setTurnHands(
+    room,
+    0,
+    {
+      [p1.id]: [makeCard('GUARD'), makeCard('PRIEST')],
+      [p2.id]: [makeCard('BARON')],
+      [p3.id]: [makeCard('KING')],
+    },
+    [makeCard('BARON'), makeCard('BARON')],
+  );
+  room.ll.playerState[p3.id].discards.push(makeCard('CONSTABLE'));
+
+  const res = mgr.handleGameEvent(room, p1.id, 'll:playCard', {
+    cardIndex: 0,
+    targetIds: [p3.id],
+    guessValue: 6,
+  });
+  assert.equal(res.ok, true, res.error);
+  assert.equal(room.ll.playerState[p3.id].tokens, 5);
+  assert.notEqual(room.phase, 'GAME_OVER', 'Must not crown p3 mid-round while p1/p2 also have 5');
+  assert.deepEqual(room.ll.winnerIds, []);
+});
+
+test('prepareRoundSetup clears previous round privateNotices on next round', (t) => {
+  const { mgr, room, players } = setupLLGame(t, ['An', 'Binh']);
+  const [p1, p2] = players;
+
+  setTurnHands(
+    room,
+    0,
+    {
+      [p1.id]: [makeCard('BARON'), makeCard('PRINCESS')],
+      [p2.id]: [makeCard('GUARD')],
+    },
+    [makeCard('PRIEST')],
+  );
+
+  assert.equal(mgr.handleGameEvent(room, p1.id, 'll:playCard', { cardIndex: 0, targetIds: [p2.id] }).ok, true);
+  assert.equal(room.phase, LL_PHASES.LL_ROUND_OVER);
+  assert.equal(mgr.sanitizeStateForPlayer(room, p1.id).privateNotices.length, 1);
+
+  assert.equal(mgr.handleGameEvent(room, p1.id, 'll:nextRound', {}).ok, true);
+  assert.equal(mgr.sanitizeStateForPlayer(room, p1.id).privateNotices.length, 0);
+});
+
+test('rejects null, empty string, and boolean coercion to 0 for cardIndex and guessValue', (t) => {
+  const { mgr, room, players } = setupLLGame(t, ['An', 'Binh'], {
+    config: { deckMode: LL_DECK_MODES.PREMIUM_32 },
+  });
+  const [p1, p2] = players;
+  setTurnHands(
+    room,
+    0,
+    {
+      [p1.id]: [makeCard('GUARD'), makeCard('PRIEST')],
+      [p2.id]: [makeCard('ASSASSIN')],
+    },
+    [makeCard('BARON')],
+  );
+
+  assert.equal(mgr.handleGameEvent(room, p1.id, 'll:playCard', { cardIndex: null, targetIds: [p2.id], guessValue: 2 }).ok, false);
+  assert.equal(mgr.handleGameEvent(room, p1.id, 'll:playCard', { cardIndex: '', targetIds: [p2.id], guessValue: 2 }).ok, false);
+  assert.equal(mgr.handleGameEvent(room, p1.id, 'll:playCard', { cardIndex: 0, targetIds: [p2.id], guessValue: null }).ok, false);
+  assert.equal(mgr.handleGameEvent(room, p1.id, 'll:playCard', { cardIndex: 0, targetIds: [p2.id], guessValue: '' }).ok, false);
+  assert.equal(mgr.handleGameEvent(room, p1.id, 'll:playCard', { cardIndex: 0, targetIds: [p2.id], guessValue: false }).ok, false);
+});
