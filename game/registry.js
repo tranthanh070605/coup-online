@@ -3,6 +3,7 @@
 const { CoupGame } = require('./games/coup');
 const { WerewolfGame } = require('./games/werewolf');
 const { SecretHitlerGame } = require('./games/secretHitler');
+const { LoveLetterGame } = require('./games/loveLetter');
 
 /**
  * Tạo registry các board game có sẵn trong phòng.
@@ -21,6 +22,7 @@ function createGameRegistry(onStateChange = () => {}, timersOverride = {}, extra
   register(new CoupGame(onStateChange, timersOverride.coup || timersOverride));
   register(new WerewolfGame(onStateChange, timersOverride.werewolf || {}));
   register(new SecretHitlerGame(onStateChange, timersOverride.secretHitler || {}));
+  register(new LoveLetterGame(onStateChange, timersOverride.loveLetter || {}));
 
   for (const extra of extraGames) {
     register(extra);
