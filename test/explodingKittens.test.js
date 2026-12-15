@@ -188,6 +188,18 @@ test('3. Nope chain (1 Nope cancels, 2 Nopes restores) & Combo 2/3/5 validation'
   assert.equal(c5.ok, true);
   assert.equal(c5.mode, 'COMBO_5');
 
+  // Combo 5 với nhiều FERAL_CAT làm wildcard hợp lệ, nhưng trùng lá thường thì không
+  const feralComboHand = [
+    makeCard('FERAL_CAT'),
+    makeCard('FERAL_CAT'),
+    makeCard('CAT_TACO'),
+    makeCard('CAT_MELON'),
+    makeCard('CAT_POTATO'),
+    makeCard('CAT_TACO'),
+  ];
+  assert.equal(validateComboPlay(feralComboHand, [0, 1, 2, 3, 4]).ok, true);
+  assert.equal(validateComboPlay(feralComboHand, [0, 2, 3, 4, 5]).ok, false);
+
   rm.destroyRoom(room);
 });
 
@@ -418,4 +430,88 @@ test('12. Sanitize privacy & timeout auto-draw & restartToLobby', async () => {
   assert.equal(room.phase, 'LOBBY');
 
   rm.destroyRoom(room);
+});
+
+test('13. First-player mini-game sanitization exposes PICK stage (with totalCount & myPick) then RESULT', (t) => {
+  const rm = createRoomManager(() => {}, FAST_TIMERS);
+  const room = rm.createRoom('EKFP');
+  t.after(() => rm.destroyRoom(room));
+  const p1 = rm.addPlayer(room, 'P1', 's1').player;
+  const p2 = rm.addPlayer(room, 'P2', 's2').player;
+  rm.selectGame(room, p1.id, GAME_TYPES.EXPLODING_KITTENS);
+  assert.equal(rm.startGame(room, p1.id).ok, true);
+
+  assert.equal(room.phase, EK_PHASES.EK_FIRST_PLAYER_PICK);
+  const v1Before = rm.sanitizeStateForPlayer(room, p1.id);
+  assert.equal(v1Before.firstPlayerChallenge.stage, 'PICK');
+  assert.equal(v1Before.firstPlayerChallenge.totalCount, 2);
+  assert.equal(v1Before.firstPlayerChallenge.myPick, null);
+
+  assert.equal(rm.handleGameEvent(room, p1.id, 'ek:firstPlayerPick', { number: 7 }).ok, true);
+  const v1After = rm.sanitizeStateForPlayer(room, p1.id);
+  assert.equal(v1After.firstPlayerChallenge.stage, 'PICK');
+  assert.equal(v1After.firstPlayerChallenge.myPick.number, 7);
+  assert.equal(v1After.firstPlayerChallenge.pickedCount, 1);
+
+  assert.equal(rm.handleGameEvent(room, p2.id, 'ek:firstPlayerPick', { number: 3 }).ok, true);
+  assert.equal(room.phase, EK_PHASES.EK_FIRST_PLAYER_RESULT);
+  const v1Res = rm.sanitizeStateForPlayer(room, p1.id);
+  assert.equal(v1Res.firstPlayerChallenge.stage, 'RESULT');
+  assert.ok(v1Res.firstPlayerChallenge.result && v1Res.firstPlayerChallenge.result.winnerId);
+});
+
+test('14. Interactive SHUFFLE allows shuffling multiple times with EK_SHUFFLE FX then stopping', (t) => {
+  const { rm, room, players } = setupEKRoom(2, ['imploding'], FAST_TIMERS, t);
+  const [p1] = players;
+  setActive(room, p1.id);
+  setHand(room, p1.id, ['SHUFFLE', 'CAT_TACO']);
+
+  assert.equal(rm.handleGameEvent(room, p1.id, 'ek:playCard', { cardIndices: [0] }).ok, true);
+  passNopeForAllOthers(rm, room, p1.id);
+
+  assert.equal(room.phase, EK_PHASES.EK_RESOLVE_ACTION);
+  assert.equal(room.ek.pendingAction.type, 'SHUFFLE_INTERACTIVE');
+  assert.equal(room.ek.pendingAction.shuffleCount, 1);
+
+  assert.equal(rm.handleGameEvent(room, p1.id, 'ek:resolveAction', { action: 'SHUFFLE_AGAIN' }).ok, true);
+  const v1 = rm.sanitizeStateForPlayer(room, p1.id);
+  assert.equal(v1.pendingAction.shuffleCount, 2);
+  assert.ok(v1.fxEvents.some((ev) => ev.type === 'EK_SHUFFLE' && ev.shuffleCount === 2));
+
+  assert.equal(rm.handleGameEvent(room, p1.id, 'ek:resolveAction', { action: 'DONE' }).ok, true);
+  assert.equal(room.phase, EK_PHASES.EK_PLAY_TURN);
+});
+
+test('15. bombOdds computes accurate probability, 100% on face-up Imploding, and hides Streaking holds', (t) => {
+  const { rm, room, players } = setupEKRoom(3, ['imploding', 'streaking'], FAST_TIMERS, t);
+  const [p1, p2] = players;
+  setActive(room, p1.id);
+  setHand(room, p1.id, ['STREAKING_KITTEN']);
+  setHand(room, p2.id, ['SKIP']);
+
+  // 1 Exploding + 1 Imploding (úp) + 2 lá thường = 4 lá -> 2/4 = 50%
+  room.ek.drawPile = [
+    makeCard('CAT_TACO'),
+    makeCard('EXPLODING_KITTEN'),
+    makeCard('IMPLODING_KITTEN', { faceUp: false }),
+    makeCard('CAT_MELON'),
+  ];
+  const vBefore = rm.sanitizeStateForPlayer(room, p2.id);
+  assert.equal(vBefore.bombOdds.bombCount, 2);
+  assert.equal(vBefore.bombOdds.drawPileCount, 4);
+  assert.equal(vBefore.bombOdds.percent, 50);
+  assert.equal(vBefore.bombOdds.hasStreakingInGame, true);
+
+  // P1 rút CAT_TACO (1/3 = 33.3%), P2 SKIP, rồi đặt EXPLODING lên đỉnh để P1 ôm bằng STREAKING_KITTEN
+  room.ek.drawPile = [makeCard('EXPLODING_KITTEN'), makeCard('CAT_TACO'), makeCard('CAT_MELON')];
+  assert.equal(rm.handleGameEvent(room, p1.id, 'ek:drawCard', {}).ok, true);
+  // P1 giữ EXPLODING_KITTEN trên tay; P2 nhìn vào bombCount vẫn tính cả bom đó để không lộ P1 đang ôm bom!
+  const vAfterHold = rm.sanitizeStateForPlayer(room, p2.id);
+  assert.equal(vAfterHold.bombOdds.bombCount, 1);
+
+  // Đỉnh là IMPLODING_KITTEN ngửa -> 100% chắc chắn nổ
+  room.ek.drawPile = [makeCard('IMPLODING_KITTEN', { faceUp: true }), makeCard('CAT_TACO'), makeCard('CAT_MELON')];
+  const vFaceUp = rm.sanitizeStateForPlayer(room, p2.id);
+  assert.equal(vFaceUp.bombOdds.percent, 100);
+  assert.equal(vFaceUp.bombOdds.guaranteedFaceUp, true);
 });

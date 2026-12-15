@@ -180,14 +180,20 @@
       return 340;
     },
 
-    EK_SHUFFLE: (ev, fx) => {
+    EK_SHUFFLE: (ev, fx, controller) => {
+      if (controller && typeof controller.playShuffleAnimation === 'function') {
+        controller.playShuffleAnimation(ev);
+      }
+      const countText = ev.shuffleCount && ev.shuffleCount > 1 ? ` (×${ev.shuffleCount})` : '';
       fx.showToast({
         icon: ev.catomic ? '☢️' : '🔀',
-        text: ev.catomic ? 'Bom Nguyên Tử: Toàn bộ Mèo Nổ lên ĐỈNH!' : `${fx.nameOf(ev.playerId)} đã xáo chồng bài!`,
+        text: ev.catomic
+          ? 'Bom Nguyên Tử: Toàn bộ Mèo Nổ lên ĐỈNH!'
+          : `${fx.nameOf(ev.playerId)} đang xốc chồng bài!${countText}`,
         tone: ev.catomic ? 'danger' : 'info',
-        duration: 1300,
+        duration: 1200,
       });
-      return 360;
+      return 480;
     },
 
     EK_TIMEBOMB_TICK: (ev, fx) => {
@@ -243,10 +249,64 @@
       });
     }
 
+    playShuffleAnimation(ev = {}) {
+      if (!this.layerEl) return;
+      const anchor = this.getAnchor('deck');
+      const deckEl = anchor.el;
+      if (deckEl) {
+        deckEl.classList.remove('is-shuffling');
+        void deckEl.offsetWidth;
+        deckEl.classList.add('is-shuffling');
+        this._trackTimeout(() => deckEl.classList.remove('is-shuffling'), 620);
+      }
+
+      const ring = document.createElement('div');
+      ring.className = `ek-shuffle-burst${ev.catomic ? ' catomic' : ''}`;
+      ring.style.left = `${anchor.x}px`;
+      ring.style.top = `${anchor.y}px`;
+      this.layerEl.appendChild(ring);
+      this._trackTimeout(() => ring.remove(), 620);
+
+      for (let i = 0; i < 8; i += 1) {
+        const card = document.createElement('div');
+        card.className = 'fx-token fx-ek-card ek-shuffle-fan-card';
+        card.innerHTML = miniCardHtml(ev.catomic && i % 2 === 0 ? 'exploding_kitten' : 'card-back');
+        card.style.left = `${anchor.x}px`;
+        card.style.top = `${anchor.y}px`;
+        this.layerEl.appendChild(card);
+
+        const side = i % 2 === 0 ? -1 : 1;
+        const spreadX = side * (36 + (i % 3) * 12);
+        const spreadY = -14 + (i - 3.5) * 4;
+        const rot = side * (16 + i * 3);
+        const delay = i * 28;
+
+        if (typeof card.animate === 'function') {
+          const anim = card.animate(
+            [
+              { transform: 'translate(-50%, -50%) scale(0.92) rotate(0deg)', opacity: 0.95 },
+              { transform: `translate(calc(-50% + ${spreadX}px), calc(-50% + ${spreadY}px)) scale(1.12) rotate(${rot}deg)`, opacity: 1, offset: 0.45 },
+              { transform: `translate(calc(-50% + ${-side * 10}px), calc(-50% - 8px)) scale(1.04) rotate(${-rot * 0.4}deg)`, opacity: 1, offset: 0.78 },
+              { transform: 'translate(-50%, -50%) scale(0.9) rotate(0deg)', opacity: 0 },
+            ],
+            { duration: 540, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+          );
+          anim.onfinish = () => card.remove();
+        } else {
+          this._trackTimeout(() => card.remove(), 580);
+        }
+      }
+    }
+
     getHandlers() {
+      const baseHandlers = super.getHandlers();
+      const wrapped = {};
+      for (const [k, fn] of Object.entries(EK_EFFECT_HANDLERS)) {
+        wrapped[k] = (ev, fx) => fn(ev, fx, this);
+      }
       return {
-        ...super.getHandlers(),
-        ...EK_EFFECT_HANDLERS,
+        ...baseHandlers,
+        ...wrapped,
       };
     }
   }

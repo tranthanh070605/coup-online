@@ -1292,9 +1292,10 @@ function validateComboPlay(hand, rawIndices) {
   }
 
   if (cards.length === 5) {
-    const uniqueIds = new Set(cards.map((c) => c.id));
-    if (uniqueIds.size !== 5) {
-      return { ok: false, error: 'Combo 5 lá yêu cầu cả 5 lá phải KHÁC loại nhau.' };
+    const nonWild = cards.filter((c) => c.id !== 'FERAL_CAT');
+    const uniqueNonWildIds = new Set(nonWild.map((c) => c.id));
+    if (uniqueNonWildIds.size !== nonWild.length) {
+      return { ok: false, error: 'Combo 5 lá yêu cầu các lá (ngoài Mèo Hoang) phải KHÁC loại nhau.' };
     }
     return { ok: true, mode: 'COMBO_5', cards, indices };
   }

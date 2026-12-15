@@ -1002,9 +1002,14 @@ function createExplodingKittensEngine(onStateChange = () => {}, timersOverride =
       }
       case 'SHUFFLE': {
         ek.drawPile = shuffle(ek.drawPile);
-        pushFx(room, 'EK_SHUFFLE', { playerId: actorId });
-        addLog(room, `🔀 ${actor.name} đã Xáo trộn chồng bài rút!`, 'info');
-        resumeTurnOrAdvance(room);
+        pushFx(room, 'EK_SHUFFLE', { playerId: actorId, shuffleCount: 1 });
+        addLog(room, `🔀 ${actor.name} đang Xáo chồng bài rút...`, 'info');
+        openActionResolution(room, {
+          type: 'SHUFFLE_INTERACTIVE',
+          actorId,
+          promptPlayerId: actorId,
+          shuffleCount: 1,
+        });
         return;
       }
       case 'SWAP_TOP_BOTTOM': {
@@ -1650,6 +1655,10 @@ function createExplodingKittensEngine(onStateChange = () => {}, timersOverride =
         handleResolveAction(room, pa.actorId, { effectId: 'SKIP' });
         return;
       }
+      case 'SHUFFLE_INTERACTIVE': {
+        handleResolveAction(room, pa.actorId, { action: 'DONE' });
+        return;
+      }
       default: {
         ek.pendingAction = null;
         resumeTurnOrAdvance(room);
@@ -2026,6 +2035,29 @@ function createExplodingKittensEngine(onStateChange = () => {}, timersOverride =
         }
         addLog(room, `😇✨ ${getPlayer(room, playerId)?.name} dùng Mèo Chúa hóa thân thành "${def.name}"!`, 'success');
         executeSingleCardEffect(room, playerId, effectId, targetId, {});
+        return { ok: true };
+      }
+
+      case 'SHUFFLE_INTERACTIVE': {
+        if (playerId !== pa.actorId) return { ok: false, error: 'Không phải lượt bạn xốc bài.' };
+        const act = payload.action === 'SHUFFLE_AGAIN' ? 'SHUFFLE_AGAIN' : 'DONE';
+        if (act === 'SHUFFLE_AGAIN') {
+          if ((pa.shuffleCount || 1) >= 20) {
+            return { ok: false, error: 'Đã đạt giới hạn 20 lần xốc cho lá bài này.' };
+          }
+          ek.drawPile = shuffle(ek.drawPile);
+          pa.shuffleCount = (pa.shuffleCount || 1) + 1;
+          pushFx(room, 'EK_SHUFFLE', { playerId, shuffleCount: pa.shuffleCount });
+          bumpStep(room);
+          schedulePhaseTimer(room, Math.min(15000, timers.RESOLVE_ACTION), () => {
+            autoResolveActionTimeout(room);
+          });
+          return { ok: true };
+        }
+        const total = pa.shuffleCount || 1;
+        ek.pendingAction = null;
+        addLog(room, `🔀 ${getPlayer(room, playerId)?.name} đã xốc chồng bài rút (×${total} lần)!`, 'info');
+        resumeTurnOrAdvance(room);
         return { ok: true };
       }
 
@@ -2737,6 +2769,8 @@ function createExplodingKittensEngine(onStateChange = () => {}, timersOverride =
     } else if (pa.type === 'ARMAGEDDON_PICK') {
       // Tuyệt đối không lộ nội dung ô A/B cho bất kỳ ai khi Target đang chọn!
       base.slotsHidden = ['A', 'B'];
+    } else if (pa.type === 'SHUFFLE_INTERACTIVE') {
+      base.shuffleCount = pa.shuffleCount || 1;
     }
     return base;
   }
@@ -2791,6 +2825,35 @@ function createExplodingKittensEngine(onStateChange = () => {}, timersOverride =
     const topCard = ek.drawPile[0] || null;
     const topCardFaceUp = Boolean(topCard && topCard.id === 'IMPLODING_KITTEN' && topCard.faceUp);
 
+    // Tính tỉ lệ bốc trúng bom công khai mà không làm lộ người giữ STREAKING_KITTEN + EXPLODING_KITTEN
+    const explodingInDeck = ek.drawPile.filter((c) => c.id === 'EXPLODING_KITTEN').length;
+    const explodingHeld = room.players.reduce(
+      (sum, p) => sum + (ek.playerState[p.id]?.hand || []).filter((c) => c.id === 'EXPLODING_KITTEN').length,
+      0,
+    );
+    const explodingCount = explodingInDeck + explodingHeld;
+    const implodingCount = ek.drawPile.filter((c) => c.id === 'IMPLODING_KITTEN').length;
+    const timebombCount = ek.drawPile.filter((c) => c.id === 'TIMEBOMB_KITTEN').length;
+    const bombCount = explodingCount + implodingCount + timebombCount;
+    const drawPileCount = ek.drawPile.length;
+    let bombPercent = 0;
+    if (topCardFaceUp) {
+      bombPercent = 100;
+    } else if (drawPileCount > 0) {
+      const effectiveBombs = Math.min(drawPileCount, bombCount);
+      bombPercent = Math.round((effectiveBombs / drawPileCount) * 1000) / 10;
+    }
+    const bombOdds = {
+      percent: bombPercent,
+      bombCount,
+      explodingCount,
+      implodingCount,
+      timebombCount,
+      drawPileCount,
+      guaranteedFaceUp: topCardFaceUp,
+      hasStreakingInGame: hasExpansion(room, 'streaking'),
+    };
+
     const activeDefs = getActiveCardDefinitions(ek.expansions);
     const discardCounts = {};
     for (const c of ek.discardPile) {
@@ -2823,6 +2886,7 @@ function createExplodingKittensEngine(onStateChange = () => {}, timersOverride =
       activePlayerId: activePlayer ? activePlayer.id : null,
       drawPileCount: ek.drawPile.length,
       topCardFaceUp,
+      bombOdds,
       discardPileCount: ek.discardPile.length,
       topDiscard: ek.discardPile.length > 0 ? ek.discardPile[ek.discardPile.length - 1] : null,
       discardPileForCombo5:
@@ -2874,9 +2938,12 @@ function createExplodingKittensEngine(onStateChange = () => {}, timersOverride =
         nowCardsInHand,
         canPlayZombieNow: Boolean(viewerPs.isZombie && (hasNope || nowCardsInHand.length > 0 || hasAntiShuffle)),
       },
-      firstPlayerChallenge: ek.firstPlayerChallenge
-        ? sanitizeChallengeForPlayer(ek.firstPlayerChallenge, viewerPlayerId, room.players)
-        : null,
+      firstPlayerChallenge: sanitizeChallengeForPlayer(
+        ek.firstPlayerChallenge,
+        room.phase === EK_PHASES.EK_FIRST_PLAYER_RESULT,
+        viewerPlayerId,
+        room.players.length,
+      ),
       pendingNope: ek.pendingNope
         ? {
             actorId: ek.pendingNope.actorId,

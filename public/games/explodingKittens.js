@@ -148,6 +148,7 @@
     arena: document.getElementById('ek-arena'),
     seatsLayer: document.getElementById('ek-seats-layer'),
     centerHub: document.getElementById('ek-center-hub'),
+    bombOdds: document.getElementById('ek-bomb-odds'),
     drawAnchor: document.getElementById('ek-draw-anchor'),
     drawCount: document.getElementById('ek-draw-count'),
     discardAnchor: document.getElementById('ek-discard-anchor'),
@@ -545,6 +546,52 @@
   }
 
   function renderCenterHub(state) {
+    if (el.bombOdds) {
+      const odds = state.bombOdds || {
+        percent: 0,
+        bombCount: 0,
+        explodingCount: 0,
+        implodingCount: 0,
+        timebombCount: 0,
+        drawPileCount: state.drawPileCount ?? 0,
+        guaranteedFaceUp: Boolean(state.topCardFaceUp),
+        hasStreakingInGame: false,
+      };
+      const pct = Math.max(0, Math.min(100, Number(odds.percent) || 0));
+      const tier =
+        odds.guaranteedFaceUp || pct >= 60
+          ? 'tier-critical'
+          : pct >= 35
+            ? 'tier-danger'
+            : pct >= 15
+              ? 'tier-warn'
+              : 'tier-safe';
+      const pctText = odds.guaranteedFaceUp
+        ? '100% (Mèo Nổ Sập ngửa!)'
+        : `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+
+      const details = [];
+      if (odds.explodingCount > 0) details.push(`💣 ${odds.explodingCount}`);
+      if (odds.implodingCount > 0) details.push(`🌀 ${odds.implodingCount}`);
+      if (odds.timebombCount > 0) details.push(`⏱️ ${odds.timebombCount}`);
+      const detailText = details.length > 0 ? details.join(' • ') : '0 bom';
+
+      el.bombOdds.className = `ek-bomb-odds ${tier}`;
+      el.bombOdds.innerHTML = `
+        <div class="ek-bomb-odds-top">
+          <span class="ek-bomb-odds-label">💣 Tỉ lệ bốc trúng bom</span>
+          <span class="ek-bomb-odds-pct">${escapeHtml(pctText)}</span>
+        </div>
+        <div class="ek-bomb-meter">
+          <div class="ek-bomb-meter-fill" style="width:${pct}%"></div>
+        </div>
+        <div class="ek-bomb-odds-sub">
+          <span>${odds.bombCount} bom / ${odds.drawPileCount} lá (${detailText})</span>
+          ${odds.hasStreakingInGame ? '<span>🏃 Bao gồm bom có thể đang được giấu</span>' : ''}
+        </div>
+      `;
+    }
+
     if (el.drawCount) el.drawCount.textContent = String(state.drawPileCount ?? 0);
     if (el.drawAnchor) {
       const wrap = el.drawAnchor.querySelector('.ek-deck-img-wrap');
@@ -580,12 +627,32 @@
     if (el.centerActions) {
       const isMyTurn = state.phase === 'EK_PLAY_TURN' && state.activePlayerId === state.myPlayerId;
       const drawWarn = state.topCardFaceUp ? '⚠️ MÈO NỔ SẬP ĐANG NGỬA!' : '';
+      const hand = state.myState?.hand || [];
+      const stash = state.myState?.stash || [];
+      const shuffleHandIdx = !state.myState?.blind && !state.myState?.annoyed
+        ? hand.findIndex((c) => c.id === 'SHUFFLE')
+        : -1;
+      const shuffleStashIdx = shuffleHandIdx === -1 && !state.myState?.annoyed
+        ? stash.findIndex((c) => c.id === 'SHUFFLE')
+        : -1;
+      const canQuickShuffle = isMyTurn && (shuffleHandIdx !== -1 || shuffleStashIdx !== -1);
+
       el.centerActions.innerHTML = `
         ${drawWarn ? `<div class="ek-badge bomb">${drawWarn}</div>` : ''}
-        ${isMyTurn ? '<button type="button" id="btn-ek-draw" class="btn btn-primary">🃏 Rút bài (Kết thúc 1 lượt)</button>' : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+          ${isMyTurn ? '<button type="button" id="btn-ek-draw" class="btn btn-primary">🃏 Rút bài (Kết thúc 1 lượt)</button>' : ''}
+          ${canQuickShuffle ? '<button type="button" id="btn-ek-quick-shuffle" class="btn btn-secondary">🔀 Xốc bài</button>' : ''}
+        </div>
       `;
       document.getElementById('btn-ek-draw')?.addEventListener('click', () => {
         ctx.emitGameEvent('ek:drawCard', {});
+      });
+      document.getElementById('btn-ek-quick-shuffle')?.addEventListener('click', () => {
+        if (shuffleHandIdx !== -1) {
+          ctx.emitGameEvent('ek:playCard', { cardIndices: [shuffleHandIdx] });
+        } else if (shuffleStashIdx !== -1) {
+          ctx.emitGameEvent('ek:playCard', { cardIndices: [shuffleStashIdx], useStash: true });
+        }
       });
     }
   }
@@ -992,6 +1059,25 @@
         return;
       }
 
+      if (pa.type === 'SHUFFLE_INTERACTIVE') {
+        const count = pa.shuffleCount || 1;
+        el.resolvePanel.innerHTML = `
+          <strong>🔀 Đang Xốc Chồng Bài Rút (Đã xốc ×${count} lần)</strong>
+          <div class="hint">Nhấn nút Xốc bài liên tiếp nếu muốn tráo kỹ hơn trước khi rút!</div>
+          <div class="ek-chip-row">
+            <button type="button" id="btn-ek-shuffle-again" class="btn btn-secondary"${count >= 20 ? ' disabled' : ''}>🔀 Xốc bài! (×${count})</button>
+            <button type="button" id="btn-ek-shuffle-done" class="btn btn-primary">✅ Xong, dừng xốc</button>
+          </div>
+        `;
+        document.getElementById('btn-ek-shuffle-again')?.addEventListener('click', () => {
+          ctx.emitGameEvent('ek:resolveAction', { action: 'SHUFFLE_AGAIN' });
+        });
+        document.getElementById('btn-ek-shuffle-done')?.addEventListener('click', () => {
+          ctx.emitGameEvent('ek:resolveAction', { action: 'DONE' });
+        });
+        return;
+      }
+
       if (pa.type === 'GODCAT_CHOOSE') {
         const effects = [
           'ATTACK', 'SKIP', 'SUPER_SKIP', 'REVERSE', 'DRAW_FROM_BOTTOM',
@@ -1089,8 +1175,9 @@
       return { ok: true, mode: cards.length === 2 ? 'COMBO_2' : 'COMBO_3' };
     }
     if (cards.length === 5) {
-      const uniq = new Set(cards.map((c) => c.id));
-      if (uniq.size === 5) return { ok: true, mode: 'COMBO_5' };
+      const nonWild = cards.filter((c) => c.id !== 'FERAL_CAT');
+      const uniq = new Set(nonWild.map((c) => c.id));
+      if (uniq.size === nonWild.length) return { ok: true, mode: 'COMBO_5' };
     }
     return { ok: false };
   }
@@ -1176,16 +1263,98 @@
     }
 
     if (el.handRow) {
-      el.handRow.innerHTML = hand
-        .map((c, idx) =>
-          renderCardHtml(c, {
-            interactive: true,
-            index: idx,
-            selected: selectedHandIndices.includes(idx),
-            disabled: !isMyTurn,
-          }),
-        )
-        .join('');
+      if (state.myState.blind) {
+        el.handRow.className = 'ek-hand-row';
+        el.handRow.innerHTML = hand
+          .map((c, idx) =>
+            renderCardHtml(c, {
+              interactive: true,
+              index: idx,
+              selected: selectedHandIndices.includes(idx),
+              disabled: !isMyTurn,
+            }),
+          )
+          .join('');
+      } else {
+        const CAT_IDS = new Set(['CAT_TACO', 'CAT_MELON', 'CAT_POTATO', 'CAT_BEARD', 'CAT_RAINBOW', 'FERAL_CAT']);
+        const DEFENSE_IDS = new Set([
+          'EXPLODING_KITTEN',
+          'IMPLODING_KITTEN',
+          'TIMEBOMB_KITTEN',
+          'STREAKING_KITTEN',
+          'DEFUSE',
+          'ZOMBIE_KITTEN',
+        ]);
+        const DEFENSE_ORDER = {
+          EXPLODING_KITTEN: 0,
+          IMPLODING_KITTEN: 1,
+          TIMEBOMB_KITTEN: 2,
+          STREAKING_KITTEN: 3,
+          DEFUSE: 4,
+          ZOMBIE_KITTEN: 5,
+        };
+
+        const indexed = hand.map((card, origIdx) => ({ card, origIdx }));
+        const catGroup = indexed
+          .filter((item) => CAT_IDS.has(item.card.id))
+          .sort((a, b) => a.card.id.localeCompare(b.card.id));
+        const actionGroup = indexed
+          .filter((item) => !CAT_IDS.has(item.card.id) && !DEFENSE_IDS.has(item.card.id))
+          .sort((a, b) => a.card.name.localeCompare(b.card.name, 'vi'));
+        const defenseGroup = indexed
+          .filter((item) => DEFENSE_IDS.has(item.card.id))
+          .sort((a, b) => (DEFENSE_ORDER[a.card.id] ?? 9) - (DEFENSE_ORDER[b.card.id] ?? 9));
+
+        const hasHeldBomb = defenseGroup.some(
+          (i) => i.card.id === 'EXPLODING_KITTEN' || i.card.id === 'IMPLODING_KITTEN' || i.card.id === 'TIMEBOMB_KITTEN',
+        );
+
+        const renderSection = (cls, title, hint, items, emptyText) => `
+          <div class="ek-hand-group ${cls}">
+            <div class="ek-hand-group-head">
+              <span>${title} (${items.length})</span>
+              <span class="hint">${hint}</span>
+            </div>
+            ${items.length > 0
+              ? `<div class="ek-hand-row">${items
+                  .map((item) =>
+                    renderCardHtml(item.card, {
+                      interactive: true,
+                      index: item.origIdx,
+                      selected: selectedHandIndices.includes(item.origIdx),
+                      disabled: !isMyTurn,
+                    }),
+                  )
+                  .join('')}</div>`
+              : `<div class="ek-hand-group-empty">${emptyText}</div>`}
+          </div>
+        `;
+
+        el.handRow.className = 'ek-hand-groups';
+        el.handRow.innerHTML = [
+          renderSection(
+            'group-cats',
+            '🐾 1. Mèo Thường & Mèo Hoang',
+            'Ghép 2/3 lá giống nhau để cướp • 5 lá khác nhau lấy bài chồng bỏ',
+            catGroup,
+            'Chưa có lá Mèo Thường nào',
+          ),
+          renderSection(
+            'group-actions',
+            '⚡ 2. Lá Bài Chức Năng',
+            'Tấn công, Bỏ qua, Xáo bài, Tiên tri, NOPE...',
+            actionGroup,
+            'Chưa có lá Chức năng nào',
+          ),
+          renderSection(
+            `group-defense${hasHeldBomb ? ' has-bomb' : ''}`,
+            '🛠️ 3. Gỡ Bom & Ôm Bom (kèm Bom)',
+            hasHeldBomb ? '⚠️ Đang giữ Bom trên tay!' : 'Giữ mạng khi bốc trúng Bom',
+            defenseGroup,
+            'Chưa có lá Gỡ Bom hay Ôm Bom nào',
+          ),
+        ].join('');
+      }
 
       el.handRow.querySelectorAll('button[data-hand-index]').forEach((b) => {
         b.addEventListener('click', () => {
