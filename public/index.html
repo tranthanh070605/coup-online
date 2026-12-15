@@ -117,6 +117,31 @@
 
         <div id="lobby-config-werewolf" class="hidden">
           <div class="config-block">
+            <div class="config-label"><span>Chế độ chơi</span></div>
+            <div class="seg-group" id="ww-playmode-group">
+              <button type="button" class="seg-btn" data-playmode="online">🌐 Online (Tự động)</button>
+              <button type="button" class="seg-btn" data-playmode="in_person">🎙️ Trực tiếp (Quản trò nói)</button>
+            </div>
+            <p class="config-note" id="ww-playmode-summary">Chơi online qua chat và màn hình bàn tròn.</p>
+            <div id="ww-inperson-panel" class="ww-inperson-panel hidden">
+              <div class="ww-voice-controls">
+                <button type="button" id="btn-ww-lobby-speaker" class="btn btn-xs btn-primary">🔊 Máy này làm loa: Bật</button>
+                <button type="button" id="btn-ww-test-voice" class="btn btn-xs btn-secondary">🎙️ Nghe thử giọng</button>
+                <button type="button" id="btn-ww-lobby-ambient" class="btn btn-xs btn-ghost">🌲 Gió đêm: Bật</button>
+                <label class="ww-voice-rate-label">
+                  Tốc độ:
+                  <select id="ww-voice-rate" class="ww-voice-select">
+                    <option value="0.9">Chậm (0.9x)</option>
+                    <option value="1" selected>Vừa (1.0x)</option>
+                    <option value="1.15">Nhanh (1.15x)</option>
+                  </select>
+                </label>
+              </div>
+              <div id="ww-voice-status" class="ww-voice-status"></div>
+            </div>
+          </div>
+
+          <div class="config-block">
             <div class="config-label">
               <span>Bộ nhân vật (5–10 người)</span>
               <span class="ww-balance-badge" id="ww-balance-badge">Cân bằng tốt</span>
@@ -313,10 +338,12 @@
     <header class="topbar game-topbar">
       <div class="topbar-left">
         <span class="pill-code" id="ww-room-code">-----</span>
+        <span class="stat-pill ww-mode-pill hidden" id="ww-mode-pill">🎙️ Trực tiếp</span>
         <span class="stat-pill" id="ww-phase-pill">🌙 Đêm 1</span>
         <span class="stat-pill" id="ww-alive-pill">👥 Sống: 0/0</span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="btn-ww-toggle-speaker" class="btn btn-sm btn-primary hidden">🔊 Loa: Bật</button>
         <button type="button" id="btn-ww-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
           💬 Chat <span id="ww-chat-badge" class="chat-badge hidden">0</span>
         </button>
@@ -348,6 +375,11 @@
 
         <div id="ww-night-stepper" class="ww-night-stepper hidden" aria-label="Tiến trình gọi đêm"></div>
 
+        <div id="ww-voice-caption" class="ww-voice-caption hidden">
+          <span id="ww-voice-caption-text"></span>
+          <button type="button" id="btn-ww-replay-voice" class="btn btn-xs btn-ghost">🔁 Đọc lại</button>
+        </div>
+
         <div id="ww-last-event" class="ww-last-event">Chờ Quản trò bắt đầu...</div>
 
         <div id="ww-mod-desc" class="ww-mod-desc"></div>
@@ -375,6 +407,19 @@
       <!-- Floating FX, 3-Channel Chat Bubbles & 3-Button Reaction Popover Overlay -->
       <div id="ww-fx-layer" class="fx-layer ww-fx-layer" aria-hidden="true"></div>
     </section>
+
+    <!-- OLED-Dark Anti-Peek Sleep Veil for In-Person Night Phases -->
+    <div id="ww-sleep-veil" class="ww-sleep-veil hidden" aria-live="polite">
+      <div class="ww-veil-moon" aria-hidden="true">🌙</div>
+      <h2 id="ww-veil-title" class="ww-veil-title">Cả làng đang ngủ</h2>
+      <p id="ww-veil-caption" class="ww-veil-caption">Hãy úp điện thoại xuống bàn và nhắm mắt lắng nghe Quản trò.</p>
+      <p id="ww-veil-status" class="ww-veil-status hidden"></p>
+      <div id="ww-veil-timer" class="ww-veil-timer hidden"></div>
+      <div id="ww-veil-speaker-row" class="ww-veil-speaker-row">
+        <button type="button" id="ww-veil-speaker-btn" class="btn btn-xs btn-ghost">🔊 Loa: Bật</button>
+        <button type="button" id="ww-veil-ambient-btn" class="btn btn-xs btn-ghost">🌲 Gió đêm: Bật</button>
+      </div>
+    </div>
   </main>
 
   <!-- SECRET HITLER GAME VIEW (Layout B: Policy Strip + Classic Parliament Round Table) -->
@@ -628,6 +673,7 @@
           <li><strong>Hòa phiếu Sói:</strong> Nếu các Sói chọn khác nhau và hòa phiếu, Bầy Sói có thêm <strong>30s</strong> để thống nhất. Nếu vẫn hòa sau 30s thì đêm đó <strong>không cắn được ai</strong>.</li>
           <li><strong>Thảo luận &amp; Treo cổ:</strong> Thảo luận ban ngày kéo dài <strong>5 phút</strong>; có nút <strong>Dừng thảo luận</strong> để chuyển sang bỏ phiếu ngay khi <strong>&gt; 50%</strong> người sống đồng ý.</li>
           <li><strong>Chế độ Ẩn vai / Lộ vai:</strong> Chế độ Ẩn vai vẫn gọi qua các chức năng đã chết (ngụy trang thời gian) để không lộ thông tin; chế độ Lộ vai tự động bỏ qua vai đã chết.</li>
+          <li><strong>Chế độ Trực tiếp (Quản trò giọng nói):</strong> Dùng khi gặp mặt chơi cùng nhau — 1 máy bật loa đọc lời Quản trò (từ nhắm mắt đầu đêm, gọi từng vai dậy → nghỉ đệm 5.5s đi ngủ giữa các vai → gọi cả làng thức dậy). Màn hình người chưa tới lượt tự phủ tối đen chống lộ ánh sáng; ban ngày thảo luận miệng và bỏ phiếu treo cổ trên điện thoại.</li>
         </ul>
 
         <h4>🐺 Phe Sói (Thắng khi hết Sát Nhân/Phóng Hỏa &amp; Số Phe Sói ≥ Số người còn lại)</h4>
@@ -929,6 +975,7 @@
   <script src="/games/loveLetterFx.js"></script>
   <script src="/games/explodingKittensFx.js"></script>
   <script src="/games/coup.js"></script>
+  <script src="/games/werewolfVoice.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>
   <script src="/games/loveLetter.js"></script>

@@ -220,6 +220,8 @@
 
   const WW_PHASE_DURATIONS_MS = {
     WW_ROLE_REVEAL: 10000,
+    WW_NIGHT_SLEEP_INTRO: 8500,
+    WW_NIGHT_SLEEP_GAP: 5500,
     WW_NIGHT_CUPID: 45000,
     WW_NIGHT_DOPPELGANGER: 45000,
     WW_NIGHT_GUARD: 45000,
@@ -274,6 +276,8 @@
   let lastRoomCode = '';
   let activeReactionTargetId = null;
   let justStartedFromLobby = false;
+  let voiceReplayFromStart = false;
+  let voiceCtrl = null;
   let chatBubblesSeeded = false;
   const seenBubbleMsgIds = new Set();
 
@@ -285,6 +289,9 @@
     modDesc: document.getElementById('ww-mod-desc'),
     modControls: document.getElementById('ww-mod-controls'),
     nightStepper: document.getElementById('ww-night-stepper'),
+    voiceCaption: document.getElementById('ww-voice-caption'),
+    voiceCaptionText: document.getElementById('ww-voice-caption-text'),
+    btnReplayVoice: document.getElementById('btn-ww-replay-voice'),
     lastEvent: document.getElementById('ww-last-event'),
     timerTrack: document.getElementById('ww-timer-track'),
     timerText: document.getElementById('ww-timer-text'),
@@ -292,12 +299,22 @@
     selfSeat: document.getElementById('ww-self-seat'),
     selfTargetCta: document.getElementById('ww-self-target-cta'),
     fxLayer: document.getElementById('ww-fx-layer'),
+    modePill: document.getElementById('ww-mode-pill'),
+    btnToggleSpeaker: document.getElementById('btn-ww-toggle-speaker'),
+    btnToggleChat: document.getElementById('btn-ww-toggle-chat'),
     btnToggleLogs: document.getElementById('btn-ww-toggle-logs'),
     logBadge: document.getElementById('ww-log-badge'),
     logDrawer: document.getElementById('ww-log-drawer'),
     btnCloseLogs: document.getElementById('btn-close-ww-logs'),
     logList: document.getElementById('ww-log-list'),
     btnToggleFx: document.getElementById('btn-ww-toggle-fx'),
+    sleepVeil: document.getElementById('ww-sleep-veil'),
+    veilTitle: document.getElementById('ww-veil-title'),
+    veilCaption: document.getElementById('ww-veil-caption'),
+    veilStatus: document.getElementById('ww-veil-status'),
+    veilTimer: document.getElementById('ww-veil-timer'),
+    veilSpeakerBtn: document.getElementById('ww-veil-speaker-btn'),
+    veilAmbientBtn: document.getElementById('ww-veil-ambient-btn'),
   };
 
   function getPlayerById(state, id) {
@@ -384,8 +401,57 @@
     el.fxLayer.appendChild(pop);
   }
 
+  function syncVoiceUiLabels(state) {
+    if (!voiceCtrl) return;
+    const isHost = Boolean(state && state.hostId === state.myPlayerId);
+    const spkOn = voiceCtrl.isSpeakerEnabled(isHost);
+    const ambOn = voiceCtrl.isAmbientEnabled();
+
+    const lobbySpeakerBtn = document.getElementById('btn-ww-lobby-speaker');
+    if (lobbySpeakerBtn) {
+      lobbySpeakerBtn.textContent = spkOn ? '🔊 Máy này làm loa: Bật' : '🔇 Máy này làm loa: Tắt';
+      lobbySpeakerBtn.className = `btn btn-xs ${spkOn ? 'btn-primary' : 'btn-ghost'}`;
+    }
+
+    const lobbyAmbientBtn = document.getElementById('btn-ww-lobby-ambient');
+    if (lobbyAmbientBtn) {
+      lobbyAmbientBtn.textContent = ambOn ? '🌲 Gió đêm: Bật' : '🌲 Gió đêm: Tắt';
+      lobbyAmbientBtn.className = `btn btn-xs ${ambOn ? 'btn-secondary' : 'btn-ghost'}`;
+    }
+
+    if (el.btnToggleSpeaker) {
+      el.btnToggleSpeaker.textContent = spkOn ? '🔊 Loa: Bật' : '🔇 Loa: Tắt';
+      el.btnToggleSpeaker.className = `btn btn-sm ${spkOn ? 'btn-primary' : 'btn-ghost'}${state && state.inPersonMode ? '' : ' hidden'}`;
+    }
+
+    if (el.veilSpeakerBtn) {
+      el.veilSpeakerBtn.textContent = spkOn ? '🔊 Loa: Bật' : '🔇 Loa: Tắt';
+    }
+    if (el.veilAmbientBtn) {
+      el.veilAmbientBtn.textContent = ambOn ? '🌲 Gió đêm: Bật' : '🌲 Gió đêm: Tắt';
+    }
+
+    const rateEl = document.getElementById('ww-voice-rate');
+    if (rateEl) {
+      rateEl.value = String(voiceCtrl.getRate());
+    }
+
+    const statusEl = document.getElementById('ww-voice-status');
+    if (statusEl) {
+      statusEl.textContent = voiceCtrl.getVoiceStatus().label;
+    }
+  }
+
   function init(hostCtx) {
     ctx = hostCtx;
+
+    if (window.WerewolfVoice) {
+      voiceCtrl = window.WerewolfVoice.createController({
+        onVoicesChanged: () => {
+          syncVoiceUiLabels(ctx ? ctx.getState() : null);
+        },
+      });
+    }
 
     if (window.WerewolfFX && el.arena && el.fxLayer) {
       fxController = window.WerewolfFX.createFxController({
@@ -396,6 +462,87 @@
       });
       fxController.setEnabled(fxController.loadPreference());
       updateFxButtonLabel();
+    }
+
+    const playModeGroup = document.getElementById('ww-playmode-group');
+    if (playModeGroup) {
+      playModeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-playmode]');
+        const st = ctx.getState();
+        if (!btn || !st || st.hostId !== st.myPlayerId) return;
+        if (voiceCtrl && btn.dataset.playmode === 'in_person') {
+          voiceCtrl.unlock();
+        }
+        ctx.emitAck('lobby:updateConfig', { playMode: btn.dataset.playmode });
+      });
+    }
+
+    const toggleSpeakerHandler = () => {
+      if (!voiceCtrl) return;
+      const st = ctx.getState();
+      const isHost = Boolean(st && st.hostId === st.myPlayerId);
+      const next = !voiceCtrl.isSpeakerEnabled(isHost);
+      if (next) voiceCtrl.unlock();
+      voiceCtrl.setSpeakerEnabled(next);
+      syncVoiceUiLabels(st);
+      if (st && st.inPersonMode && st.phase !== 'LOBBY') {
+        voiceCtrl.syncFromState(st, { isHost, replayFromStart: false });
+      }
+    };
+
+    const toggleAmbientHandler = () => {
+      if (!voiceCtrl) return;
+      const st = ctx.getState();
+      const isHost = Boolean(st && st.hostId === st.myPlayerId);
+      const next = !voiceCtrl.isAmbientEnabled();
+      if (next) voiceCtrl.unlock();
+      voiceCtrl.setAmbientEnabled(next);
+      syncVoiceUiLabels(st);
+      if (st && st.inPersonMode && st.phase !== 'LOBBY') {
+        voiceCtrl.syncFromState(st, { isHost, replayFromStart: false });
+      }
+    };
+
+    const lobbySpeakerBtn = document.getElementById('btn-ww-lobby-speaker');
+    if (lobbySpeakerBtn) lobbySpeakerBtn.addEventListener('click', toggleSpeakerHandler);
+    if (el.btnToggleSpeaker) el.btnToggleSpeaker.addEventListener('click', toggleSpeakerHandler);
+    if (el.veilSpeakerBtn) el.veilSpeakerBtn.addEventListener('click', toggleSpeakerHandler);
+
+    const lobbyAmbientBtn = document.getElementById('btn-ww-lobby-ambient');
+    if (lobbyAmbientBtn) lobbyAmbientBtn.addEventListener('click', toggleAmbientHandler);
+    if (el.veilAmbientBtn) el.veilAmbientBtn.addEventListener('click', toggleAmbientHandler);
+
+    const testVoiceBtn = document.getElementById('btn-ww-test-voice');
+    if (testVoiceBtn) {
+      testVoiceBtn.addEventListener('click', () => {
+        if (voiceCtrl) voiceCtrl.speakTest();
+      });
+    }
+
+    const voiceRateSelect = document.getElementById('ww-voice-rate');
+    if (voiceRateSelect) {
+      voiceRateSelect.addEventListener('change', () => {
+        if (voiceCtrl) voiceCtrl.setRate(voiceRateSelect.value);
+      });
+    }
+
+    if (el.btnReplayVoice) {
+      el.btnReplayVoice.addEventListener('click', () => {
+        if (voiceCtrl) voiceCtrl.replayLatest();
+      });
+    }
+
+    const startGameBtn = document.getElementById('btn-start-game');
+    if (startGameBtn) {
+      startGameBtn.addEventListener('click', () => {
+        const st = ctx.getState();
+        if (st && st.gameType === 'werewolf' && voiceCtrl) {
+          const cfg = st.wwConfig || (st.lobbyConfigs && st.lobbyConfigs.werewolf);
+          if (cfg && cfg.playMode === 'in_person') {
+            voiceCtrl.unlock();
+          }
+        }
+      });
     }
 
     document.getElementById('ww-mode-group').addEventListener('click', (e) => {
@@ -523,6 +670,27 @@
   function renderLobby(state, isHost) {
     const cfg = state.wwConfig || (state.lobbyConfigs && state.lobbyConfigs.werewolf);
     if (!cfg) return;
+
+    const playModeGroup = document.getElementById('ww-playmode-group');
+    const playModeSummary = document.getElementById('ww-playmode-summary');
+    const inPersonPanel = document.getElementById('ww-inperson-panel');
+    const isInPerson = cfg.playMode === 'in_person';
+
+    if (playModeGroup) {
+      playModeGroup.querySelectorAll('button[data-playmode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.playmode === (cfg.playMode || 'online'));
+        btn.disabled = !isHost;
+      });
+    }
+    if (playModeSummary) {
+      playModeSummary.textContent = isInPerson
+        ? '🎙️ Gặp mặt trực tiếp: 1 máy bật loa làm Quản trò đọc lời gọi đêm; màn hình người chưa tới lượt tự phủ tối đen chống lộ.'
+        : '🌐 Chơi online từ xa: dùng Chat 4 kênh, biểu cảm ghế và đồng hồ tự động.';
+    }
+    if (inPersonPanel) {
+      inPersonPanel.classList.toggle('hidden', !isInPerson);
+    }
+    syncVoiceUiLabels(state);
 
     const modeGroup = document.getElementById('ww-mode-group');
     const packGroup = document.getElementById('ww-preset-pack-group');
@@ -909,7 +1077,8 @@
 
   function renderNightStepper(state) {
     if (!el.nightStepper) return;
-    const isNight = state.phase.startsWith('WW_NIGHT_');
+    const isNight =
+      state.phase.startsWith('WW_NIGHT_') && state.phase !== 'WW_NIGHT_SLEEP_INTRO';
     el.nightStepper.classList.toggle('hidden', !isNight);
     if (!isNight) {
       el.nightStepper.innerHTML = '';
@@ -917,7 +1086,10 @@
     }
 
     const counts = (state.wwConfig && state.wwConfig.roleCounts) || {};
-    const activeKey = state.nightView && state.nightView.stepKey;
+    const activeKey =
+      state.phase === 'WW_NIGHT_SLEEP_GAP' && state.nightSleepGap
+        ? state.nightSleepGap.finishedStepKey
+        : state.nightView && state.nightView.stepKey;
     const hasDead = (state.players || []).some((p) => !p.alive);
     const activeSteps = WW_NIGHT_STEP_META.filter((step) => {
       if (step.key === activeKey) return true;
@@ -1144,7 +1316,9 @@
     if (phase === 'WW_ROLE_REVEAL') {
       const myRole = WW_ROLES[myState.role] || { name: myState.role, icon: '🎭', shortDesc: '' };
       el.modTitle.textContent = '🎭 Quản trò đã chia vai bí mật!';
-      el.modDesc.textContent = `Bạn là ${myRole.icon} ${myRole.name} — ${myRole.shortDesc}`;
+      el.modDesc.textContent = state.inPersonMode
+        ? `Bạn là ${myRole.icon} ${myRole.name} — Hãy ghi nhớ vai rồi úp điện thoại xuống khi sẵn sàng.`
+        : `Bạn là ${myRole.icon} ${myRole.name} — ${myRole.shortDesc}`;
       const alreadyReady = (state.revealReadyIds || []).includes(state.myPlayerId);
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1157,6 +1331,20 @@
       btn.disabled = !isHost && alreadyReady;
       btn.addEventListener('click', () => ctx.emitAck('ww:skipReveal', {}));
       el.modControls.appendChild(btn);
+      return;
+    }
+
+    if (phase === 'WW_NIGHT_SLEEP_INTRO') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — Cả làng đi ngủ`;
+      el.modDesc.textContent = 'Tất cả mọi người hãy đặt điện thoại xuống bàn, nhắm mắt và lắng nghe Quản trò...';
+      return;
+    }
+
+    if (phase === 'WW_NIGHT_SLEEP_GAP') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — Chuyển lượt...`;
+      el.modDesc.textContent =
+        (state.latestVoiceCue && state.latestVoiceCue.text) ||
+        'Người vừa thao tác hãy úp máy xuống và nhắm mắt lại...';
       return;
     }
 
@@ -1734,9 +1922,24 @@
 
     if (phase === 'WW_DAY_DISCUSSION') {
       el.modTitle.textContent = `☀️ Ngày ${state.dayNumber} — Thảo luận (5 phút)`;
-      el.modDesc.textContent = myState.isMuted
-        ? '🤐 BẠN ĐANG BỊ KHÓA MIỆNG HÔM NAY (không thể chat Làng hay gửi biểu cảm, vẫn được bỏ phiếu).'
-        : 'Chạm vào ghế người khác để gửi biểu cảm 👍 / 🐺 / 🎯 hoặc mở Chat Làng (bong bóng hiện trên ghế).';
+      if (state.inPersonMode) {
+        el.modDesc.textContent = myState.isMuted
+          ? '🤐 BẠN ĐANG BỊ KHÓA MIỆNG HÔM NAY — Không được phát biểu trong ngày hôm nay (vẫn được bỏ phiếu trên điện thoại).'
+          : '🎙️ Cả nhóm thảo luận trực tiếp bằng miệng! Khi thảo luận xong, Chủ phòng có thể bấm chuyển sang bỏ phiếu ngay hoặc >50% người sống đồng ý.';
+      } else {
+        el.modDesc.textContent = myState.isMuted
+          ? '🤐 BẠN ĐANG BỊ KHÓA MIỆNG HÔM NAY (không thể chat Làng hay gửi biểu cảm, vẫn được bỏ phiếu).'
+          : 'Chạm vào ghế người khác để gửi biểu cảm 👍 / 🐺 / 🎯 hoặc mở Chat Làng (bong bóng hiện trên ghế).';
+      }
+
+      if (state.inPersonMode && isHost) {
+        const hostVoteBtn = document.createElement('button');
+        hostVoteBtn.type = 'button';
+        hostVoteBtn.className = 'btn btn-sm btn-primary';
+        hostVoteBtn.textContent = '🗳️ Chuyển sang bỏ phiếu ngay (Chủ phòng)';
+        hostVoteBtn.addEventListener('click', () => ctx.emitAck('ww:hostStartVote', {}));
+        el.modControls.appendChild(hostVoteBtn);
+      }
 
       const wrap = document.createElement('div');
       wrap.className = 'ww-discussion-box';
@@ -2217,6 +2420,78 @@
     }
   }
 
+  function isMyNightTurn(state) {
+    if (!state || !state.phase || !state.phase.startsWith('WW_NIGHT_')) return false;
+    if (state.phase === 'WW_NIGHT_SLEEP_INTRO' || state.phase === 'WW_NIGHT_SLEEP_GAP') return false;
+    const nv = state.nightView || {};
+    const p = state.phase;
+    if (p === 'WW_NIGHT_CUPID') return Boolean(nv.cupidSection && !nv.cupidSection.done);
+    if (p === 'WW_NIGHT_DOPPELGANGER') return Boolean(nv.doppelSection && !nv.doppelSection.done);
+    if (p === 'WW_NIGHT_GUARD') return Boolean(nv.guardSection && !nv.guardSection.done);
+    if (p === 'WW_NIGHT_SHAMAN_WOLF') return Boolean(nv.shamanSection && !nv.shamanSection.done);
+    if (p === 'WW_NIGHT_WOLVES' || p === 'WW_NIGHT_WOLVES_TIEBREAK') return Boolean(nv.wolfSection);
+    if (p === 'WW_NIGHT_CURSED_WOLF') return Boolean(nv.cursedSection && !nv.cursedSection.done);
+    if (p === 'WW_NIGHT_WOLF_SEER') return Boolean(nv.wolfSeerSection && !nv.wolfSeerSection.done);
+    if (p === 'WW_NIGHT_SEER') return Boolean(nv.seerSection && !nv.seerSection.done);
+    if (p === 'WW_NIGHT_DETECTIVE') return Boolean(nv.detectiveSection && !nv.detectiveSection.done);
+    if (p === 'WW_NIGHT_MEDIUM') return Boolean(nv.mediumSection && !nv.mediumSection.done);
+    if (p === 'WW_NIGHT_WITCH') return Boolean(nv.witchSection && !nv.witchSection.done);
+    if (p === 'WW_NIGHT_SERIAL_KILLER') return Boolean(nv.skSection && !nv.skSection.done);
+    if (p === 'WW_NIGHT_ARSONIST') return Boolean(nv.arsonSection && !nv.arsonSection.done);
+    if (p === 'WW_NIGHT_MUTE_WITCH') return Boolean(nv.muteSection && !nv.muteSection.done);
+    return false;
+  }
+
+  function hasCompletedCurrentStep(state) {
+    const nv = (state && state.nightView) || {};
+    const p = state && state.phase;
+    if (p === 'WW_NIGHT_CUPID') return Boolean(nv.cupidSection && nv.cupidSection.done);
+    if (p === 'WW_NIGHT_DOPPELGANGER') return Boolean(nv.doppelSection && nv.doppelSection.done);
+    if (p === 'WW_NIGHT_GUARD') return Boolean(nv.guardSection && nv.guardSection.done);
+    if (p === 'WW_NIGHT_SHAMAN_WOLF') return Boolean(nv.shamanSection && nv.shamanSection.done);
+    if (p === 'WW_NIGHT_CURSED_WOLF') return Boolean(nv.cursedSection && nv.cursedSection.done);
+    if (p === 'WW_NIGHT_WOLF_SEER') return Boolean(nv.wolfSeerSection && nv.wolfSeerSection.done);
+    if (p === 'WW_NIGHT_SEER') return Boolean(nv.seerSection && nv.seerSection.done);
+    if (p === 'WW_NIGHT_DETECTIVE') return Boolean(nv.detectiveSection && nv.detectiveSection.done);
+    if (p === 'WW_NIGHT_MEDIUM') return Boolean(nv.mediumSection && nv.mediumSection.done);
+    if (p === 'WW_NIGHT_WITCH') return Boolean(nv.witchSection && nv.witchSection.done);
+    if (p === 'WW_NIGHT_SERIAL_KILLER') return Boolean(nv.skSection && nv.skSection.done);
+    if (p === 'WW_NIGHT_ARSONIST') return Boolean(nv.arsonSection && nv.arsonSection.done);
+    if (p === 'WW_NIGHT_MUTE_WITCH') return Boolean(nv.muteSection && nv.muteSection.done);
+    return false;
+  }
+
+  function renderSleepVeil(state) {
+    if (!el.sleepVeil) return;
+    const isNight = Boolean(state && state.phase && state.phase.startsWith('WW_NIGHT_'));
+    const showVeil = Boolean(state && state.inPersonMode && isNight && !isMyNightTurn(state));
+    el.sleepVeil.classList.toggle('hidden', !showVeil);
+    if (!showVeil) return;
+
+    if (el.veilTitle) {
+      el.veilTitle.textContent =
+        state.phase === 'WW_NIGHT_SLEEP_GAP'
+          ? `🌙 Đêm ${state.nightNumber} — Nhắm mắt chờ lượt kế...`
+          : `🌙 Đêm ${state.nightNumber} — Cả làng đang ngủ`;
+    }
+    if (el.veilCaption) {
+      el.veilCaption.textContent =
+        (state.latestVoiceCue && state.latestVoiceCue.text) ||
+        'Hãy úp điện thoại xuống bàn và nhắm mắt lắng nghe Quản trò.';
+    }
+    if (el.veilStatus) {
+      const finished = hasCompletedCurrentStep(state);
+      el.veilStatus.classList.toggle('hidden', !finished);
+      if (finished) {
+        el.veilStatus.textContent = '✅ Đã xong lượt — Hãy đặt máy xuống và nhắm mắt lại';
+      }
+    }
+    if (el.veilTimer) {
+      el.veilTimer.classList.toggle('hidden', !state.timerEndsAt);
+    }
+    syncVoiceUiLabels(state);
+  }
+
   function renderGame(state) {
     document.getElementById('ww-room-code').textContent = state.code;
     const phasePill = document.getElementById('ww-phase-pill');
@@ -2231,9 +2506,26 @@
     }
     document.getElementById('ww-alive-pill').textContent = `👥 Sống: ${state.aliveCount}/${state.players.length}`;
 
+    const inPerson = Boolean(state.inPersonMode);
+    if (el.modePill) el.modePill.classList.toggle('hidden', !inPerson);
+    if (el.btnToggleChat) el.btnToggleChat.classList.toggle('hidden', inPerson);
+    if (inPerson && chatOpen) {
+      chatOpen = false;
+      const chatDrawer = document.getElementById('chat-drawer');
+      if (chatDrawer) chatDrawer.classList.add('hidden');
+    }
+
+    if (el.voiceCaption && el.voiceCaptionText) {
+      const cueText = inPerson && state.latestVoiceCue ? state.latestVoiceCue.text : '';
+      el.voiceCaption.classList.toggle('hidden', !cueText);
+      if (cueText) el.voiceCaptionText.textContent = `🎙️ ${cueText}`;
+    }
+    syncVoiceUiLabels(state);
+
     renderSeats(state);
     renderSelfSeat(state);
     renderCenterHub(state);
+    renderSleepVeil(state);
     renderLogs(state);
     renderChatDrawer(state);
 
@@ -2242,6 +2534,14 @@
       const replayAll = justStartedFromLobby;
       justStartedFromLobby = false;
       fxController.enqueue(state.fxEvents, { replayAll });
+    }
+    if (voiceCtrl) {
+      const replayStart = voiceReplayFromStart;
+      voiceReplayFromStart = false;
+      voiceCtrl.syncFromState(state, {
+        isHost: state.hostId === state.myPlayerId,
+        replayFromStart: replayStart,
+      });
     }
   }
 
@@ -2252,18 +2552,31 @@
       unreadLogs = 0;
       lastSeenLogId = null;
       chatOpen = false;
+      roleCardHidden = false;
       justStartedFromLobby = false;
+      voiceReplayFromStart = false;
       chatBubblesSeeded = false;
       seenBubbleMsgIds.clear();
+      if (el.sleepVeil) el.sleepVeil.classList.add('hidden');
       if (el.logDrawer) el.logDrawer.classList.add('hidden');
       const chatDrawer = document.getElementById('chat-drawer');
       if (chatDrawer) chatDrawer.classList.add('hidden');
       if (fxController) fxController.reset();
+      if (voiceCtrl) voiceCtrl.resetForLobby();
       return;
     }
 
     if (prevPhase === 'LOBBY' && nextState.phase !== 'LOBBY') {
       justStartedFromLobby = true;
+      voiceReplayFromStart = true;
+    }
+    if (
+      nextState.inPersonMode &&
+      prevPhase === 'WW_ROLE_REVEAL' &&
+      nextState.phase &&
+      nextState.phase.startsWith('WW_NIGHT_')
+    ) {
+      roleCardHidden = true;
     }
     if (prevPhase !== nextState.phase) {
       closeReactionPopover();
@@ -2273,8 +2586,12 @@
   function updateTimers(state, serverOffsetMs, timerTotalMs) {
     if (!state || !state.timerEndsAt) return;
     const remainingMs = Math.max(0, state.timerEndsAt - (Date.now() + serverOffsetMs));
+    const formatted = formatCountdown(remainingMs);
     if (el.timerText && !el.timerText.classList.contains('hidden')) {
-      el.timerText.textContent = formatCountdown(remainingMs);
+      el.timerText.textContent = formatted;
+    }
+    if (el.veilTimer && !el.veilTimer.classList.contains('hidden')) {
+      el.veilTimer.textContent = formatted;
     }
     if (el.timerBar) {
       const pct = Math.max(0, Math.min(100, (remainingMs / Math.max(1000, timerTotalMs)) * 100));

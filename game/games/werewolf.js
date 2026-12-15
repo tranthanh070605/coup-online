@@ -9,6 +9,7 @@ const WEREWOLF_EVENTS = [
   'ww:wolfVote',
   'ww:nightAction',
   'ww:toggleStopDiscussion',
+  'ww:hostStartVote',
   'ww:dayVote',
   'ww:mayorReveal',
   'ww:hunterShoot',
@@ -71,6 +72,8 @@ class WerewolfGame extends BaseGame {
         return this.engine.handleNightAction(room, playerId, payload);
       case 'ww:toggleStopDiscussion':
         return this.engine.handleToggleStopDiscussion(room, playerId);
+      case 'ww:hostStartVote':
+        return this.engine.handleHostStartVote(room, playerId);
       case 'ww:dayVote':
         return this.engine.handleDayVote(
           room,

@@ -635,4 +635,164 @@
   .ww-seat.is-targetable {
     animation: none !important;
   }
+  .ww-veil-moon {
+    animation: none !important;
+  }
+}
+
+/* =========================================================
+   In-Person Voice Moderator Mode & Anti-Peek Sleep Veil
+   ========================================================= */
+
+.ww-inperson-panel {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ww-voice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ww-voice-rate-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  margin-left: auto;
+}
+
+.ww-voice-select {
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 8px;
+  padding: 3px 6px;
+  font-size: 0.78rem;
+}
+
+.ww-voice-status {
+  font-size: 0.76rem;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.ww-mode-pill {
+  background: rgba(14, 165, 233, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.ww-voice-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #e0f2fe;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.ww-voice-caption.hidden {
+  display: none;
+}
+
+.ww-sleep-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: #02040a;
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 12px;
+  user-select: none;
+}
+
+.ww-sleep-veil.hidden {
+  display: none;
+}
+
+.ww-veil-moon {
+  font-size: 3rem;
+  opacity: 0.65;
+  animation: wwMoonPulse 4s ease-in-out infinite;
+}
+
+.ww-veil-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.ww-veil-caption {
+  margin: 0;
+  max-width: 380px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.ww-veil-status {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #6ee7b7;
+  font-size: 0.84rem;
+}
+
+.ww-veil-status.hidden {
+  display: none;
+}
+
+.ww-veil-timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: #475569;
+  letter-spacing: 0.04em;
+}
+
+.ww-veil-timer.hidden {
+  display: none;
+}
+
+.ww-veil-speaker-row {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  opacity: 0.68;
+}
+
+@keyframes wwMoonPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.03);
+  }
 }

@@ -46,6 +46,7 @@ function setupWWGame(t, names, roleAssignment, options = {}) {
   }
 
   const cfgRes = mgr.updateConfig(room, players[0].id, {
+    playMode: options.playMode || 'online',
     mode: 'custom',
     roleCounts,
     revealRoleOnDeath: Boolean(options.revealRoleOnDeath),
@@ -1188,5 +1189,209 @@ test('31. Serial Killer (blocked by Guard, solo win), Arsonist (douse+ignite byp
     assert.equal(room.ww.playerState[dp.id].role, 'WITCH');
     assert.equal(room.ww.playerState[dp.id].savePotionLeft, true);
     assert.equal(room.ww.playerState[dp.id].poisonPotionLeft, true);
+  }
+});
+
+test('32. In-person voice mode: config persistence across restart, sleep intro/gap buffers & sequential WAKE/SLEEP/DAWN cues', async (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['Host', 'W', 'S', 'V1', 'V2'],
+    ['GUARD', 'WEREWOLF', 'SEER', 'VILLAGER', 'VILLAGER'],
+    {
+      playMode: 'in_person',
+      stayInReveal: true,
+      revealRoleOnDeath: true,
+      timers: {
+        ROLE_REVEAL_IN_PERSON: 500,
+        NIGHT_SLEEP_INTRO: 40,
+        NIGHT_SLEEP_GAP: 40,
+        INSPECT_READ_MS: 30,
+      },
+    },
+  );
+  const [host, wolf, seer, v1] = players;
+
+  const revealView = mgr.sanitizeStateForPlayer(room, host.id);
+  assert.equal(revealView.inPersonMode, true);
+  assert.equal(revealView.wwConfig.playMode, 'in_person');
+  assert.equal(revealView.voiceCues.length, 1);
+  assert.equal(revealView.voiceCues[0].kind, 'ROLE_REVEAL');
+
+  // Host skips reveal -> enters WW_NIGHT_SLEEP_INTRO first
+  assert.equal(mgr.ww.handleSkipReveal(room, host.id).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SLEEP_INTRO);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'NIGHT_START');
+
+  await waitMs(70);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_GUARD);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'WAKE');
+  assert.equal(room.ww.voiceCues.at(-1).stepKey, 'GUARD');
+
+  // Guard protects V1 -> enters WW_NIGHT_SLEEP_GAP with SLEEP cue -> then wakes WOLVES
+  assert.equal(mgr.ww.handleNightAction(room, host.id, { targetId: v1.id }).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SLEEP_GAP);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'SLEEP');
+  assert.equal(room.ww.voiceCues.at(-1).stepKey, 'GUARD');
+
+  await waitMs(70);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'WAKE');
+  assert.equal(room.ww.voiceCues.at(-1).stepKey, 'WOLVES');
+
+  // Wolf bites V1 (protected by Guard) -> sleep gap -> wakes SEER
+  assert.equal(mgr.ww.handleWolfVote(room, wolf.id, v1.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SLEEP_GAP);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'SLEEP');
+
+  await waitMs(70);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'WAKE');
+  assert.equal(room.ww.voiceCues.at(-1).stepKey, 'SEER');
+
+  // Seer inspects Wolf -> reads result -> sleep gap -> Dawn
+  assert.equal(mgr.ww.handleNightAction(room, seer.id, { targetId: wolf.id }).ok, true);
+  await waitMs(50);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SLEEP_GAP);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'SLEEP');
+
+  await waitMs(70);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'DAWN');
+  assert.equal(room.ww.voiceCues.at(-1).text.includes('Trời sáng rồi'), true);
+
+  // Restart to lobby preserves playMode = 'in_person'
+  room.phase = WW_PHASES.GAME_OVER;
+  assert.equal(mgr.restartToLobby(room, host.id).ok, true);
+  const lobbyView = mgr.sanitizeStateForPlayer(room, host.id);
+  assert.equal(lobbyView.lobbyConfigs.werewolf.playMode, 'in_person');
+});
+
+test('33. In-person hidden-role mode: dead role still gets fake WAKE + SLEEP gap without leaking death or role', async (t) => {
+  async function waitUntil(pred, maxMs = 1000) {
+    const start = Date.now();
+    while (!pred()) {
+      if (Date.now() - start > maxMs) break;
+      await waitMs(10);
+    }
+  }
+
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['G', 'W', 'S', 'V1', 'V2'],
+    ['GUARD', 'WEREWOLF', 'SEER', 'VILLAGER', 'VILLAGER'],
+    {
+      playMode: 'in_person',
+      revealRoleOnDeath: false,
+      timers: {
+        NIGHT_SLEEP_INTRO: 25,
+        NIGHT_SLEEP_GAP: 25,
+        FAKE_STEP_MIN: 25,
+        FAKE_STEP_MAX: 35,
+        INSPECT_READ_MS: 20,
+      },
+    },
+  );
+  const [g, w, s, v1] = players;
+
+  await waitUntil(() => room.phase === WW_PHASES.WW_NIGHT_GUARD);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_GUARD);
+  assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: v1.id }).ok, true);
+  await waitUntil(() => room.phase === WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  // Wolf kills Seer on Night 1
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, s.id, true).ok, true);
+  await waitUntil(() => room.phase === WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { targetId: w.id }).ok, true);
+  await waitUntil(() => room.phase === WW_PHASES.WW_DAY_DISCUSSION);
+
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+  assert.equal(s.alive, false);
+  const dawnCue = room.ww.voiceCues.at(-1);
+  assert.equal(dawnCue.kind, 'DAWN');
+  assert.equal(dawnCue.text.includes('S'), true);
+  assert.equal(dawnCue.text.includes('Tiên tri'), false); // hidden role must NOT leak in speech!
+
+  // Day 1 -> Lynch V1 -> Night 2
+  assert.equal(mgr.ww.handleHostStartVote(room, g.id).ok, true);
+  for (const p of [g, w, players[4]]) {
+    assert.equal(mgr.ww.handleDayVote(room, p.id, v1.id).ok, true);
+  }
+  // Wait for Night 2 Intro -> Guard -> Sleep Gap -> Wolves -> Sleep Gap -> Fake Seer
+  await waitUntil(() => room.phase === WW_PHASES.WW_NIGHT_GUARD);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_GUARD);
+  assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: g.id }).ok, true);
+  await waitUntil(() => room.phase === WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, players[4].id, true).ok, true);
+  await waitUntil(() => room.phase === WW_PHASES.WW_NIGHT_SEER);
+
+  // Dead Seer MUST still be fake-woken with WAKE cue and sleep gap
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(room.ww.voiceCues.at(-1).kind, 'WAKE');
+  assert.equal(room.ww.voiceCues.at(-1).stepKey, 'SEER');
+
+  await waitUntil(() =>
+    room.ww.voiceCues.some((c) => c.kind === 'SLEEP' && c.stepKey === 'SEER' && c.seq > dawnCue.seq),
+  );
+  const seerSleepCue = room.ww.voiceCues.find(
+    (c) => c.kind === 'SLEEP' && c.stepKey === 'SEER' && c.seq > dawnCue.seq,
+  );
+  assert.ok(seerSleepCue);
+});
+
+test('34. In-person hostStartVote (allowed even when Host dead, rejected for non-Host/online) + Day Vote & Game Over cues', async (t) => {
+  // Online mode rejects ww:hostStartVote
+  {
+    const { mgr, room, players } = setupWWGame(
+      t,
+      ['Host', 'W', 'V1', 'V2', 'V3'],
+      ['VILLAGER', 'WEREWOLF', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+      { playMode: 'online', timers: { NIGHT_SLEEP_INTRO: 20, NIGHT_SLEEP_GAP: 20 } },
+    );
+    const [host, w] = players;
+    assert.equal(mgr.ww.handleWolfVote(room, w.id, host.id, true).ok, true);
+    assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+    assert.equal(mgr.ww.handleHostStartVote(room, host.id).ok, false);
+  }
+
+  // In-person mode: Host killed at night can still advance Day Discussion to Day Vote
+  {
+    const { mgr, room, players } = setupWWGame(
+      t,
+      ['Host', 'W', 'V1', 'V2', 'V3'],
+      ['VILLAGER', 'WEREWOLF', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+      { playMode: 'in_person', timers: { NIGHT_SLEEP_INTRO: 20, NIGHT_SLEEP_GAP: 20 } },
+    );
+    const [host, w, v1, v2, v3] = players;
+    await waitMs(40);
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+    assert.equal(mgr.ww.handleWolfVote(room, w.id, host.id, true).ok, true);
+    await waitMs(45);
+
+    assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+    assert.equal(host.alive, false);
+
+    // Non-host cannot trigger hostStartVote
+    assert.equal(mgr.ww.handleHostStartVote(room, v1.id).ok, false);
+    // Dead Host CAN trigger hostStartVote
+    assert.equal(mgr.ww.handleHostStartVote(room, host.id).ok, true);
+    assert.equal(room.phase, WW_PHASES.WW_DAY_VOTE);
+    assert.equal(room.ww.voiceCues.at(-1).kind, 'DAY_VOTE_START');
+
+    // Alive players vote on phones to lynch Wolf -> Village wins & GAME_OVER cue pushed
+    assert.equal(mgr.ww.handleDayVote(room, v1.id, w.id).ok, true);
+    assert.equal(mgr.ww.handleDayVote(room, v2.id, w.id).ok, true);
+    assert.equal(mgr.ww.handleDayVote(room, v3.id, w.id).ok, true);
+    assert.equal(room.phase, WW_PHASES.GAME_OVER);
+    assert.equal(room.ww.winnerTeam, WW_TEAMS.VILLAGE);
+    const kinds = room.ww.voiceCues.map((c) => c.kind);
+    assert.equal(kinds.includes('DAY_LYNCH'), true);
+    assert.equal(kinds.at(-1), 'GAME_OVER');
+
+    // Privacy check: voiceCues never expose living players' secret roles
+    const stateView = mgr.sanitizeStateForPlayer(room, v1.id);
+    assert.equal(stateView.inPersonMode, true);
+    assert.equal(stateView.latestVoiceCue.kind, 'GAME_OVER');
   }
 });

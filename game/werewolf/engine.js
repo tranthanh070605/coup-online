@@ -2,6 +2,7 @@
 
 const {
   WW_LIMITS,
+  WW_PLAY_MODES,
   WW_TEAMS,
   WW_ROLES,
   WW_ROLE_LIST,
@@ -14,6 +15,9 @@ const {
   WW_RECOMMENDATION_GUIDES,
   isWolfRole,
   isBitingWolfRole,
+  getNightWakeText,
+  getNightSleepText,
+  stripEmojiForSpeech,
   normalizeRoleCounts,
   getRecommendedRoleCounts,
   createDefaultWWConfig,
@@ -38,6 +42,9 @@ function shuffle(arr) {
 function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
   const timers = {
     ROLE_REVEAL: timersOverride.ROLE_REVEAL ?? WW_DEFAULT_TIMERS_MS.ROLE_REVEAL,
+    ROLE_REVEAL_IN_PERSON: timersOverride.ROLE_REVEAL_IN_PERSON ?? WW_DEFAULT_TIMERS_MS.ROLE_REVEAL_IN_PERSON,
+    NIGHT_SLEEP_INTRO: timersOverride.NIGHT_SLEEP_INTRO ?? WW_DEFAULT_TIMERS_MS.NIGHT_SLEEP_INTRO,
+    NIGHT_SLEEP_GAP: timersOverride.NIGHT_SLEEP_GAP ?? WW_DEFAULT_TIMERS_MS.NIGHT_SLEEP_GAP,
     NIGHT_TURN: timersOverride.NIGHT_TURN ?? WW_DEFAULT_TIMERS_MS.NIGHT_TURN,
     WOLF_TIEBREAK: timersOverride.WOLF_TIEBREAK ?? WW_DEFAULT_TIMERS_MS.WOLF_TIEBREAK,
     HUNTER_SHOT: timersOverride.HUNTER_SHOT ?? WW_DEFAULT_TIMERS_MS.HUNTER_SHOT,
@@ -48,6 +55,27 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     MIN_MASK: timersOverride.MIN_MASK ?? WW_DEFAULT_TIMERS_MS.MIN_MASK,
     INSPECT_READ_MS: timersOverride.INSPECT_READ_MS ?? WW_DEFAULT_TIMERS_MS.INSPECT_READ_MS,
   };
+
+  function isInPerson(room) {
+    return Boolean(room && room.wwConfig && room.wwConfig.playMode === WW_PLAY_MODES.IN_PERSON);
+  }
+
+  function pushVoiceCue(room, kind, text, meta = {}) {
+    if (!isInPerson(room) || !room.ww) return;
+    const cleanText = stripEmojiForSpeech(text);
+    if (!cleanText) return;
+    room.ww._voiceSeq = (room.ww._voiceSeq || 0) + 1;
+    room.ww.voiceCues.push({
+      seq: room.ww._voiceSeq,
+      ts: Date.now(),
+      kind,
+      text: cleanText,
+      ...meta,
+    });
+    if (room.ww.voiceCues.length > 30) {
+      room.ww.voiceCues.shift();
+    }
+  }
 
   function getPlayer(room, playerId) {
     return room.players.find((p) => p.id === playerId) || null;
@@ -255,6 +283,9 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       room.wwConfig = createDefaultWWConfig(room.players.length);
       return;
     }
+    if (room.wwConfig.playMode !== WW_PLAY_MODES.IN_PERSON) {
+      room.wwConfig.playMode = WW_PLAY_MODES.ONLINE;
+    }
     if (!room.wwConfig.presetPack || !WW_PRESET_PACKS[room.wwConfig.presetPack]) {
       room.wwConfig.presetPack = 'classic';
     }
@@ -272,6 +303,10 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     }
     if (!room.wwConfig) {
       room.wwConfig = createDefaultWWConfig(room.players.length);
+    }
+
+    if (patch.playMode === WW_PLAY_MODES.ONLINE || patch.playMode === WW_PLAY_MODES.IN_PERSON) {
+      room.wwConfig.playMode = patch.playMode;
     }
 
     if (patch.presetPack && WW_PRESET_PACKS[patch.presetPack]) {
@@ -392,6 +427,8 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       _subTimers: [],
       _stepSeq: 0,
       _reactionCooldowns: {},
+      _voiceSeq: 0,
+      voiceCues: [],
     };
 
     initFxState(room, '_wwFxSeq', '_wwFxEvents');
@@ -404,7 +441,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     );
     addLog(
       room,
-      `🌙 Ván Ma Sói bắt đầu (${room.players.length} người — ${room.wwConfig.revealRoleOnDeath ? 'Lộ vai khi chết' : 'Ẩn vai khi chết'}).`,
+      `🌙 Ván Ma Sói bắt đầu (${room.players.length} người — ${isInPerson(room) ? 'Trực tiếp Quản trò nói • ' : ''}${room.wwConfig.revealRoleOnDeath ? 'Lộ vai khi chết' : 'Ẩn vai khi chết'}).`,
       'system',
     );
     pushChatMessage(room, 'wolves', {
@@ -412,7 +449,16 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       text: '🐺 Đây là kênh chat KÍN của Phe Sói. Chỉ các thành viên Phe Sói mới đọc và nhắn được tại đây.',
     });
 
-    scheduleTimeout(room, timers.ROLE_REVEAL, () => {
+    if (isInPerson(room)) {
+      pushVoiceCue(
+        room,
+        'ROLE_REVEAL',
+        'Quản trò đã chia vai bí mật. Mọi người hãy lặng lẽ xem vai trên điện thoại rồi úp máy xuống khi sẵn sàng.',
+      );
+    }
+
+    const revealDuration = isInPerson(room) ? timers.ROLE_REVEAL_IN_PERSON : timers.ROLE_REVEAL;
+    scheduleTimeout(room, revealDuration, () => {
       startNight(room);
     });
 
@@ -588,6 +634,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       }
     }
     addLog(room, winReason, 'win');
+    pushVoiceCue(room, 'GAME_OVER', `Ván đấu kết thúc! ${stripEmojiForSpeech(winReason)}`);
   }
 
   function markDead(room, playerId) {
@@ -741,6 +788,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       arsonIgniteBy: [],
       muteTargetId: null,
       muteDoneIds: [],
+      sleepGap: null,
     };
     addLog(room, `🌙 Đêm thứ ${ww.nightNumber} buông xuống. Cả làng đi ngủ...`, 'system');
     if (wolfKillLimit === 2) {
@@ -750,6 +798,19 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       });
     }
     pushFx(room, 'WW_PHASE_NIGHT', { nightNumber: ww.nightNumber }, { scope: 'ALL' });
+    if (isInPerson(room)) {
+      room.phase = WW_PHASES.WW_NIGHT_SLEEP_INTRO;
+      pushVoiceCue(
+        room,
+        'NIGHT_START',
+        `Đêm thứ ${ww.nightNumber} bắt đầu. Tất cả mọi người hãy đặt điện thoại xuống, nhắm mắt và đi ngủ.`,
+        { nightNumber: ww.nightNumber },
+      );
+      scheduleTimeout(room, timers.NIGHT_SLEEP_INTRO, () => {
+        enterNightStep(room, 0);
+      });
+      return;
+    }
     enterNightStep(room, 0);
   }
 
@@ -828,6 +889,28 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     scheduleTimeout(room, waitMs, nextFn, false);
   }
 
+  function advanceAfterNightStep(room, finishedStepKey, nextIndex) {
+    if (!isInPerson(room)) {
+      enterNightStep(room, nextIndex);
+      return;
+    }
+    const ww = room.ww;
+    if (!ww || !ww.nightData) return;
+    bumpStep(room);
+    room.phase = WW_PHASES.WW_NIGHT_SLEEP_GAP;
+    ww.nightData.sleepGap = {
+      finishedStepKey,
+      nextStepIndex: nextIndex,
+    };
+    pushVoiceCue(room, 'SLEEP', getNightSleepText(finishedStepKey), { stepKey: finishedStepKey });
+    scheduleTimeout(room, timers.NIGHT_SLEEP_GAP, () => {
+      if (room.ww && room.ww.nightData) {
+        room.ww.nightData.sleepGap = null;
+      }
+      enterNightStep(room, nextIndex);
+    });
+  }
+
   function enterNightStep(room, startIndex) {
     const ww = room.ww;
     let idx = startIndex;
@@ -853,11 +936,12 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       ww.nightData.stepIndex = idx;
       ww._stepStartedAt = Date.now();
       ww.timerEndsAt = Date.now() + timers.NIGHT_TURN;
+      pushVoiceCue(room, 'WAKE', getNightWakeText(stepKey, ww.nightData), { stepKey });
       scheduleTimeout(
         room,
         randomFakeDuration(),
         () => {
-          enterNightStep(room, idx + 1);
+          advanceAfterNightStep(room, stepKey, idx + 1);
         },
         false,
       );
@@ -868,6 +952,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     room.phase = getStepPhase(stepKey);
     ww.nightData.stepIndex = idx;
     ww._stepStartedAt = Date.now();
+    pushVoiceCue(room, 'WAKE', getNightWakeText(stepKey, ww.nightData), { stepKey });
 
     scheduleTimeout(room, timers.NIGHT_TURN, () => {
       onStepTimeout(room, stepKey, idx);
@@ -882,7 +967,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     } else if (stepKey === 'MUTE_WITCH') {
       finalizeMuteStep(room, idx);
     } else {
-      enterNightStep(room, idx + 1);
+      advanceAfterNightStep(room, stepKey, idx + 1);
     }
   }
 
@@ -898,7 +983,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       if (sel) protectedSet.add(sel);
     }
     nd.guardTargetIds = Array.from(protectedSet);
-    enterNightStep(room, idx + 1);
+    advanceAfterNightStep(room, 'GUARD', idx + 1);
   }
 
   function finalizeMuteStep(room, idx) {
@@ -909,7 +994,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       const ps = getPState(room, mid);
       ps.lastMutedId = nd.muteTargetId || null;
     }
-    enterNightStep(room, idx + 1);
+    advanceAfterNightStep(room, 'MUTE_WITCH', idx + 1);
   }
 
   function getUnblockedWolfVictimIds(room) {
@@ -970,7 +1055,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         nd.wolfTargetIds = [topTargets[0]];
         nd.wolfTieBreak = false;
         nd.wolfTieTargets = [];
-        enterNightStep(room, idx + 1);
+        advanceAfterNightStep(room, 'WOLVES', idx + 1);
         return;
       }
 
@@ -981,6 +1066,12 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         nd.wolfTieTargets = topTargets;
         nd.wolfLockedIds = [];
         ww._stepStartedAt = Date.now();
+        pushVoiceCue(
+          room,
+          'WOLF_TIEBREAK',
+          'Bầy Sói đang hòa phiếu. Các bạn có thêm 30 giây để thống nhất mục tiêu.',
+          { stepKey: 'WOLVES' },
+        );
         pushChatMessage(room, 'wolves', {
           system: true,
           text: '⚠️ Bầy Sói đang hòa phiếu! Có thêm 30 giây để thống nhất 1 mục tiêu — nếu vẫn hòa, đêm nay Sói sẽ KHÔNG cắn được ai!',
@@ -1000,7 +1091,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
           : '⛔ Bầy Sói không chọn mục tiêu nào — đêm nay Sói KHÔNG cắn ai!';
       nd.wolfOutcomeNotice = notice;
       pushChatMessage(room, 'wolves', { system: true, text: notice });
-      enterNightStep(room, idx + 1);
+      advanceAfterNightStep(room, 'WOLVES', idx + 1);
       return;
     }
 
@@ -1022,7 +1113,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.wolfNoKill = true;
       nd.wolfOutcomeNotice = '⛔ Bầy Sói không chọn mục tiêu nào — đêm nay Sói KHÔNG cắn ai!';
       pushChatMessage(room, 'wolves', { system: true, text: nd.wolfOutcomeNotice });
-      enterNightStep(room, idx + 1);
+      advanceAfterNightStep(room, 'WOLVES', idx + 1);
       return;
     }
 
@@ -1031,7 +1122,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.wolfTargetId = nd.wolfTargetIds[0] || null;
       nd.wolfTieBreak = false;
       nd.wolfTieTargets = [];
-      enterNightStep(room, idx + 1);
+      advanceAfterNightStep(room, 'WOLVES', idx + 1);
       return;
     }
 
@@ -1043,7 +1134,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.wolfTargetId = nd.wolfTargetIds[0] || null;
       nd.wolfTieBreak = false;
       nd.wolfTieTargets = [];
-      enterNightStep(room, idx + 1);
+      advanceAfterNightStep(room, 'WOLVES', idx + 1);
       return;
     }
 
@@ -1054,6 +1145,12 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.wolfTieTargets = sorted.filter(([, c]) => c === cutoffCount).map(([tid]) => tid);
       nd.wolfLockedIds = [];
       ww._stepStartedAt = Date.now();
+      pushVoiceCue(
+        room,
+        'WOLF_TIEBREAK',
+        'Bầy Sói đang hòa phiếu ở lượt cắn kép. Các bạn có thêm 30 giây để chốt mục tiêu.',
+        { stepKey: 'WOLVES' },
+      );
       pushChatMessage(room, 'wolves', {
         system: true,
         text: '⚠️ Bầy Sói đang hòa phiếu ở lượt cắn kép! Có thêm 30 giây để chốt tối đa 2 mục tiêu.',
@@ -1072,7 +1169,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.wolfOutcomeNotice = '⛔ Hết 30 giây phụ mà bầy Sói vẫn hòa phiếu — đêm nay Sói KHÔNG cắn ai!';
       pushChatMessage(room, 'wolves', { system: true, text: nd.wolfOutcomeNotice });
     }
-    enterNightStep(room, idx + 1);
+    advanceAfterNightStep(room, 'WOLVES', idx + 1);
   }
 
   function handleWolfVote(room, playerId, targetId, lock = false, targetIds = null) {
@@ -1262,7 +1359,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.cupidDoneIds.push(playerId);
       const actors = getEligibleStepActors(room, 'CUPID');
       if (actors.every((id) => nd.cupidDoneIds.includes(id))) {
-        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'CUPID', idx + 1));
       }
       return { ok: true };
     }
@@ -1290,7 +1387,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.doppelDoneIds.push(playerId);
       const actors = getEligibleStepActors(room, 'DOPPELGANGER');
       if (actors.every((id) => nd.doppelDoneIds.includes(id))) {
-        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'DOPPELGANGER', idx + 1));
       }
       return { ok: true };
     }
@@ -1356,7 +1453,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.shamanDoneIds.push(playerId);
       const actors = getEligibleStepActors(room, 'SHAMAN_WOLF');
       if (actors.every((id) => nd.shamanDoneIds.includes(id))) {
-        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'SHAMAN_WOLF', idx + 1));
       }
       return { ok: true };
     }
@@ -1390,7 +1487,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.cursedDoneIds.push(playerId);
       const actors = getEligibleStepActors(room, 'CURSED_WOLF');
       if (actors.every((id) => nd.cursedDoneIds.includes(id))) {
-        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'CURSED_WOLF', idx + 1));
       }
       return { ok: true };
     }
@@ -1404,7 +1501,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'WOLF_SEER');
         if (actors.every((id) => nd.wolfSeerDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'WOLF_SEER', idx + 1));
         }
         return { ok: true };
       }
@@ -1415,7 +1512,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         nd.wolfSeerDoneIds.push(playerId);
         const actors = getEligibleStepActors(room, 'WOLF_SEER');
         if (actors.every((id) => nd.wolfSeerDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'WOLF_SEER', idx + 1));
         }
         return { ok: true };
       }
@@ -1458,7 +1555,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'WOLF_SEER');
         if (actors.every((id) => room.ww.nightData.wolfSeerDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'WOLF_SEER', idx + 1));
         }
       });
       return { ok: true };
@@ -1473,7 +1570,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'SEER');
         if (actors.every((id) => nd.seerDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'SEER', idx + 1));
         }
         return { ok: true };
       }
@@ -1484,7 +1581,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         nd.seerDoneIds.push(playerId);
         const actors = getEligibleStepActors(room, 'SEER');
         if (actors.every((id) => nd.seerDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'SEER', idx + 1));
         }
         return { ok: true };
       }
@@ -1523,7 +1620,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'SEER');
         if (actors.every((id) => room.ww.nightData.seerDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'SEER', idx + 1));
         }
       });
       return { ok: true };
@@ -1538,7 +1635,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'DETECTIVE');
         if (actors.every((id) => nd.detectiveDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'DETECTIVE', idx + 1));
         }
         return { ok: true };
       }
@@ -1549,7 +1646,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         nd.detectiveDoneIds.push(playerId);
         const actors = getEligibleStepActors(room, 'DETECTIVE');
         if (actors.every((id) => nd.detectiveDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'DETECTIVE', idx + 1));
         }
         return { ok: true };
       }
@@ -1597,7 +1694,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'DETECTIVE');
         if (actors.every((id) => room.ww.nightData.detectiveDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'DETECTIVE', idx + 1));
         }
       });
       return { ok: true };
@@ -1612,7 +1709,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'MEDIUM');
         if (actors.every((id) => nd.mediumDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'MEDIUM', idx + 1));
         }
         return { ok: true };
       }
@@ -1623,7 +1720,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         nd.mediumDoneIds.push(playerId);
         const actors = getEligibleStepActors(room, 'MEDIUM');
         if (actors.every((id) => nd.mediumDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'MEDIUM', idx + 1));
         }
         return { ok: true };
       }
@@ -1664,7 +1761,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         }
         const actors = getEligibleStepActors(room, 'MEDIUM');
         if (actors.every((id) => room.ww.nightData.mediumDoneIds.includes(id))) {
-          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+          finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'MEDIUM', idx + 1));
         }
       });
       return { ok: true };
@@ -1731,7 +1828,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
       const actors = getEligibleStepActors(room, 'WITCH');
       if (actors.every((id) => nd.witchDoneIds.includes(id))) {
-        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'WITCH', idx + 1));
       }
       return { ok: true };
     }
@@ -1761,7 +1858,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.skDoneIds.push(playerId);
       const actors = getEligibleStepActors(room, 'SERIAL_KILLER');
       if (actors.every((id) => nd.skDoneIds.includes(id))) {
-        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'SERIAL_KILLER', idx + 1));
       }
       return { ok: true };
     }
@@ -1809,7 +1906,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       nd.arsonDoneIds.push(playerId);
       const actors = getEligibleStepActors(room, 'ARSONIST');
       if (actors.every((id) => nd.arsonDoneIds.includes(id))) {
-        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        finishNightStepRespectingMask(room, () => advanceAfterNightStep(room, 'ARSONIST', idx + 1));
       }
       return { ok: true };
     }
@@ -1938,8 +2035,10 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     }
 
     ww.dayNumber += 1;
+    let dawnSpeech = `Trời sáng rồi! Tất cả mọi người hãy mở mắt và thức dậy. `;
     if (allDeadIds.length === 0) {
       addLog(room, `☀️ Ngày thứ ${ww.dayNumber}: Đêm qua bình yên, không có ai chết!`, 'system');
+      dawnSpeech += `Ngày thứ ${ww.dayNumber}: đêm qua bình yên, không có ai tử nạn.`;
     } else {
       const desc = allDeadIds
         .map((pid) => {
@@ -1949,15 +2048,27 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
           return `${p.name}${roleText}`;
         })
         .join(', ');
+      const spokenDesc = allDeadIds
+        .map((pid) => {
+          const p = getPlayer(room, pid);
+          const ps = getPState(room, pid);
+          const roleText = room.wwConfig.revealRoleOnDeath ? `, vai trò ${WW_ROLES[ps.role].name}` : '';
+          return `${p.name}${roleText}`;
+        })
+        .join(', ');
       addLog(room, `☀️ Ngày thứ ${ww.dayNumber}: Đêm qua có người tử nạn — 💀 ${desc}.`, 'danger');
+      dawnSpeech += `Ngày thứ ${ww.dayNumber}: đêm qua có người tử nạn là ${spokenDesc}.`;
     }
 
     if (ww.mutedPlayerId) {
       const mp = getPlayer(room, ww.mutedPlayerId);
       if (mp) {
         addLog(room, `🤐 ${mp.name} bị Phù thủy câm khóa miệng suốt ngày hôm nay!`, 'warn');
+        dawnSpeech += ` ${mp.name} bị Phù thủy câm khóa miệng suốt ngày hôm nay.`;
       }
     }
+
+    pushVoiceCue(room, 'DAWN', dawnSpeech, { dayNumber: ww.dayNumber, deadIds: allDeadIds.slice() });
 
     pushFx(
       room,
@@ -1988,10 +2099,16 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       room.phase = WW_PHASES.WW_HUNTER_SHOT;
       ww.activeHunterId = nextHunterId;
       addLog(room, `🎯 Thợ săn ${hunter ? hunter.name : ''} đã ngã xuống và đang ngắm bắn!`, 'warn');
+      pushVoiceCue(
+        room,
+        'HUNTER_SHOT',
+        `Thợ săn ${hunter ? hunter.name : ''} đã ngã xuống và đang chọn một người để nổ súng kéo theo.`,
+      );
 
       scheduleTimeout(room, timers.HUNTER_SHOT, () => {
         ww.activeHunterId = null;
         addLog(room, `🎯 ${hunter ? hunter.name : 'Thợ săn'} hết giờ và không nổ súng.`, 'info');
+        pushVoiceCue(room, 'HUNTER_RESULT', `Thợ săn ${hunter ? hunter.name : ''} hết giờ và không nổ súng.`);
         runHunterQueueOrContinue(room, ww.afterHunterAction);
       });
       return;
@@ -2018,6 +2135,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       bumpStep(room);
       ww.activeHunterId = null;
       addLog(room, `🎯 Thợ săn ${hunter ? hunter.name : ''} quyết định không bắn ai.`, 'info');
+      pushVoiceCue(room, 'HUNTER_RESULT', `Thợ săn ${hunter ? hunter.name : ''} quyết định không bắn ai.`);
       runHunterQueueOrContinue(room, ww.afterHunterAction);
       return { ok: true };
     }
@@ -2032,7 +2150,13 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     ww.activeHunterId = null;
     const { newlyDeadHunters } = killPlayersAndCascade(room, [targetId]);
     const roleText = room.wwConfig.revealRoleOnDeath ? ` (${WW_ROLES[targetPs.role].name})` : '';
+    const spokenRoleText = room.wwConfig.revealRoleOnDeath ? `, vai trò ${WW_ROLES[targetPs.role].name}` : '';
     addLog(room, `🎯 Thợ săn ${hunter ? hunter.name : ''} nổ súng kéo theo 💀 ${target.name}${roleText}!`, 'danger');
+    pushVoiceCue(
+      room,
+      'HUNTER_RESULT',
+      `Thợ săn ${hunter ? hunter.name : ''} đã nổ súng kéo theo ${target.name}${spokenRoleText}.`,
+    );
     pushFx(room, 'WW_HUNTER_SHOOT', { fromId: playerId, toId: targetId }, { scope: 'ALL' });
 
     for (const hid of newlyDeadHunters) {
@@ -2107,9 +2231,29 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       ww.dayData.dayVoteLockedIds = [];
     }
     addLog(room, '🗳️ Bắt đầu bỏ phiếu treo cổ (45 giây)!', 'system');
+    pushVoiceCue(
+      room,
+      'DAY_VOTE_START',
+      'Hết giờ thảo luận. Mời mọi người cầm điện thoại lên bỏ phiếu treo cổ.',
+    );
     scheduleTimeout(room, timers.DAY_VOTE, () => {
       resolveDayVote(room);
     });
+  }
+
+  function handleHostStartVote(room, playerId) {
+    if (!room.ww || room.phase !== WW_PHASES.WW_DAY_DISCUSSION) {
+      return { ok: false, error: 'Hiện không ở phiên thảo luận ban ngày.' };
+    }
+    if (!isInPerson(room)) {
+      return { ok: false, error: 'Chỉ chế độ Trực tiếp mới hỗ trợ chủ phòng chuyển nhanh sang bỏ phiếu.' };
+    }
+    if (room.hostId !== playerId) {
+      return { ok: false, error: 'Chỉ chủ phòng mới có thể chuyển sang bỏ phiếu ngay.' };
+    }
+    addLog(room, '🎙️ Chủ phòng chuyển cả làng sang pha bỏ phiếu treo cổ!', 'system');
+    enterDayVote(room);
+    return { ok: true };
   }
 
   function checkDayVoteMajorityAndResolve(room) {
@@ -2152,6 +2296,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     ps.mayorRevealed = true;
     ps.revealedRole = true;
     addLog(room, `👑 ${player.name} đã công khai là Trưởng Làng! Phiếu treo cổ của ${player.name} từ nay tính x2.`, 'warn');
+    pushVoiceCue(room, 'MAYOR_REVEAL', `${player.name} đã công khai là Trưởng Làng. Phiếu của bạn ấy từ nay tính gấp đôi.`);
     pushFx(room, 'WW_MAYOR_REVEAL', { playerId }, { scope: 'ALL' });
 
     if (room.phase === WW_PHASES.WW_DAY_VOTE) {
@@ -2234,6 +2379,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
     if (leaders.length !== 1 || leaders[0] === 'SKIP') {
       addLog(room, '⚖️ Phiếu bầu hòa hoặc đa số chọn Bỏ qua — hôm nay không có ai bị treo cổ.', 'info');
+      pushVoiceCue(room, 'DAY_LYNCH', 'Phiếu bầu hòa hoặc đa số bỏ qua. Hôm nay không có ai bị treo cổ.');
       startNight(room);
       return;
     }
@@ -2245,7 +2391,9 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     if (victimPs.role === 'FOOL') {
       markDead(room, victimId);
       const roleText = room.wwConfig.revealRoleOnDeath ? ` (${WW_ROLES[victimPs.role].name})` : '';
+      const spokenRoleText = room.wwConfig.revealRoleOnDeath ? `, vai trò ${WW_ROLES[victimPs.role].name}` : '';
       addLog(room, `🪢 Dân làng đã treo cổ 💀 ${victim.name}${roleText}!`, 'danger');
+      pushVoiceCue(room, 'DAY_LYNCH', `Dân làng đã treo cổ ${victim.name}${spokenRoleText}.`);
       pushFx(room, 'WW_LYNCH', { victimId, isFool: true }, { scope: 'ALL' });
       finishGame(
         room,
@@ -2258,7 +2406,9 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
     const { newlyDeadHunters } = killPlayersAndCascade(room, [victimId]);
     const roleText = room.wwConfig.revealRoleOnDeath ? ` (${WW_ROLES[victimPs.role].name})` : '';
+    const spokenRoleText = room.wwConfig.revealRoleOnDeath ? `, vai trò ${WW_ROLES[victimPs.role].name}` : '';
     addLog(room, `🪢 Dân làng đã treo cổ 💀 ${victim.name}${roleText}!`, 'danger');
+    pushVoiceCue(room, 'DAY_LYNCH', `Dân làng đã treo cổ ${victim.name}${spokenRoleText}.`);
     pushFx(
       room,
       'WW_LYNCH',
@@ -2409,6 +2559,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     const clampedCount = Math.max(WW_LIMITS.MIN, Math.min(WW_LIMITS.MAX, room.players.length || WW_LIMITS.MIN));
     const guide = WW_RECOMMENDATION_GUIDES[clampedCount] || WW_RECOMMENDATION_GUIDES[WW_LIMITS.MIN];
     return {
+      playMode: cfg.playMode === WW_PLAY_MODES.IN_PERSON ? WW_PLAY_MODES.IN_PERSON : WW_PLAY_MODES.ONLINE,
       mode: cfg.mode,
       presetPack: cfg.presetPack || 'classic',
       presetPacks: Object.values(WW_PRESET_PACKS).map((p) => ({
@@ -2775,6 +2926,10 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       },
       logs: ww.logs.slice(0, 40),
       fxEvents: sanitizeFxEventsForPlayer(room, viewerPlayerId, viewerIsWolf, viewerIsLover, isGameOver),
+      inPersonMode: isInPerson(room),
+      voiceCues: isInPerson(room) ? ww.voiceCues.slice() : [],
+      latestVoiceCue: isInPerson(room) && ww.voiceCues.length > 0 ? ww.voiceCues[ww.voiceCues.length - 1] : null,
+      nightSleepGap: ww.nightData && ww.nightData.sleepGap ? { ...ww.nightData.sleepGap } : null,
     };
   }
 
@@ -2788,6 +2943,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     handleWolfVote,
     handleNightAction,
     handleToggleStopDiscussion,
+    handleHostStartVote,
     handleDayVote,
     handleMayorReveal,
     handleHunterShoot,

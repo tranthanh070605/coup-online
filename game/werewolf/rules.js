@@ -5,6 +5,11 @@ const WW_LIMITS = {
   MAX: 10,
 };
 
+const WW_PLAY_MODES = {
+  ONLINE: 'online',
+  IN_PERSON: 'in_person',
+};
+
 const WW_TEAMS = {
   WOLF: 'WOLF',
   VILLAGE: 'VILLAGE',
@@ -307,6 +312,8 @@ const WW_ROLE_LIST = [
 const WW_PHASES = {
   LOBBY: 'LOBBY',
   WW_ROLE_REVEAL: 'WW_ROLE_REVEAL',
+  WW_NIGHT_SLEEP_INTRO: 'WW_NIGHT_SLEEP_INTRO',
+  WW_NIGHT_SLEEP_GAP: 'WW_NIGHT_SLEEP_GAP',
   WW_NIGHT_CUPID: 'WW_NIGHT_CUPID',
   WW_NIGHT_DOPPELGANGER: 'WW_NIGHT_DOPPELGANGER',
   WW_NIGHT_GUARD: 'WW_NIGHT_GUARD',
@@ -347,6 +354,9 @@ const WW_NIGHT_STEPS = [
 
 const WW_DEFAULT_TIMERS_MS = {
   ROLE_REVEAL: 10000,
+  ROLE_REVEAL_IN_PERSON: 20000,
+  NIGHT_SLEEP_INTRO: 8500,
+  NIGHT_SLEEP_GAP: 5500,
   NIGHT_TURN: 45000,
   WOLF_TIEBREAK: 30000,
   HUNTER_SHOT: 30000,
@@ -357,6 +367,87 @@ const WW_DEFAULT_TIMERS_MS = {
   MIN_MASK: 8000,
   INSPECT_READ_MS: 3500,
 };
+
+const WW_VOICE_SCRIPTS = {
+  CUPID: {
+    wake: 'Thần Tình Yêu thức dậy, hãy chọn hai người để ghép đôi.',
+    sleep: 'Thần Tình Yêu đi ngủ.',
+  },
+  DOPPELGANGER: {
+    wake: 'Nhân Bản thức dậy, hãy chọn một người để sao chép vai trò.',
+    sleep: 'Nhân Bản đi ngủ.',
+  },
+  GUARD: {
+    wake: 'Bảo vệ thức dậy, hãy chọn một người để bảo vệ đêm nay.',
+    sleep: 'Bảo vệ đi ngủ.',
+  },
+  SHAMAN_WOLF: {
+    wake: 'Sói Tà Thuật thức dậy, hãy chọn một người để ếm bùa.',
+    sleep: 'Sói Tà Thuật đi ngủ.',
+  },
+  WOLVES: {
+    wake: 'Bầy Sói thức dậy, hãy nhận mặt nhau và chọn mục tiêu đêm nay.',
+    wakeDouble: 'Bầy Sói thức dậy! Sói Con đã hy sinh, đêm nay các bạn được chọn tối đa hai mục tiêu.',
+    sleep: 'Bầy Sói đi ngủ.',
+  },
+  CURSED_WOLF: {
+    wake: 'Sói Nguyền thức dậy, hãy quyết định có nguyền nạn nhân hay không.',
+    sleep: 'Sói Nguyền đi ngủ.',
+  },
+  WOLF_SEER: {
+    wake: 'Sói Tiên Tri thức dậy, hãy soi vai trò thật của một người.',
+    sleep: 'Sói Tiên Tri đi ngủ.',
+  },
+  SEER: {
+    wake: 'Tiên tri thức dậy, hãy chọn một người để soi phe.',
+    sleep: 'Tiên tri đi ngủ.',
+  },
+  DETECTIVE: {
+    wake: 'Thám Tử thức dậy, hãy chọn hai người để kiểm tra cùng phe hay khác phe.',
+    sleep: 'Thám Tử đi ngủ.',
+  },
+  MEDIUM: {
+    wake: 'Đồng Bóng thức dậy, hãy gọi hồn một người đã chết.',
+    sleep: 'Đồng Bóng đi ngủ.',
+  },
+  WITCH: {
+    wake: 'Phù thủy thức dậy, hãy dùng bình cứu hoặc bình độc nếu muốn.',
+    sleep: 'Phù thủy đi ngủ.',
+  },
+  SERIAL_KILLER: {
+    wake: 'Sát Nhân Hàng Loạt thức dậy, hãy chọn một người để hạ sát.',
+    sleep: 'Sát Nhân Hàng Loạt đi ngủ.',
+  },
+  ARSONIST: {
+    wake: 'Kẻ Phóng Hỏa thức dậy, hãy tưới xăng hoặc châm lửa.',
+    sleep: 'Kẻ Phóng Hỏa đi ngủ.',
+  },
+  MUTE_WITCH: {
+    wake: 'Phù thủy câm thức dậy, hãy chọn một người bị khóa miệng vào ngày mai.',
+    sleep: 'Phù thủy câm đi ngủ.',
+  },
+};
+
+function getNightWakeText(stepKey, nightData = null) {
+  const script = WW_VOICE_SCRIPTS[stepKey];
+  if (!script) return '';
+  if (stepKey === 'WOLVES' && nightData && nightData.wolfKillLimit > 1 && script.wakeDouble) {
+    return script.wakeDouble;
+  }
+  return script.wake;
+}
+
+function getNightSleepText(stepKey) {
+  const script = WW_VOICE_SCRIPTS[stepKey];
+  return script ? script.sleep : '';
+}
+
+function stripEmojiForSpeech(text) {
+  return String(text || '')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 const WW_REACTIONS = {
   TRUST: 'TRUST',
@@ -466,6 +557,7 @@ function getRecommendedRoleCounts(playerCount, presetPack = 'classic') {
 
 function createDefaultWWConfig(playerCount = WW_LIMITS.MIN) {
   return {
+    playMode: WW_PLAY_MODES.ONLINE,
     mode: 'recommended',
     presetPack: 'classic',
     roleCounts: getRecommendedRoleCounts(playerCount, 'classic'),
@@ -581,18 +673,23 @@ function validateWWConfig(playerCount, wwConfig = {}) {
 
 module.exports = {
   WW_LIMITS,
+  WW_PLAY_MODES,
   WW_TEAMS,
   WW_ROLES,
   WW_ROLE_LIST,
   WW_PHASES,
   WW_NIGHT_STEPS,
   WW_DEFAULT_TIMERS_MS,
+  WW_VOICE_SCRIPTS,
   WW_REACTIONS,
   WW_REACTION_COOLDOWN_MS,
   WW_PRESET_PACKS,
   WW_RECOMMENDATION_GUIDES,
   isWolfRole,
   isBitingWolfRole,
+  getNightWakeText,
+  getNightSleepText,
+  stripEmojiForSpeech,
   normalizeRoleCounts,
   getRecommendedRoleCounts,
   createDefaultWWConfig,
