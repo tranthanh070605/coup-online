@@ -38,6 +38,30 @@
       color: '#fb7185',
       shortDesc: 'Cắn cùng bầy; bị Tiên tri soi sẽ ra kết quả Phe Dân.',
     },
+    SHAMAN_WOLF: {
+      id: 'SHAMAN_WOLF',
+      name: 'Sói Tà Thuật',
+      icon: '🎭',
+      team: 'WOLF',
+      color: '#e11d48',
+      shortDesc: 'Cắn cùng bầy & ếm 1 người khiến Tiên tri soi ra Phe Sói đêm đó.',
+    },
+    WOLF_CUB: {
+      id: 'WOLF_CUB',
+      name: 'Sói Con',
+      icon: '🐾',
+      team: 'WOLF',
+      color: '#fb923c',
+      shortDesc: 'Cắn cùng bầy; nếu bị treo cổ ban ngày, đêm sau Sói cắn 2 người.',
+    },
+    TRAITOR: {
+      id: 'TRAITOR',
+      name: 'Kẻ Phản Bội',
+      icon: '🐍',
+      team: 'WOLF',
+      color: '#b91c1c',
+      shortDesc: 'Biết bầy Sói & chat Sói, không đi cắn; Tiên tri soi ra Phe Dân.',
+    },
     VILLAGER: {
       id: 'VILLAGER',
       name: 'Dân làng',
@@ -52,7 +76,7 @@
       icon: '🛡️',
       team: 'VILLAGE',
       color: '#38bdf8',
-      shortDesc: 'Bảo vệ 1 người khỏi Sói cắn (không 2 đêm liên tiếp).',
+      shortDesc: 'Bảo vệ 1 người khỏi Sói & Sát Nhân (không 2 đêm liên tiếp).',
     },
     SEER: {
       id: 'SEER',
@@ -86,6 +110,54 @@
       color: '#06b6d4',
       shortDesc: 'Khóa miệng 1 người suốt ngày hôm sau (không 2 đêm liên tiếp).',
     },
+    CUPID: {
+      id: 'CUPID',
+      name: 'Thần Tình Yêu',
+      icon: '💘',
+      team: 'VILLAGE',
+      color: '#ec4899',
+      shortDesc: 'Đêm 1 ghép 2 người thành Cặp Đôi (1 chết người kia chết theo).',
+    },
+    DETECTIVE: {
+      id: 'DETECTIVE',
+      name: 'Thám Tử',
+      icon: '🕵️',
+      team: 'VILLAGE',
+      color: '#6366f1',
+      shortDesc: 'Mỗi đêm chọn 2 người khác để kiểm tra: Cùng phe hay Khác phe.',
+    },
+    MEDIUM: {
+      id: 'MEDIUM',
+      name: 'Đồng Bóng',
+      icon: '🧙‍♀️',
+      team: 'VILLAGE',
+      color: '#c084fc',
+      shortDesc: 'Từ đêm 2, mỗi đêm soi chính xác vai trò 1 người đã chết.',
+    },
+    MAYOR: {
+      id: 'MAYOR',
+      name: 'Trưởng Làng',
+      icon: '👑',
+      team: 'VILLAGE',
+      color: '#facc15',
+      shortDesc: '1 lần/trận công khai ban ngày để phiếu treo cổ tính x2.',
+    },
+    ELDER: {
+      id: 'ELDER',
+      name: 'Già Làng',
+      icon: '🧙‍♂️',
+      team: 'VILLAGE',
+      color: '#34d399',
+      shortDesc: 'Chịu được 1 lần Sói cắn không chết (2 mạng trước Sói).',
+    },
+    CURSED_VILLAGER: {
+      id: 'CURSED_VILLAGER',
+      name: 'Bán Sói',
+      icon: '🌗',
+      team: 'VILLAGE',
+      color: '#84cc16',
+      shortDesc: 'Là Phe Dân nhưng bị Sói cắn sẽ không chết mà hóa Ma Sói.',
+    },
     FOOL: {
       id: 'FOOL',
       name: 'Thằng Ngố',
@@ -94,6 +166,30 @@
       color: '#eab308',
       shortDesc: 'Phe thứ 3: thắng ngay nếu bị treo cổ ban ngày.',
     },
+    SERIAL_KILLER: {
+      id: 'SERIAL_KILLER',
+      name: 'Sát Nhân Hàng Loạt',
+      icon: '🔪',
+      team: 'SERIAL_KILLER',
+      color: '#f43f5e',
+      shortDesc: 'Phe thứ 3: mỗi đêm giết 1 người; thắng khi sống sót cuối cùng.',
+    },
+    ARSONIST: {
+      id: 'ARSONIST',
+      name: 'Kẻ Phóng Hỏa',
+      icon: '🔥',
+      team: 'ARSONIST',
+      color: '#f97316',
+      shortDesc: 'Phe thứ 3: tưới xăng từng người rồi châm lửa thiêu sạch cùng lúc.',
+    },
+    DOPPELGANGER: {
+      id: 'DOPPELGANGER',
+      name: 'Nhân Bản',
+      icon: '🪞',
+      team: 'NEUTRAL',
+      color: '#93c5fd',
+      shortDesc: 'Đêm 1 chọn 1 người; khi họ chết lập tức biến thành vai của họ.',
+    },
   };
 
   const WW_ROLE_LIST = [
@@ -101,24 +197,43 @@
     'WOLF_SEER',
     'CURSED_WOLF',
     'STEALTH_WOLF',
+    'SHAMAN_WOLF',
+    'WOLF_CUB',
+    'TRAITOR',
     'VILLAGER',
     'GUARD',
     'SEER',
     'WITCH',
     'HUNTER',
     'MUTE_WITCH',
+    'CUPID',
+    'DETECTIVE',
+    'MEDIUM',
+    'MAYOR',
+    'ELDER',
+    'CURSED_VILLAGER',
     'FOOL',
+    'SERIAL_KILLER',
+    'ARSONIST',
+    'DOPPELGANGER',
   ];
 
   const WW_PHASE_DURATIONS_MS = {
     WW_ROLE_REVEAL: 10000,
+    WW_NIGHT_CUPID: 45000,
+    WW_NIGHT_DOPPELGANGER: 45000,
     WW_NIGHT_GUARD: 45000,
+    WW_NIGHT_SHAMAN_WOLF: 45000,
     WW_NIGHT_WOLVES: 45000,
     WW_NIGHT_WOLVES_TIEBREAK: 30000,
     WW_NIGHT_CURSED_WOLF: 45000,
     WW_NIGHT_WOLF_SEER: 45000,
     WW_NIGHT_SEER: 45000,
+    WW_NIGHT_DETECTIVE: 45000,
+    WW_NIGHT_MEDIUM: 45000,
     WW_NIGHT_WITCH: 45000,
+    WW_NIGHT_SERIAL_KILLER: 45000,
+    WW_NIGHT_ARSONIST: 45000,
     WW_NIGHT_MUTE_WITCH: 45000,
     WW_HUNTER_SHOT: 30000,
     WW_DAY_DISCUSSION: 300000,
@@ -126,12 +241,19 @@
   };
 
   const WW_NIGHT_STEP_META = [
+    { key: 'CUPID', icon: '💘', label: 'Cupid' },
+    { key: 'DOPPELGANGER', icon: '🪞', label: 'Nhân Bản' },
     { key: 'GUARD', icon: '🛡️', label: 'Bảo vệ' },
+    { key: 'SHAMAN_WOLF', icon: '🎭', label: 'Tà Thuật' },
     { key: 'WOLVES', icon: '🐺', label: 'Sói' },
     { key: 'CURSED_WOLF', icon: '🩸', label: 'Nguyền' },
     { key: 'WOLF_SEER', icon: '👁️', label: 'Sói TT' },
     { key: 'SEER', icon: '🔮', label: 'Tiên tri' },
+    { key: 'DETECTIVE', icon: '🕵️', label: 'Thám Tử' },
+    { key: 'MEDIUM', icon: '🧙‍♀️', label: 'Đồng Bóng' },
     { key: 'WITCH', icon: '🧪', label: 'Phù thủy' },
+    { key: 'SERIAL_KILLER', icon: '🔪', label: 'Sát Nhân' },
+    { key: 'ARSONIST', icon: '🔥', label: 'Phóng Hỏa' },
     { key: 'MUTE_WITCH', icon: '🤐', label: 'Câm' },
   ];
 
@@ -144,9 +266,11 @@
   let lastSeenLogId = null;
   let activeChatChannel = 'village';
   let witchSaveSelected = false;
+  let witchSaveTargetId = '';
   let witchPoisonSelected = '';
-  let lastWitchPhaseKey = '';
-  let seenChatCounts = { village: 0, wolves: 0, dead: 0 };
+  let multiSelectIds = [];
+  let lastActionPhaseKey = '';
+  let seenChatCounts = { village: 0, wolves: 0, lovers: 0, dead: 0 };
   let lastRoomCode = '';
   let activeReactionTargetId = null;
   let justStartedFromLobby = false;
@@ -188,7 +312,10 @@
 
   function teamLabel(team) {
     if (team === 'WOLF') return 'Phe Sói';
-    if (team === 'FOOL') return 'Phe thứ 3';
+    if (team === 'LOVERS') return 'Cặp Đôi';
+    if (team === 'SERIAL_KILLER') return 'Sát Nhân';
+    if (team === 'ARSONIST') return 'Phóng Hỏa';
+    if (team === 'FOOL' || team === 'NEUTRAL') return 'Phe thứ 3';
     return 'Phe Dân';
   }
 
@@ -277,6 +404,16 @@
       if (!btn || !st || st.hostId !== st.myPlayerId) return;
       ctx.emitAck('lobby:updateConfig', { mode: btn.dataset.wwmode });
     });
+
+    const packGroup = document.getElementById('ww-preset-pack-group');
+    if (packGroup) {
+      packGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-wwpack]');
+        const st = ctx.getState();
+        if (!btn || !st || st.hostId !== st.myPlayerId) return;
+        ctx.emitAck('lobby:updateConfig', { presetPack: btn.dataset.wwpack });
+      });
+    }
 
     document.getElementById('btn-ww-use-recommended').addEventListener('click', () => {
       const st = ctx.getState();
@@ -388,6 +525,8 @@
     if (!cfg) return;
 
     const modeGroup = document.getElementById('ww-mode-group');
+    const packGroup = document.getElementById('ww-preset-pack-group');
+    const recGuideEl = document.getElementById('ww-rec-guide');
     const btnRec = document.getElementById('btn-ww-use-recommended');
     const summaryEl = document.getElementById('ww-config-summary');
     const balanceEl = document.getElementById('ww-balance-badge');
@@ -400,6 +539,35 @@
       btn.classList.toggle('active', btn.dataset.wwmode === cfg.mode);
       btn.disabled = !isHost;
     });
+
+    if (packGroup) {
+      packGroup.querySelectorAll('button[data-wwpack]').forEach((btn) => {
+        btn.classList.toggle('active', cfg.mode === 'recommended' && btn.dataset.wwpack === (cfg.presetPack || 'classic'));
+        btn.disabled = !isHost;
+        const packMeta = (cfg.presetPacks || []).find((p) => p.id === btn.dataset.wwpack);
+        if (packMeta) btn.title = packMeta.desc;
+      });
+    }
+
+    if (recGuideEl && cfg.recommendationGuide) {
+      const g = cfg.recommendationGuide;
+      const chipsHtml = (g.spotlightRoles || [])
+        .map((rid) => {
+          const r = WW_ROLES[rid];
+          if (!r) return '';
+          const active = (cfg.roleCounts[rid] || 0) > 0;
+          return `<span class="ww-rec-chip${active ? ' active' : ''}">${r.icon} ${escapeHtml(r.name)}</span>`;
+        })
+        .join('');
+      recGuideEl.innerHTML = `
+        <div class="ww-rec-guide-head">
+          <strong>💡 Gợi ý cho bàn ${g.playerCount} người:</strong>
+          <span class="ww-rec-ratio">${escapeHtml(g.ratio)}</span>
+        </div>
+        <div>${escapeHtml(g.summary)}</div>
+        ${chipsHtml ? `<div class="ww-rec-chips">${chipsHtml}</div>` : ''}
+      `;
+    }
 
     btnRec.classList.toggle('hidden', !isHost || cfg.mode === 'recommended');
 
@@ -416,9 +584,31 @@
     }
 
     const groups = [
-      { title: '🐺 Phe Sói', roles: ['WEREWOLF', 'WOLF_SEER', 'CURSED_WOLF', 'STEALTH_WOLF'] },
-      { title: '🛡️ Phe Dân', roles: ['VILLAGER', 'GUARD', 'SEER', 'WITCH', 'HUNTER', 'MUTE_WITCH'] },
-      { title: '🃏 Phe thứ 3', roles: ['FOOL'] },
+      {
+        title: '🐺 Phe Sói',
+        roles: ['WEREWOLF', 'WOLF_SEER', 'CURSED_WOLF', 'STEALTH_WOLF', 'SHAMAN_WOLF', 'WOLF_CUB', 'TRAITOR'],
+      },
+      {
+        title: '🛡️ Phe Dân',
+        roles: [
+          'VILLAGER',
+          'GUARD',
+          'SEER',
+          'WITCH',
+          'HUNTER',
+          'MUTE_WITCH',
+          'CUPID',
+          'DETECTIVE',
+          'MEDIUM',
+          'MAYOR',
+          'ELDER',
+          'CURSED_VILLAGER',
+        ],
+      },
+      {
+        title: '🃏 Phe Thứ 3',
+        roles: ['FOOL', 'SERIAL_KILLER', 'ARSONIST', 'DOPPELGANGER'],
+      },
     ];
 
     listEl.innerHTML = '';
@@ -484,6 +674,17 @@
     return { canStart: true, label: `Bắt đầu Ma Sói (${state.players.length} người)` };
   }
 
+  function toggleMultiSelect(id, maxCount) {
+    const idx = multiSelectIds.indexOf(id);
+    if (idx !== -1) {
+      multiSelectIds.splice(idx, 1);
+    } else if (multiSelectIds.length < maxCount) {
+      multiSelectIds.push(id);
+    } else {
+      multiSelectIds = [...multiSelectIds.slice(1), id];
+    }
+  }
+
   function getActiveTargetConfig(state) {
     if (!state) return null;
     const phase = state.phase;
@@ -491,7 +692,36 @@
     const myState = state.myState || {};
     const nv = state.nightView || {};
     const dv = state.dayView || {};
-    const alivePlayers = (state.players || []).filter((p) => p.alive);
+    const allPlayers = state.players || [];
+    const alivePlayers = allPlayers.filter((p) => p.alive);
+    const deadPlayers = allPlayers.filter((p) => !p.alive);
+
+    if (phase === 'WW_NIGHT_CUPID' && nv.cupidSection && !nv.cupidSection.done) {
+      const ids = new Set(alivePlayers.map((p) => p.id));
+      return {
+        ids,
+        allowSelf: true,
+        cls: 'target-cupid',
+        cta: '💘 Chọn cặp',
+        onSelect: (id) => {
+          toggleMultiSelect(id, 2);
+          renderSeats(state);
+          renderSelfSeat(state);
+          renderCenterHub(state);
+        },
+      };
+    }
+
+    if (phase === 'WW_NIGHT_DOPPELGANGER' && nv.doppelSection && !nv.doppelSection.done) {
+      const ids = new Set(alivePlayers.filter((p) => !p.isSelf).map((p) => p.id));
+      return {
+        ids,
+        allowSelf: false,
+        cls: 'target-seer',
+        cta: '🪞 Sao chép',
+        onSelect: (id) => ctx.emitAck('ww:nightAction', { targetId: id }),
+      };
+    }
 
     if (phase === 'WW_NIGHT_GUARD' && nv.guardSection && !nv.guardSection.done) {
       const gs = nv.guardSection;
@@ -509,9 +739,22 @@
       };
     }
 
+    if (phase === 'WW_NIGHT_SHAMAN_WOLF' && nv.shamanSection && !nv.shamanSection.done) {
+      const wolfIds = new Set((myState.wolfTeammates || []).map((m) => m.id));
+      const ids = new Set(alivePlayers.filter((p) => !wolfIds.has(p.id)).map((p) => p.id));
+      return {
+        ids,
+        allowSelf: false,
+        cls: 'target-seer',
+        cta: '🎭 Ếm bùa',
+        onSelect: (id) => ctx.emitAck('ww:nightAction', { targetId: id }),
+      };
+    }
+
     if (
       (phase === 'WW_NIGHT_WOLVES' || phase === 'WW_NIGHT_WOLVES_TIEBREAK') &&
-      nv.wolfSection
+      nv.wolfSection &&
+      nv.wolfSection.canBite
     ) {
       const wolfIds = new Set((nv.wolfSection.teammates || []).map((m) => m.id));
       const ids = new Set(alivePlayers.filter((p) => !wolfIds.has(p.id)).map((p) => p.id));
@@ -519,20 +762,21 @@
         ids,
         allowSelf: false,
         cls: 'target-wolf',
-        cta: '🐺 Chọn cắn',
+        cta: nv.wolfSection.killLimit > 1 ? '🐺 Chọn cắn (x2)' : '🐺 Chọn cắn',
         onSelect: (id) => ctx.emitAck('ww:wolfVote', { targetId: id, lock: false }),
       };
     }
 
     if (phase === 'WW_NIGHT_CURSED_WOLF' && nv.cursedSection && !nv.cursedSection.done) {
       const cs = nv.cursedSection;
-      if (!cs.cursedUsed && cs.victimId) {
+      const vIds = Array.isArray(cs.victimIds) && cs.victimIds.length > 0 ? cs.victimIds : cs.victimId ? [cs.victimId] : [];
+      if (!cs.cursedUsed && vIds.length > 0) {
         return {
-          ids: new Set([cs.victimId]),
+          ids: new Set(vIds),
           allowSelf: false,
           cls: 'target-curse',
           cta: '🩸 Nguyền',
-          onSelect: () => ctx.emitAck('ww:nightAction', { decision: 'CURSE' }),
+          onSelect: (id) => ctx.emitAck('ww:nightAction', { decision: 'CURSE', targetId: id }),
         };
       }
       return null;
@@ -561,6 +805,33 @@
       };
     }
 
+    if (phase === 'WW_NIGHT_DETECTIVE' && nv.detectiveSection && !nv.detectiveSection.done && !nv.detectiveSection.result) {
+      const ids = new Set(alivePlayers.filter((p) => !p.isSelf).map((p) => p.id));
+      return {
+        ids,
+        allowSelf: false,
+        cls: 'target-seer',
+        cta: '🕵️ Điều tra',
+        onSelect: (id) => {
+          toggleMultiSelect(id, 2);
+          renderSeats(state);
+          renderSelfSeat(state);
+          renderCenterHub(state);
+        },
+      };
+    }
+
+    if (phase === 'WW_NIGHT_MEDIUM' && nv.mediumSection && !nv.mediumSection.done && !nv.mediumSection.result) {
+      const ids = new Set(deadPlayers.map((p) => p.id));
+      return {
+        ids,
+        allowSelf: false,
+        cls: 'target-medium',
+        cta: '🧙‍♀️ Gọi hồn',
+        onSelect: (id) => ctx.emitAck('ww:nightAction', { targetId: id }),
+      };
+    }
+
     if (phase === 'WW_NIGHT_WITCH' && nv.witchSection && !nv.witchSection.done && nv.witchSection.poisonPotionLeft) {
       const ids = new Set(alivePlayers.map((p) => p.id));
       return {
@@ -574,6 +845,28 @@
           renderSelfSeat(state);
           renderCenterHub(state);
         },
+      };
+    }
+
+    if (phase === 'WW_NIGHT_SERIAL_KILLER' && nv.skSection && !nv.skSection.done) {
+      const ids = new Set(alivePlayers.filter((p) => !p.isSelf).map((p) => p.id));
+      return {
+        ids,
+        allowSelf: false,
+        cls: 'target-sk',
+        cta: '🔪 Hạ sát',
+        onSelect: (id) => ctx.emitAck('ww:nightAction', { targetId: id }),
+      };
+    }
+
+    if (phase === 'WW_NIGHT_ARSONIST' && nv.arsonSection && !nv.arsonSection.done) {
+      const ids = new Set(alivePlayers.filter((p) => !p.isSelf).map((p) => p.id));
+      return {
+        ids,
+        allowSelf: false,
+        cls: 'target-arson',
+        cta: '⛽ Tưới xăng',
+        onSelect: (id) => ctx.emitAck('ww:nightAction', { action: 'DOUSE', targetId: id }),
       };
     }
 
@@ -625,13 +918,23 @@
 
     const counts = (state.wwConfig && state.wwConfig.roleCounts) || {};
     const activeKey = state.nightView && state.nightView.stepKey;
+    const hasDead = (state.players || []).some((p) => !p.alive);
     const activeSteps = WW_NIGHT_STEP_META.filter((step) => {
+      if (step.key === activeKey) return true;
+      if (step.key === 'CUPID' || step.key === 'DOPPELGANGER') {
+        return state.nightNumber === 1 && (counts[step.key] || 0) > 0;
+      }
+      if (step.key === 'MEDIUM') {
+        return state.nightNumber >= 2 && hasDead && (counts.MEDIUM || 0) > 0;
+      }
       if (step.key === 'WOLVES') {
         return (
           (counts.WEREWOLF || 0) +
             (counts.WOLF_SEER || 0) +
             (counts.CURSED_WOLF || 0) +
-            (counts.STEALTH_WOLF || 0) >
+            (counts.STEALTH_WOLF || 0) +
+            (counts.SHAMAN_WOLF || 0) +
+            (counts.WOLF_CUB || 0) >
           0
         );
       }
@@ -647,6 +950,19 @@
       .join('');
   }
 
+  function getVisibleBittenIds(nv) {
+    if (!nv) return new Set();
+    if (nv.cursedSection) {
+      if (Array.isArray(nv.cursedSection.victimIds)) return new Set(nv.cursedSection.victimIds);
+      if (nv.cursedSection.victimId) return new Set([nv.cursedSection.victimId]);
+    }
+    if (nv.witchSection) {
+      if (Array.isArray(nv.witchSection.victimIds)) return new Set(nv.witchSection.victimIds);
+      if (nv.witchSection.victimId) return new Set([nv.witchSection.victimId]);
+    }
+    return new Set();
+  }
+
   function renderSeats(state) {
     if (!el.seatsLayer) return;
     const opponents = getOrderedOpponents(state.players, state.myPlayerId);
@@ -660,15 +976,12 @@
     const targetCfg = getActiveTargetConfig(state);
     const nv = state.nightView || {};
     const dv = state.dayView || {};
+    const myState = state.myState || {};
     const ws = nv.wolfSection || null;
-    const wolfMateIds = new Set((state.myState && state.myState.wolfTeammates ? state.myState.wolfTeammates : []).map((m) => m.id));
+    const wolfMateIds = new Set((myState.wolfTeammates || []).map((m) => m.id));
     const lockedSet = new Set(dv.dayVoteLockedIds || []);
     const isNight = state.phase.startsWith('WW_NIGHT_');
-
-    const bittenVictimId =
-      (nv.cursedSection && nv.cursedSection.victimId) ||
-      (nv.witchSection && nv.witchSection.victimId) ||
-      null;
+    const bittenSet = getVisibleBittenIds(nv);
 
     el.seatsLayer.innerHTML = '';
     opponents.forEach((p, idx) => {
@@ -676,11 +989,17 @@
       const isTargetable = Boolean(targetCfg && targetCfg.ids.has(p.id));
       const canReactSeat = Boolean(!targetCfg && state.canReact && p.alive);
       const isWolfMate = wolfMateIds.has(p.id);
-      const isBitten = bittenVictimId === p.id;
+      const isBitten = bittenSet.has(p.id);
       const isTied = Boolean(ws && ws.tieBreak && (ws.tieTargets || []).includes(p.id));
 
       let isSelected = false;
-      if (ws && ws.myVote === p.id) isSelected = true;
+      if (ws) {
+        if (ws.killLimit > 1 && Array.isArray(ws.myMultiVotes) && ws.myMultiVotes.includes(p.id)) isSelected = true;
+        else if (ws.myVote === p.id) isSelected = true;
+      }
+      if ((state.phase === 'WW_NIGHT_CUPID' || state.phase === 'WW_NIGHT_DETECTIVE') && multiSelectIds.includes(p.id)) {
+        isSelected = true;
+      }
       if (state.phase === 'WW_NIGHT_WITCH' && witchPoisonSelected === p.id) isSelected = true;
       if (state.phase === 'WW_DAY_VOTE' && dv.myDayVote === p.id) isSelected = true;
 
@@ -711,6 +1030,10 @@
         : '<span class="ww-player-role-badge hidden-role">❓ Ẩn vai</span>';
 
       const badges = [];
+      if (p.isRevealedMayor) badges.push('<span class="ww-seat-pill mayor">👑 x2</span>');
+      if (p.isLoverPartner) badges.push('<span class="ww-seat-pill lover">💘 Người yêu</span>');
+      if (p.isDoused) badges.push('<span class="ww-seat-pill doused">⛽ Xăng</span>');
+      if (myState.doppelTargetId === p.id) badges.push('<span class="ww-seat-pill doppel">🪞 Mục tiêu</span>');
       if (p.isMuted) badges.push('<span class="ww-seat-pill muted">🤐 Câm</span>');
       if (isBitten) badges.push('<span class="ww-seat-pill wolf">🩸 Bị cắn</span>');
       if (ws && ws.votesByTarget && ws.votesByTarget[p.id] && ws.votesByTarget[p.id].length > 0) {
@@ -767,6 +1090,17 @@
     });
   }
 
+  function appendMayorRevealButton(state) {
+    const ms = state.myState || {};
+    if (!ms.alive || ms.role !== 'MAYOR' || ms.mayorRevealed) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-sm btn-warning';
+    btn.textContent = '👑 Công khai Trưởng Làng (Phiếu x2)';
+    btn.addEventListener('click', () => ctx.emitAck('ww:mayorReveal', {}));
+    el.modControls.appendChild(btn);
+  }
+
   function renderCenterHub(state) {
     if (!el.centerHub) return;
     const phase = state.phase;
@@ -791,11 +1125,13 @@
 
     renderNightStepper(state);
 
-    const witchKey = `${state.nightNumber}:${phase}`;
-    if (witchKey !== lastWitchPhaseKey) {
-      lastWitchPhaseKey = witchKey;
+    const actionKey = `${state.nightNumber}:${phase}`;
+    if (actionKey !== lastActionPhaseKey) {
+      lastActionPhaseKey = actionKey;
       witchSaveSelected = false;
+      witchSaveTargetId = '';
       witchPoisonSelected = '';
+      multiSelectIds = [];
     }
 
     el.modControls.innerHTML = '';
@@ -824,11 +1160,64 @@
       return;
     }
 
+    if (phase === 'WW_NIGHT_CUPID') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 💘 Gọi Thần Tình Yêu`;
+      if (nv.cupidSection && !nv.cupidSection.done) {
+        el.modDesc.textContent =
+          'Chạm vào 2 ghế trên bàn (có thể gồm chính bạn) để ghép họ thành Cặp Đôi suốt trận.';
+        const pickedNames = multiSelectIds.map((id) => getPlayerName(id)).join(' ❤️ ');
+        const row = document.createElement('div');
+        row.className = 'ww-hub-btn-row';
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'btn btn-sm btn-primary';
+        confirmBtn.disabled = multiSelectIds.length !== 2;
+        confirmBtn.textContent =
+          multiSelectIds.length === 2
+            ? `💘 Ghép ${pickedNames}`
+            : `Đã chọn ${multiSelectIds.length}/2 người`;
+        confirmBtn.addEventListener('click', () =>
+          ctx.emitAck('ww:nightAction', { targetIds: multiSelectIds.slice() }),
+        );
+        row.appendChild(confirmBtn);
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'btn btn-sm btn-ghost';
+        skipBtn.textContent = 'Bỏ qua';
+        skipBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { skip: true }));
+        row.appendChild(skipBtn);
+        el.modControls.appendChild(row);
+      } else {
+        el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Thần Tình Yêu.';
+      }
+      return;
+    }
+
+    if (phase === 'WW_NIGHT_DOPPELGANGER') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🪞 Gọi Nhân Bản`;
+      if (nv.doppelSection && !nv.doppelSection.done) {
+        el.modDesc.textContent =
+          'Bấm vào ghế 1 người chơi trên bàn: khi họ chết, bạn sẽ lập tức biến thành vai & phe của họ.';
+        const row = document.createElement('div');
+        row.className = 'ww-hub-btn-row';
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'btn btn-sm btn-ghost';
+        skipBtn.textContent = 'Bỏ qua';
+        skipBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { skip: true }));
+        row.appendChild(skipBtn);
+        el.modControls.appendChild(row);
+      } else {
+        el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Nhân Bản.';
+      }
+      return;
+    }
+
     if (phase === 'WW_NIGHT_GUARD') {
       el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🛡️ Gọi Bảo vệ`;
       if (nv.guardSection && !nv.guardSection.done) {
         el.modDesc.textContent =
-          'Bấm thẳng vào ghế trên bàn (hoặc ghế của bạn ở dưới) để bảo vệ khỏi nanh Sói đêm nay.';
+          'Bấm thẳng vào ghế trên bàn (hoặc ghế của bạn ở dưới) để bảo vệ khỏi nanh Sói & Sát Nhân đêm nay.';
         const row = document.createElement('div');
         row.className = 'ww-hub-btn-row';
         if (nv.guardSection.guardSelfProtect && nv.guardSection.lastProtectedId !== state.myPlayerId) {
@@ -856,6 +1245,26 @@
       return;
     }
 
+    if (phase === 'WW_NIGHT_SHAMAN_WOLF') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🎭 Gọi Sói Tà Thuật`;
+      if (nv.shamanSection && !nv.shamanSection.done) {
+        el.modDesc.textContent =
+          'Bấm vào ghế 1 người không phải Sói để ếm bùa (nếu Tiên tri soi họ đêm nay sẽ ra Phe Sói):';
+        const row = document.createElement('div');
+        row.className = 'ww-hub-btn-row';
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'btn btn-sm btn-ghost';
+        skipBtn.textContent = 'Bỏ qua';
+        skipBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { skip: true }));
+        row.appendChild(skipBtn);
+        el.modControls.appendChild(row);
+      } else {
+        el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Sói Tà Thuật.';
+      }
+      return;
+    }
+
     if (phase === 'WW_NIGHT_WOLVES' || phase === 'WW_NIGHT_WOLVES_TIEBREAK') {
       el.modTitle.textContent =
         phase === 'WW_NIGHT_WOLVES_TIEBREAK' && nv.wolfSection
@@ -864,35 +1273,64 @@
 
       if (nv.wolfSection) {
         const ws = nv.wolfSection;
+        if (!ws.canBite) {
+          el.modDesc.textContent =
+            '🐍 Bạn là Kẻ Phản Bội: hãy quan sát & dùng Chat Sói để gợi ý cho đồng đội (bạn không trực tiếp đi cắn).';
+          return;
+        }
         if (ws.tieBreak) {
           const warn = document.createElement('div');
           warn.className = 'ww-tie-alert';
           warn.textContent =
-            '⚠️ Các Sói đang hòa phiếu! Có thêm 30 giây để thống nhất 1 mục tiêu — nếu vẫn hòa, đêm nay Sói sẽ KHÔNG cắn ai!';
+            '⚠️ Các Sói đang hòa phiếu! Có thêm 30 giây để thống nhất — nếu vẫn hòa, đêm nay Sói sẽ KHÔNG cắn ai!';
           el.modControls.appendChild(warn);
         }
 
-        const chosenPlayer = ws.myVote ? getPlayerById(state, ws.myVote) : null;
-        el.modDesc.textContent = ws.tieBreak
-          ? 'Bấm thẳng vào ghế trên bàn để thống nhất 1 mục tiêu (có thể dùng Chat Sói — bong bóng hiện trên ghế Sói).'
-          : 'Bấm thẳng vào ghế nạn nhân trên bàn rồi bấm "Chốt mục tiêu" khi cả bầy đồng thuận.';
+        if (ws.killLimit > 1) {
+          const picks = Array.isArray(ws.myMultiVotes) ? ws.myMultiVotes : [];
+          const pickNames = picks.map((id) => getPlayerName(id)).join(', ');
+          el.modDesc.textContent =
+            `🐾 Sói Con đã hy sinh! Chạm ghế trên bàn để chọn ${ws.killLimit} nạn nhân rồi bấm Chốt mục tiêu.`;
 
-        const lockRow = document.createElement('div');
-        lockRow.className = 'ww-hub-btn-row';
-        const lockBtn = document.createElement('button');
-        lockBtn.type = 'button';
-        lockBtn.className = 'btn btn-sm btn-primary';
-        lockBtn.disabled = !ws.myVote || ws.myLocked;
-        lockBtn.textContent = ws.myLocked
-          ? `✅ Đã chốt: ${chosenPlayer ? chosenPlayer.name : ''}`
-          : chosenPlayer
-            ? `🔒 Chốt cắn ${chosenPlayer.name}`
-            : 'Chạm ghế trên bàn để chọn mục tiêu';
-        lockBtn.addEventListener('click', () =>
-          ctx.emitAck('ww:wolfVote', { targetId: ws.myVote, lock: true }),
-        );
-        lockRow.appendChild(lockBtn);
-        el.modControls.appendChild(lockRow);
+          const lockRow = document.createElement('div');
+          lockRow.className = 'ww-hub-btn-row';
+          const lockBtn = document.createElement('button');
+          lockBtn.type = 'button';
+          lockBtn.className = 'btn btn-sm btn-primary';
+          lockBtn.disabled = picks.length < ws.killLimit || ws.myLocked;
+          lockBtn.textContent = ws.myLocked
+            ? `✅ Đã chốt: ${pickNames}`
+            : picks.length >= ws.killLimit
+              ? `🔒 Chốt cắn ${pickNames}`
+              : `Đã chọn ${picks.length}/${ws.killLimit} nạn nhân`;
+          lockBtn.addEventListener('click', () =>
+            ctx.emitAck('ww:wolfVote', { targetIds: picks, lock: true }),
+          );
+          lockRow.appendChild(lockBtn);
+          el.modControls.appendChild(lockRow);
+        } else {
+          const chosenPlayer = ws.myVote ? getPlayerById(state, ws.myVote) : null;
+          el.modDesc.textContent = ws.tieBreak
+            ? 'Bấm thẳng vào ghế trên bàn để thống nhất 1 mục tiêu (có thể dùng Chat Sói — bong bóng hiện trên ghế Sói).'
+            : 'Bấm thẳng vào ghế nạn nhân trên bàn rồi bấm "Chốt mục tiêu" khi cả bầy đồng thuận.';
+
+          const lockRow = document.createElement('div');
+          lockRow.className = 'ww-hub-btn-row';
+          const lockBtn = document.createElement('button');
+          lockBtn.type = 'button';
+          lockBtn.className = 'btn btn-sm btn-primary';
+          lockBtn.disabled = !ws.myVote || ws.myLocked;
+          lockBtn.textContent = ws.myLocked
+            ? `✅ Đã chốt: ${chosenPlayer ? chosenPlayer.name : ''}`
+            : chosenPlayer
+              ? `🔒 Chốt cắn ${chosenPlayer.name}`
+              : 'Chạm ghế trên bàn để chọn mục tiêu';
+          lockBtn.addEventListener('click', () =>
+            ctx.emitAck('ww:wolfVote', { targetId: ws.myVote, lock: true }),
+          );
+          lockRow.appendChild(lockBtn);
+          el.modControls.appendChild(lockRow);
+        }
       } else {
         el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🐺 Gọi Bầy Sói`;
         el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Bầy Sói (tối đa 45s).';
@@ -904,7 +1342,7 @@
       el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🩸 Gọi Sói Nguyền`;
       if (nv.cursedSection && !nv.cursedSection.done) {
         const cs = nv.cursedSection;
-        const victim = cs.victimId ? getPlayerById(state, cs.victimId) : null;
+        const vIds = Array.isArray(cs.victimIds) && cs.victimIds.length > 0 ? cs.victimIds : cs.victimId ? [cs.victimId] : [];
         if (nv.wolfSection && nv.wolfSection.wolfOutcomeNotice) {
           const warn = document.createElement('div');
           warn.className = 'ww-tie-alert';
@@ -913,22 +1351,28 @@
         }
         if (cs.cursedUsed) {
           el.modDesc.textContent = 'Bạn đã sử dụng quyền Sói Nguyền trong trận này rồi.';
-        } else if (!victim) {
+        } else if (vIds.length === 0) {
           el.modDesc.textContent =
             'Đêm nay không có nạn nhân hợp lệ để nguyền (Sói chưa cắn ai hoặc đã được Bảo vệ).';
         } else {
-          el.modDesc.textContent = `Nạn nhân bị cắn đêm nay là ${victim.name} (đang sáng đỏ trên bàn). Nguyền thành Ma Sói?`;
+          const names = vIds.map((id) => getPlayerName(id)).join(', ');
+          el.modDesc.textContent = `Nạn nhân bị cắn đêm nay: ${names} (đang sáng đỏ trên bàn). Nguyền thành Ma Sói?`;
         }
 
         const row = document.createElement('div');
         row.className = 'ww-hub-btn-row';
-        if (!cs.cursedUsed && victim) {
-          const curseBtn = document.createElement('button');
-          curseBtn.type = 'button';
-          curseBtn.className = 'btn btn-sm btn-danger';
-          curseBtn.textContent = `🩸 Nguyền ${victim.name} thành Ma Sói`;
-          curseBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { decision: 'CURSE' }));
-          row.appendChild(curseBtn);
+        if (!cs.cursedUsed) {
+          vIds.forEach((vid) => {
+            const vPlayer = getPlayerById(state, vid);
+            const curseBtn = document.createElement('button');
+            curseBtn.type = 'button';
+            curseBtn.className = 'btn btn-sm btn-danger';
+            curseBtn.textContent = `🩸 Nguyền ${vPlayer ? vPlayer.name : ''}`;
+            curseBtn.addEventListener('click', () =>
+              ctx.emitAck('ww:nightAction', { decision: 'CURSE', targetId: vid }),
+            );
+            row.appendChild(curseBtn);
+          });
         }
         const skipBtn = document.createElement('button');
         skipBtn.type = 'button';
@@ -1011,11 +1455,96 @@
       return;
     }
 
+    if (phase === 'WW_NIGHT_DETECTIVE') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🕵️ Gọi Thám Tử`;
+      const ds = nv.detectiveSection;
+      if (ds && !ds.done) {
+        if (ds.result) {
+          el.modDesc.textContent = 'Kết quả điều tra 2 người đêm nay:';
+          const box = document.createElement('div');
+          box.className = `ww-inspect-result ${ds.result.sameTeam ? 'is-village' : 'is-wolf'}`;
+          box.innerHTML = `<strong>${escapeHtml(ds.result.targetNames.join(' & '))}</strong> → <strong>${escapeHtml(ds.result.resultLabel)}</strong>`;
+          el.modControls.appendChild(box);
+          const doneBtn = document.createElement('button');
+          doneBtn.type = 'button';
+          doneBtn.className = 'btn btn-sm btn-primary';
+          doneBtn.textContent = 'Xong lượt';
+          doneBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { done: true }));
+          el.modControls.appendChild(doneBtn);
+        } else {
+          el.modDesc.textContent = 'Chạm vào ghế 2 người chơi khác trên bàn để kiểm tra họ Cùng phe hay Khác phe:';
+          const pickedNames = multiSelectIds.map((id) => getPlayerName(id)).join(' & ');
+          const row = document.createElement('div');
+          row.className = 'ww-hub-btn-row';
+          const scanBtn = document.createElement('button');
+          scanBtn.type = 'button';
+          scanBtn.className = 'btn btn-sm btn-primary';
+          scanBtn.disabled = multiSelectIds.length !== 2;
+          scanBtn.textContent =
+            multiSelectIds.length === 2
+              ? `🕵️ Kiểm tra ${pickedNames}`
+              : `Đã chọn ${multiSelectIds.length}/2 người`;
+          scanBtn.addEventListener('click', () =>
+            ctx.emitAck('ww:nightAction', { targetIds: multiSelectIds.slice() }),
+          );
+          row.appendChild(scanBtn);
+          const skipBtn = document.createElement('button');
+          skipBtn.type = 'button';
+          skipBtn.className = 'btn btn-sm btn-ghost';
+          skipBtn.textContent = 'Bỏ qua';
+          skipBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { skip: true }));
+          row.appendChild(skipBtn);
+          el.modControls.appendChild(row);
+        }
+      } else {
+        el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Thám Tử.';
+      }
+      return;
+    }
+
+    if (phase === 'WW_NIGHT_MEDIUM') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🧙‍♀️ Gọi Đồng Bóng`;
+      const ms = nv.mediumSection;
+      if (ms && !ms.done) {
+        if (ms.result) {
+          el.modDesc.textContent = 'Hồn ma trả lời vai trò thật của người đã khuất:';
+          const box = document.createElement('div');
+          box.className = 'ww-inspect-result';
+          box.innerHTML = `<strong>${escapeHtml(ms.result.targetName)}</strong> từng là <strong>${ms.result.roleIcon} ${escapeHtml(ms.result.roleName)}</strong>`;
+          el.modControls.appendChild(box);
+          const doneBtn = document.createElement('button');
+          doneBtn.type = 'button';
+          doneBtn.className = 'btn btn-sm btn-primary';
+          doneBtn.textContent = 'Xong lượt';
+          doneBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { done: true }));
+          el.modControls.appendChild(doneBtn);
+        } else {
+          el.modDesc.textContent = 'Bấm vào ghế 1 người đã chết (💀) trên bàn để soi chính xác vai trò thật của họ:';
+          const row = document.createElement('div');
+          row.className = 'ww-hub-btn-row';
+          const skipBtn = document.createElement('button');
+          skipBtn.type = 'button';
+          skipBtn.className = 'btn btn-sm btn-ghost';
+          skipBtn.textContent = 'Bỏ qua';
+          skipBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { skip: true }));
+          row.appendChild(skipBtn);
+          el.modControls.appendChild(row);
+        }
+      } else {
+        el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Đồng Bóng.';
+      }
+      return;
+    }
+
     if (phase === 'WW_NIGHT_WITCH') {
       el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🧪 Gọi Phù thủy`;
       const ws = nv.witchSection;
       if (ws && !ws.done) {
-        const victim = ws.victimId ? getPlayerById(state, ws.victimId) : null;
+        const victimIds = Array.isArray(ws.victimIds) && ws.victimIds.length > 0 ? ws.victimIds : ws.victimId ? [ws.victimId] : [];
+        if (witchSaveSelected && !victimIds.includes(witchSaveTargetId)) {
+          witchSaveSelected = false;
+          witchSaveTargetId = '';
+        }
         const poisonTarget = witchPoisonSelected ? getPlayerById(state, witchPoisonSelected) : null;
         el.modDesc.textContent = ws.poisonPotionLeft
           ? 'Được dùng cả bình Cứu & bình Độc cùng đêm. Chạm vào ghế trên bàn để chọn người ném bình Độc.'
@@ -1025,20 +1554,31 @@
         box.className = 'ww-witch-box';
 
         const saveBlock = document.createElement('div');
-        saveBlock.className = 'ww-witch-row';
+        saveBlock.className = 'ww-witch-row ww-hub-btn-row';
         if (ws.savePotionLeft) {
-          if (victim) {
-            const saveBtn = document.createElement('button');
-            saveBtn.type = 'button';
-            saveBtn.className = `btn btn-sm ${witchSaveSelected ? 'btn-success' : 'btn-secondary'}`;
-            saveBtn.textContent = witchSaveSelected
-              ? `💚 Đang chọn CỨU ${victim.name} (Bấm để hủy)`
-              : `💚 Dùng bình Cứu cho ${victim.name}${victim.isSelf ? ' (Chính bạn!)' : ''}`;
-            saveBtn.addEventListener('click', () => {
-              witchSaveSelected = !witchSaveSelected;
-              renderCenterHub(state);
+          if (victimIds.length > 0) {
+            victimIds.forEach((vid) => {
+              const victim = getPlayerById(state, vid);
+              if (!victim) return;
+              const isPicked = witchSaveSelected && witchSaveTargetId === vid;
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = `btn btn-sm ${isPicked ? 'btn-success' : 'btn-secondary'}`;
+              saveBtn.textContent = isPicked
+                ? `💚 Đang chọn CỨU ${victim.name} (Bấm để hủy)`
+                : `💚 Dùng bình Cứu cho ${victim.name}${victim.isSelf ? ' (Chính bạn!)' : ''}`;
+              saveBtn.addEventListener('click', () => {
+                if (isPicked) {
+                  witchSaveSelected = false;
+                  witchSaveTargetId = '';
+                } else {
+                  witchSaveSelected = true;
+                  witchSaveTargetId = vid;
+                }
+                renderCenterHub(state);
+              });
+              saveBlock.appendChild(saveBtn);
             });
-            saveBlock.appendChild(saveBtn);
           } else {
             saveBlock.innerHTML =
               '<span class="hint">💚 Bình Cứu (còn 1): Đêm nay không có ai bị Sói cắn.</span>';
@@ -1081,7 +1621,8 @@
         confirmBtn.textContent = 'Xác nhận lượt Phù thủy';
         confirmBtn.addEventListener('click', () => {
           ctx.emitAck('ww:nightAction', {
-            save: Boolean(witchSaveSelected && victim && ws.savePotionLeft),
+            save: Boolean(witchSaveSelected && witchSaveTargetId && ws.savePotionLeft),
+            saveTargetId: witchSaveSelected ? witchSaveTargetId : null,
             poisonTargetId: witchPoisonSelected || null,
           });
         });
@@ -1089,6 +1630,56 @@
         el.modControls.appendChild(box);
       } else {
         el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Phù thủy.';
+      }
+      return;
+    }
+
+    if (phase === 'WW_NIGHT_SERIAL_KILLER') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🔪 Gọi Sát Nhân Hàng Loạt`;
+      if (nv.skSection && !nv.skSection.done) {
+        el.modDesc.textContent = 'Bấm vào ghế 1 người chơi trên bàn để hạ sát trong đêm nay (hoặc bỏ qua):';
+        const row = document.createElement('div');
+        row.className = 'ww-hub-btn-row';
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'btn btn-sm btn-ghost';
+        skipBtn.textContent = 'Bỏ qua đêm nay';
+        skipBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { skip: true }));
+        row.appendChild(skipBtn);
+        el.modControls.appendChild(row);
+      } else {
+        el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Sát Nhân Hàng Loạt.';
+      }
+      return;
+    }
+
+    if (phase === 'WW_NIGHT_ARSONIST') {
+      el.modTitle.textContent = `🌙 Đêm ${state.nightNumber} — 🔥 Gọi Kẻ Phóng Hỏa`;
+      const as = nv.arsonSection;
+      if (as && !as.done) {
+        const dousedCount = (as.dousedIds || []).length;
+        el.modDesc.textContent = dousedCount > 0
+          ? `Đang có ${dousedCount} người dính xăng (nhãn ⛽). Chạm ghế trên bàn để tưới xăng thêm hoặc bấm Châm lửa thiêu tất cả!`
+          : 'Chạm vào ghế 1 người chơi trên bàn để tưới xăng (đêm sau có thể châm lửa thiêu hàng loạt).';
+        const row = document.createElement('div');
+        row.className = 'ww-hub-btn-row';
+        if (dousedCount > 0) {
+          const igniteBtn = document.createElement('button');
+          igniteBtn.type = 'button';
+          igniteBtn.className = 'btn btn-sm btn-danger';
+          igniteBtn.textContent = `🔥 Châm lửa thiêu ${dousedCount} người`;
+          igniteBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { action: 'IGNITE' }));
+          row.appendChild(igniteBtn);
+        }
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'btn btn-sm btn-ghost';
+        skipBtn.textContent = 'Bỏ qua';
+        skipBtn.addEventListener('click', () => ctx.emitAck('ww:nightAction', { skip: true }));
+        row.appendChild(skipBtn);
+        el.modControls.appendChild(row);
+      } else {
+        el.modDesc.textContent = 'Cả làng đang ngủ... Quản trò đang gọi Kẻ Phóng Hỏa.';
       }
       return;
     }
@@ -1169,6 +1760,7 @@
         wrap.appendChild(stopBtn);
       }
       el.modControls.appendChild(wrap);
+      appendMayorRevealButton(state);
       return;
     }
 
@@ -1225,10 +1817,11 @@
         }
         row.appendChild(confirmBtn);
         el.modControls.appendChild(row);
+        appendMayorRevealButton(state);
 
         const progressHint = document.createElement('div');
         progressHint.className = 'hint';
-        progressHint.textContent = `Đã chốt: ${lockedIds.length}/${state.aliveCount} người sống (Đủ ${majorityNeeded} phiếu chốt cùng lựa chọn >50% sẽ qua lượt ngay)`;
+        progressHint.textContent = `Đã chốt: ${lockedIds.length}/${state.aliveCount} người (Cần ${majorityNeeded} trọng số phiếu đồng thuận >50% sẽ qua lượt ngay)`;
         el.modControls.appendChild(progressHint);
       } else {
         el.modDesc.textContent = 'Bạn đã chết — đang chờ những người còn sống bỏ phiếu treo cổ.';
@@ -1263,18 +1856,18 @@
     const targetCfg = getActiveTargetConfig(state);
     const canTargetSelf = Boolean(targetCfg && targetCfg.allowSelf && targetCfg.ids.has(state.myPlayerId));
     const nv = state.nightView || {};
-    const bittenVictimId =
-      (nv.cursedSection && nv.cursedSection.victimId) ||
-      (nv.witchSection && nv.witchSection.victimId) ||
-      null;
-    const isBitten = bittenVictimId === state.myPlayerId;
+    const bittenSet = getVisibleBittenIds(nv);
+    const isBitten = bittenSet.has(state.myPlayerId);
     const isWolf = Boolean(ms.wolfTeammates && ms.wolfTeammates.length > 0);
+    const isMultiSelectedSelf =
+      state.phase === 'WW_NIGHT_CUPID' && multiSelectIds.includes(state.myPlayerId);
 
     el.selfSeat.dataset.fxAnchor = state.myPlayerId;
     el.selfSeat.className = [
       'ww-self-seat',
       isWolf ? 'is-wolf-mate' : '',
       isBitten ? 'is-bitten-victim' : '',
+      isMultiSelectedSelf ? 'is-selected' : '',
       ms.alive ? '' : 'dead',
       canTargetSelf ? `is-targetable ${targetCfg.cls}` : '',
     ]
@@ -1321,6 +1914,12 @@
     const selfBadgesEl = document.getElementById('ww-self-badges');
     if (selfBadgesEl) {
       const b = [];
+      if (ms.role === 'MAYOR' && ms.mayorRevealed) {
+        b.push('<span class="ww-seat-pill mayor">👑 Phiếu x2</span>');
+      }
+      if (ms.loverPartner) {
+        b.push(`<span class="ww-seat-pill lover">💘 Yêu: ${escapeHtml(ms.loverPartner.name)}</span>`);
+      }
       if (isBitten) b.push('<span class="ww-seat-pill wolf">🩸 Bạn bị Sói cắn!</span>');
       if (me.dayVotesReceived > 0) {
         b.push(`<span class="ww-seat-pill vote">🗳️ ${me.dayVotesReceived} phiếu</span>`);
@@ -1330,7 +1929,7 @@
           me.dayVoteTargetId === 'SKIP'
             ? 'Bỏ qua'
             : (getPlayerById(state, me.dayVoteTargetId) || {}).name || '';
-        const locked = (state.dayView && state.dayView.dayVoteLockedIds || []).includes(me.id);
+        const locked = ((state.dayView && state.dayView.dayVoteLockedIds) || []).includes(me.id);
         b.push(`<span class="ww-seat-vote-target">${locked ? '🔒' : '⏳'} Vote: ${escapeHtml(tName)}</span>`);
       }
       selfBadgesEl.innerHTML = b.join('');
@@ -1343,7 +1942,17 @@
         '<div class="ww-secret-hidden">🙈 Thẻ vai trò đang được ẩn (Bấm nút trên để hiện lại)</div>';
     } else {
       const extras = [];
-      if (ms.wasConverted) extras.push('🩸 Bạn đã bị Sói Nguyền biến thành Ma Sói!');
+      if (ms.wasConverted) extras.push('🩸 Bạn đã biến thành Ma Sói!');
+      if (ms.doppelCopiedFromId) {
+        extras.push(`🪞 Đã sao chép vai trò từ ${getPlayerName(ms.doppelCopiedFromId)}`);
+      }
+      if (ms.loverPartner) {
+        extras.push(
+          ms.loverPartner.crossFaction
+            ? `💘 Cặp Đôi KHÁC PHE với ${ms.loverPartner.name} (Thắng nếu 2 người sống cuối cùng)`
+            : `💘 Cặp Đôi với ${ms.loverPartner.name} (1 chết người kia chết theo)`,
+        );
+      }
       if (ms.role === 'WITCH') {
         extras.push(`💚 Bình Cứu: ${ms.savePotionLeft ? 'Còn 1' : 'Đã dùng'}`);
         extras.push(`☠️ Bình Độc: ${ms.poisonPotionLeft ? 'Còn 1' : 'Đã dùng'}`);
@@ -1351,10 +1960,24 @@
       if (ms.role === 'CURSED_WOLF') {
         extras.push(`🩸 Quyền Nguyền: ${ms.cursedUsed ? 'Đã dùng' : 'Còn 1 lần'}`);
       }
+      if (ms.role === 'ELDER') {
+        extras.push(`🛡️ Giáp chống Sói: ${ms.elderArmor ? 'Còn 1 lần' : 'Đã vỡ'}`);
+      }
+      if (ms.role === 'MAYOR') {
+        extras.push(`👑 Công khai x2: ${ms.mayorRevealed ? 'Đã công khai' : 'Chưa dùng'}`);
+      }
+      if (ms.role === 'DOPPELGANGER' && ms.doppelTargetId) {
+        extras.push(`🪞 Đang nhắm sao chép: ${getPlayerName(ms.doppelTargetId)}`);
+      }
+      if (ms.role === 'ARSONIST') {
+        extras.push(`⛽ Đã tưới xăng: ${(ms.dousedIds || []).length} người`);
+      }
+
+      const displayTeam = ms.loverPartner && ms.loverPartner.crossFaction ? 'LOVERS' : rDef.team;
       cardEl.innerHTML = `
         <div class="ww-role-card-head">
           <span class="ww-role-card-title" style="color:${rDef.color}">${rDef.icon} ${escapeHtml(rDef.name)}</span>
-          <span class="ww-team-pill team-${rDef.team}">${teamLabel(rDef.team)}</span>
+          <span class="ww-team-pill team-${displayTeam}">${teamLabel(displayTeam)}</span>
         </div>
         <div class="role-card-desc">${escapeHtml(rDef.shortDesc)}</div>
         ${extras.length ? `<div class="ww-self-extras">${extras.map((t) => `<span>${escapeHtml(t)}</span>`).join('')}</div>` : ''}
@@ -1395,11 +2018,15 @@
         <strong>🔍 Nhật ký soi của bạn:</strong>
         <ul>
           ${ms.inspectHistory
-            .map((h) =>
-              h.roleName
-                ? `<li>Đêm ${h.night}: <strong>${escapeHtml(h.targetName)}</strong> → ${h.roleIcon} ${escapeHtml(h.roleName)}</li>`
-                : `<li>Đêm ${h.night}: <strong>${escapeHtml(h.targetName)}</strong> → ${escapeHtml(h.teamLabel)}</li>`,
-            )
+            .map((h) => {
+              if (h.type === 'DETECTIVE' || Array.isArray(h.targetNames)) {
+                return `<li>Đêm ${h.night}: <strong>${escapeHtml((h.targetNames || []).join(' & '))}</strong> → ${escapeHtml(h.resultLabel || '')}</li>`;
+              }
+              if (h.roleName) {
+                return `<li>Đêm ${h.night}: <strong>${escapeHtml(h.targetName)}</strong> → ${h.roleIcon} ${escapeHtml(h.roleName)}</li>`;
+              }
+              return `<li>Đêm ${h.night}: <strong>${escapeHtml(h.targetName)}</strong> → ${escapeHtml(h.teamLabel || '')}</li>`;
+            })
             .join('')}
         </ul>
       `;
@@ -1450,13 +2077,14 @@
     if (!state || !state.chat) return;
     if (state.code !== lastRoomCode) {
       lastRoomCode = state.code;
-      seenChatCounts = { village: 0, wolves: 0, dead: 0 };
+      seenChatCounts = { village: 0, wolves: 0, lovers: 0, dead: 0 };
       seenBubbleMsgIds.clear();
       chatBubblesSeeded = false;
     }
     const curCounts = {
       village: (state.chat.village || []).length,
       wolves: (state.chat.wolves || []).length,
+      lovers: (state.chat.lovers || []).length,
       dead: (state.chat.dead || []).length,
     };
     if (chatOpen) {
@@ -1465,6 +2093,7 @@
     const unread =
       Math.max(0, curCounts.village - seenChatCounts.village) +
       Math.max(0, curCounts.wolves - seenChatCounts.wolves) +
+      Math.max(0, curCounts.lovers - seenChatCounts.lovers) +
       Math.max(0, curCounts.dead - seenChatCounts.dead);
 
     const badge = document.getElementById('ww-chat-badge');
@@ -1479,6 +2108,7 @@
     const channels = [
       { key: 'village', tone: 'table', list: state.chat.village || [] },
       { key: 'wolves', tone: 'wolves', list: Array.isArray(state.chat.wolves) ? state.chat.wolves : [] },
+      { key: 'lovers', tone: 'lovers', list: Array.isArray(state.chat.lovers) ? state.chat.lovers : [] },
       { key: 'dead', tone: 'dead', list: Array.isArray(state.chat.dead) ? state.chat.dead : [] },
     ];
 
@@ -1529,8 +2159,10 @@
     if (!chatOpen) return;
 
     const hasWolves = Array.isArray(state.chat.wolves);
+    const hasLovers = Array.isArray(state.chat.lovers);
     const hasDead = Array.isArray(state.chat.dead);
     if (activeChatChannel === 'wolves' && !hasWolves) activeChatChannel = 'village';
+    if (activeChatChannel === 'lovers' && !hasLovers) activeChatChannel = 'village';
     if (activeChatChannel === 'dead' && !hasDead) activeChatChannel = 'village';
 
     seenChatCounts[activeChatChannel] = getAvailableChatMessages(state, activeChatChannel).length;
@@ -1539,7 +2171,11 @@
     const tabsEl = document.getElementById('chat-tabs');
     tabsEl.querySelectorAll('button[data-channel]').forEach((btn) => {
       const ch = btn.dataset.channel;
-      const visible = ch === 'village' || (ch === 'wolves' && hasWolves) || (ch === 'dead' && hasDead);
+      const visible =
+        ch === 'village' ||
+        (ch === 'wolves' && hasWolves) ||
+        (ch === 'lovers' && hasLovers) ||
+        (ch === 'dead' && hasDead);
       btn.classList.toggle('hidden', !visible);
       btn.classList.toggle('active', ch === activeChatChannel);
     });
@@ -1662,7 +2298,7 @@
     viewId: 'view-werewolf',
     lobbyContainerId: 'lobby-config-werewolf',
     rulesContentId: 'rules-content-werewolf',
-    rulesTabLabel: '🐺 Ma Sói (11 Nhân vật)',
+    rulesTabLabel: '🐺 Ma Sói (23 Nhân vật)',
     phaseDurationsMs: WW_PHASE_DURATIONS_MS,
     init,
     renderLobby,

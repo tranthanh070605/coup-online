@@ -10,7 +10,10 @@ const {
   WW_DEFAULT_TIMERS_MS,
   WW_REACTIONS,
   WW_REACTION_COOLDOWN_MS,
+  WW_PRESET_PACKS,
+  WW_RECOMMENDATION_GUIDES,
   isWolfRole,
+  isBitingWolfRole,
   normalizeRoleCounts,
   getRecommendedRoleCounts,
   createDefaultWWConfig,
@@ -46,10 +49,6 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     INSPECT_READ_MS: timersOverride.INSPECT_READ_MS ?? WW_DEFAULT_TIMERS_MS.INSPECT_READ_MS,
   };
 
-  function getWW(room) {
-    return room.ww;
-  }
-
   function getPlayer(room, playerId) {
     return room.players.find((p) => p.id === playerId) || null;
   }
@@ -66,16 +65,56 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     });
   }
 
+  function getDeadPlayers(room) {
+    if (!room.ww) return [];
+    return room.players.filter((p) => {
+      const ps = room.ww.playerState[p.id];
+      return ps && !ps.alive;
+    });
+  }
+
+  function getBaseFaction(roleId) {
+    const def = WW_ROLES[roleId];
+    if (!def) return WW_TEAMS.VILLAGE;
+    if (def.team === WW_TEAMS.WOLF) return WW_TEAMS.WOLF;
+    if (def.team === WW_TEAMS.VILLAGE) return WW_TEAMS.VILLAGE;
+    return roleId;
+  }
+
+  function isLoverPlayer(room, playerId) {
+    return Boolean(room.ww && Array.isArray(room.ww.lovers) && room.ww.lovers.includes(playerId));
+  }
+
+  function isCrossFactionLovers(room) {
+    const ww = room.ww;
+    if (!ww || !Array.isArray(ww.lovers) || ww.lovers.length !== 2) return false;
+    const ps1 = getPState(room, ww.lovers[0]);
+    const ps2 = getPState(room, ww.lovers[1]);
+    if (!ps1 || !ps2) return false;
+    return getBaseFaction(ps1.role) !== getBaseFaction(ps2.role);
+  }
+
+  function getDetectiveTeamKey(roleId) {
+    return getBaseFaction(roleId);
+  }
+
+  function getDayVoteWeight(room, playerId) {
+    const ps = getPState(room, playerId);
+    if (!ps || !ps.alive) return 0;
+    if (ps.role === 'MAYOR' && ps.mayorRevealed) return 2;
+    return 1;
+  }
+
   function pushFx(room, type, payload = {}, audience = { scope: 'ALL' }) {
     pushFxEvent(
       room,
       type,
       { ...payload, _audience: audience },
-      { maxSize: 32, seqKey: '_wwFxSeq', listKey: '_wwFxEvents' },
+      { maxSize: 40, seqKey: '_wwFxSeq', listKey: '_wwFxEvents' },
     );
   }
 
-  function sanitizeFxEventsForPlayer(room, viewerPlayerId, viewerIsWolf, isGameOver) {
+  function sanitizeFxEventsForPlayer(room, viewerPlayerId, viewerIsWolf, viewerIsLover, isGameOver) {
     const list = Array.isArray(room._wwFxEvents) ? room._wwFxEvents : [];
     const out = [];
     for (const ev of list) {
@@ -86,6 +125,8 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         allowed = true;
       } else if (aud.scope === 'WOLVES') {
         allowed = Boolean(viewerIsWolf || isGameOver);
+      } else if (aud.scope === 'LOVERS') {
+        allowed = Boolean(viewerIsLover || isGameOver);
       } else if (aud.scope === 'PLAYER') {
         allowed = aud.playerId === viewerPlayerId;
       }
@@ -214,8 +255,11 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       room.wwConfig = createDefaultWWConfig(room.players.length);
       return;
     }
+    if (!room.wwConfig.presetPack || !WW_PRESET_PACKS[room.wwConfig.presetPack]) {
+      room.wwConfig.presetPack = 'classic';
+    }
     if (room.wwConfig.mode === 'recommended') {
-      room.wwConfig.roleCounts = getRecommendedRoleCounts(room.players.length);
+      room.wwConfig.roleCounts = getRecommendedRoleCounts(room.players.length, room.wwConfig.presetPack);
     }
   }
 
@@ -230,9 +274,16 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       room.wwConfig = createDefaultWWConfig(room.players.length);
     }
 
-    if (patch.useRecommended === true || patch.mode === 'recommended') {
+    if (patch.presetPack && WW_PRESET_PACKS[patch.presetPack]) {
+      room.wwConfig.presetPack = patch.presetPack;
       room.wwConfig.mode = 'recommended';
-      room.wwConfig.roleCounts = getRecommendedRoleCounts(room.players.length);
+      room.wwConfig.roleCounts = getRecommendedRoleCounts(room.players.length, patch.presetPack);
+    } else if (patch.useRecommended === true || patch.mode === 'recommended') {
+      room.wwConfig.mode = 'recommended';
+      room.wwConfig.roleCounts = getRecommendedRoleCounts(
+        room.players.length,
+        room.wwConfig.presetPack || 'classic',
+      );
     } else if (patch.mode === 'custom') {
       room.wwConfig.mode = 'custom';
     }
@@ -302,6 +353,11 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         poisonPotionLeft: roleId === 'WITCH',
         cursedUsed: false,
         wasConverted: false,
+        elderArmor: roleId === 'ELDER',
+        mayorRevealed: false,
+        doppelTargetId: null,
+        doppelCopiedFromId: null,
+        dousedIds: [],
         inspectHistory: [],
       };
     });
@@ -312,6 +368,8 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       initialRoleCounts: counts,
       playerState,
       revealReadyIds: [],
+      lovers: null,
+      wolfDoubleKillNextNight: false,
       nightData: null,
       dayData: null,
       hunterQueue: [],
@@ -325,6 +383,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       chat: {
         village: [],
         wolves: [],
+        lovers: [],
         dead: [],
       },
       timerEndsAt: null,
@@ -350,7 +409,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     );
     pushChatMessage(room, 'wolves', {
       system: true,
-      text: '🐺 Đây là kênh chat KÍN của Phe Sói. Chỉ các Sói mới đọc và nhắn được tại đây.',
+      text: '🐺 Đây là kênh chat KÍN của Phe Sói. Chỉ các thành viên Phe Sói mới đọc và nhắn được tại đây.',
     });
 
     scheduleTimeout(room, timers.ROLE_REVEAL, () => {
@@ -406,22 +465,102 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     const ww = room.ww;
     if (!ww) return false;
     const alive = getAlivePlayers(room);
-    const aliveWolves = alive.filter((p) => isWolfRole(ww.playerState[p.id].role));
-    const aliveNonWolves = alive.filter((p) => !isWolfRole(ww.playerState[p.id].role));
 
-    if (aliveWolves.length === 0) {
+    if (alive.length === 0) {
       finishGame(
         room,
-        WW_TEAMS.VILLAGE,
-        room.players
-          .filter((p) => ww.playerState[p.id].role !== 'FOOL' && !isWolfRole(ww.playerState[p.id].role))
-          .map((p) => p.id),
-        '🎉 Toàn bộ Ma Sói đã bị tiêu diệt — Phe Dân giành chiến thắng!',
+        WW_TEAMS.NEUTRAL,
+        [],
+        '💀 Toàn bộ ngôi làng đã tử nạn — không có phe nào giành chiến thắng!',
       );
       return true;
     }
 
-    if (aliveWolves.length >= aliveNonWolves.length) {
+    // 1. Cross-faction Lovers win if they are the final 2 survivors
+    if (isCrossFactionLovers(room)) {
+      const l1 = getPState(room, ww.lovers[0]);
+      const l2 = getPState(room, ww.lovers[1]);
+      if (l1 && l2 && l1.alive && l2.alive && alive.length === 2) {
+        const p1 = getPlayer(room, ww.lovers[0]);
+        const p2 = getPlayer(room, ww.lovers[1]);
+        finishGame(
+          room,
+          WW_TEAMS.LOVERS,
+          ww.lovers.slice(),
+          `💘 Cặp Đôi khác phe (${p1 ? p1.name : ''} & ${p2 ? p2.name : ''}) sống sót cuối cùng và giành chiến thắng!`,
+        );
+        return true;
+      }
+    }
+
+    const alivePackWolves = alive.filter((p) => isBitingWolfRole(ww.playerState[p.id].role));
+    const aliveWolfTeam = alive.filter((p) => isWolfRole(ww.playerState[p.id].role));
+    const aliveNonWolfTeam = alive.filter((p) => !isWolfRole(ww.playerState[p.id].role));
+    const aliveSKs = alive.filter((p) => ww.playerState[p.id].role === 'SERIAL_KILLER');
+    const aliveArsonists = alive.filter((p) => ww.playerState[p.id].role === 'ARSONIST');
+
+    // 2. Serial Killer solo win
+    if (aliveSKs.length > 0) {
+      const onlySKs = alive.length === aliveSKs.length;
+      const otherPlayer = alive.length === 2 ? alive.find((p) => ww.playerState[p.id].role !== 'SERIAL_KILLER') : null;
+      const otherIsRevealedMayor = otherPlayer && ww.playerState[otherPlayer.id].role === 'MAYOR' && ww.playerState[otherPlayer.id].mayorRevealed;
+      const sk1v1Win =
+        alive.length === 2 &&
+        aliveSKs.length === 1 &&
+        alivePackWolves.length === 0 &&
+        aliveArsonists.length === 0 &&
+        !otherIsRevealedMayor;
+      if (onlySKs || sk1v1Win) {
+        finishGame(
+          room,
+          WW_TEAMS.SERIAL_KILLER,
+          aliveSKs.map((p) => p.id),
+          `🔪 Sát Nhân Hàng Loạt (${aliveSKs.map((p) => p.name).join(', ')}) đã thống trị bóng đêm và giành chiến thắng!`,
+        );
+        return true;
+      }
+    }
+
+    // 3. Arsonist solo win
+    if (aliveArsonists.length > 0) {
+      const onlyArs = alive.length === aliveArsonists.length;
+      const otherPlayer = alive.length === 2 ? alive.find((p) => ww.playerState[p.id].role !== 'ARSONIST') : null;
+      const otherIsRevealedMayor = otherPlayer && ww.playerState[otherPlayer.id].role === 'MAYOR' && ww.playerState[otherPlayer.id].mayorRevealed;
+      const ars1v1Win =
+        alive.length === 2 &&
+        aliveArsonists.length === 1 &&
+        alivePackWolves.length === 0 &&
+        aliveSKs.length === 0 &&
+        !otherIsRevealedMayor;
+      if (onlyArs || ars1v1Win) {
+        finishGame(
+          room,
+          WW_TEAMS.ARSONIST,
+          aliveArsonists.map((p) => p.id),
+          `🔥 Kẻ Phóng Hỏa (${aliveArsonists.map((p) => p.name).join(', ')}) đã thiêu rụi cả làng và giành chiến thắng!`,
+        );
+        return true;
+      }
+    }
+
+    // 4. Village win (all biting wolves + lethal 3rd parties eliminated)
+    if (alivePackWolves.length === 0 && aliveSKs.length === 0 && aliveArsonists.length === 0) {
+      finishGame(
+        room,
+        WW_TEAMS.VILLAGE,
+        room.players
+          .filter((p) => {
+            const roleId = ww.playerState[p.id].role;
+            return (WW_ROLES[roleId] && WW_ROLES[roleId].team === WW_TEAMS.VILLAGE) || roleId === 'DOPPELGANGER';
+          })
+          .map((p) => p.id),
+        '🎉 Toàn bộ mối đe dọa (Ma Sói & sát thủ) đã bị tiêu diệt — Phe Dân giành chiến thắng!',
+      );
+      return true;
+    }
+
+    // 5. Wolf win (only when lethal 3rd parties are gone and Wolf team >= non-Wolf team)
+    if (alivePackWolves.length > 0 && aliveSKs.length === 0 && aliveArsonists.length === 0 && aliveWolfTeam.length >= aliveNonWolfTeam.length) {
       finishGame(
         room,
         WW_TEAMS.WOLF,
@@ -452,7 +591,6 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
   }
 
   function markDead(room, playerId) {
-    const ww = room.ww;
     const player = getPlayer(room, playerId);
     const ps = getPState(room, playerId);
     if (!player || !ps || !ps.alive) return false;
@@ -464,6 +602,94 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     return true;
   }
 
+  function transformDoppelganger(room, doppelId, deadTargetId) {
+    const ww = room.ww;
+    const dPlayer = getPlayer(room, doppelId);
+    const dPs = getPState(room, doppelId);
+    const targetPs = getPState(room, deadTargetId);
+    if (!dPlayer || !dPs || !dPs.alive || dPs.role !== 'DOPPELGANGER' || !targetPs) return;
+
+    const newRole = targetPs.role === 'DOPPELGANGER' ? 'VILLAGER' : targetPs.role;
+    dPs.role = newRole;
+    dPs.doppelTargetId = null;
+    dPs.doppelCopiedFromId = deadTargetId;
+    dPs.savePotionLeft = newRole === 'WITCH';
+    dPs.poisonPotionLeft = newRole === 'WITCH';
+    dPs.cursedUsed = false;
+    dPs.elderArmor = newRole === 'ELDER';
+    dPs.mayorRevealed = false;
+    dPs.dousedIds = [];
+
+    const roleDef = WW_ROLES[newRole];
+    if (isWolfRole(newRole)) {
+      pushChatMessage(room, 'wolves', {
+        system: true,
+        text: `🪞 ${dPlayer.name} (Nhân Bản) đã sao chép vai ${roleDef.icon} ${roleDef.name} và gia nhập Phe Sói!`,
+      });
+    }
+    pushFx(
+      room,
+      'WW_DOPPEL_TRANSFORM',
+      { playerId: doppelId, newRole, roleName: roleDef.name, roleIcon: roleDef.icon },
+      { scope: 'PLAYER', playerId: doppelId },
+    );
+  }
+
+  function killPlayersAndCascade(room, initialDeadIds) {
+    const ww = room.ww;
+    const queue = Array.isArray(initialDeadIds) ? initialDeadIds.slice() : [];
+    const processed = new Set();
+    const allDeadIds = [];
+    const newlyDeadHunters = [];
+
+    while (queue.length > 0) {
+      const pid = queue.shift();
+      if (!pid || processed.has(pid)) continue;
+      const ps = getPState(room, pid);
+      if (!ps || !ps.alive) continue;
+      processed.add(pid);
+
+      if (!markDead(room, pid)) continue;
+      allDeadIds.push(pid);
+
+      if (ps.role === 'HUNTER') {
+        newlyDeadHunters.push(pid);
+      }
+
+      // Lover heartbreak cascade
+      if (Array.isArray(ww.lovers) && ww.lovers.includes(pid)) {
+        const partnerId = ww.lovers.find((id) => id !== pid);
+        const partner = partnerId ? getPlayer(room, partnerId) : null;
+        const partnerPs = partnerId ? getPState(room, partnerId) : null;
+        if (partner && partnerPs && partnerPs.alive && !processed.has(partnerId)) {
+          const deadPlayer = getPlayer(room, pid);
+          addLog(
+            room,
+            `💔 ${partner.name} quá đau buồn nên đã chết theo người yêu (${deadPlayer ? deadPlayer.name : ''})!`,
+            'danger',
+          );
+          pushFx(
+            room,
+            'WW_LOVER_HEARTBREAK',
+            { deadId: partnerId, ofId: pid },
+            { scope: 'ALL' },
+          );
+          queue.push(partnerId);
+        }
+      }
+
+      // Doppelganger copies dead idol
+      for (const p of room.players) {
+        const otherPs = getPState(room, p.id);
+        if (otherPs && otherPs.alive && otherPs.role === 'DOPPELGANGER' && otherPs.doppelTargetId === pid) {
+          transformDoppelganger(room, p.id, pid);
+        }
+      }
+    }
+
+    return { allDeadIds, newlyDeadHunters };
+  }
+
   // ---- Night Flow ----
   function startNight(room) {
     if (checkWinner(room)) return;
@@ -472,14 +698,24 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     ww.nightNumber += 1;
     ww.mutedPlayerId = null;
     ww.dayData = null;
+    const wolfKillLimit = ww.wolfDoubleKillNextNight ? 2 : 1;
+    ww.wolfDoubleKillNextNight = false;
+
     ww.nightData = {
       stepIndex: 0,
+      cupidDoneIds: [],
+      doppelDoneIds: [],
       guardTargetIds: [],
       guardSelections: {},
       guardDoneIds: [],
+      shamanTargetIds: [],
+      shamanDoneIds: [],
+      wolfKillLimit,
       wolfVotes: {},
+      wolfMultiVotes: {},
       wolfLockedIds: [],
       wolfTargetId: null,
+      wolfTargetIds: [],
       wolfTieBreak: false,
       wolfTieTargets: [],
       wolfNoKill: false,
@@ -490,50 +726,76 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       wolfSeerResults: {},
       seerDoneIds: [],
       seerResults: {},
+      detectiveDoneIds: [],
+      detectiveResults: {},
+      mediumDoneIds: [],
+      mediumResults: {},
       witchActions: {},
       witchDoneIds: [],
       witchSaved: false,
+      witchSavedIds: [],
       poisonedIds: [],
+      skTargetIds: [],
+      skDoneIds: [],
+      arsonDoneIds: [],
+      arsonIgniteBy: [],
       muteTargetId: null,
       muteDoneIds: [],
     };
     addLog(room, `🌙 Đêm thứ ${ww.nightNumber} buông xuống. Cả làng đi ngủ...`, 'system');
+    if (wolfKillLimit === 2) {
+      pushChatMessage(room, 'wolves', {
+        system: true,
+        text: '🐾 Sói Con đã hy sinh — đêm nay Bầy Sói được chọn cắn TỐI ĐA 2 người!',
+      });
+    }
     pushFx(room, 'WW_PHASE_NIGHT', { nightNumber: ww.nightNumber }, { scope: 'ALL' });
     enterNightStep(room, 0);
   }
 
   function getStepPhase(stepKey) {
     const map = {
+      CUPID: WW_PHASES.WW_NIGHT_CUPID,
+      DOPPELGANGER: WW_PHASES.WW_NIGHT_DOPPELGANGER,
       GUARD: WW_PHASES.WW_NIGHT_GUARD,
+      SHAMAN_WOLF: WW_PHASES.WW_NIGHT_SHAMAN_WOLF,
       WOLVES: WW_PHASES.WW_NIGHT_WOLVES,
       CURSED_WOLF: WW_PHASES.WW_NIGHT_CURSED_WOLF,
       WOLF_SEER: WW_PHASES.WW_NIGHT_WOLF_SEER,
       SEER: WW_PHASES.WW_NIGHT_SEER,
+      DETECTIVE: WW_PHASES.WW_NIGHT_DETECTIVE,
+      MEDIUM: WW_PHASES.WW_NIGHT_MEDIUM,
       WITCH: WW_PHASES.WW_NIGHT_WITCH,
+      SERIAL_KILLER: WW_PHASES.WW_NIGHT_SERIAL_KILLER,
+      ARSONIST: WW_PHASES.WW_NIGHT_ARSONIST,
       MUTE_WITCH: WW_PHASES.WW_NIGHT_MUTE_WITCH,
     };
     return map[stepKey];
   }
 
   function hasRoleInGame(room, stepKey) {
-    const init = room.ww.initialRoleCounts;
-    if (stepKey === 'WOLVES') {
-      return (
-        (init.WEREWOLF || 0) +
-          (init.WOLF_SEER || 0) +
-          (init.CURSED_WOLF || 0) +
-          (init.STEALTH_WOLF || 0) >
-        0
-      );
+    const ww = room.ww;
+    const init = ww.initialRoleCounts;
+    const alive = getAlivePlayers(room);
+
+    if (stepKey === 'CUPID' || stepKey === 'DOPPELGANGER') {
+      return ww.nightNumber === 1 && (init[stepKey] || 0) > 0;
     }
-    return (init[stepKey] || 0) > 0;
+    if (stepKey === 'MEDIUM') {
+      return ww.nightNumber >= 2 && getDeadPlayers(room).length > 0 && ((init.MEDIUM || 0) > 0 || alive.some((p) => ww.playerState[p.id].role === 'MEDIUM'));
+    }
+    if (stepKey === 'WOLVES') {
+      const hasInitBiter = WW_ROLE_LIST.some((r) => isBitingWolfRole(r) && (init[r] || 0) > 0);
+      return hasInitBiter || alive.some((p) => isBitingWolfRole(ww.playerState[p.id].role));
+    }
+    return (init[stepKey] || 0) > 0 || alive.some((p) => ww.playerState[p.id].role === stepKey);
   }
 
   function getEligibleStepActors(room, stepKey) {
     const ww = room.ww;
     const alive = getAlivePlayers(room);
     if (stepKey === 'WOLVES') {
-      return alive.filter((p) => isWolfRole(ww.playerState[p.id].role)).map((p) => p.id);
+      return alive.filter((p) => isBitingWolfRole(ww.playerState[p.id].role)).map((p) => p.id);
     }
     if (stepKey === 'CURSED_WOLF') {
       return alive
@@ -563,7 +825,6 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     }
     const waitMs = timers.MIN_MASK - elapsed;
     ww._stepSeq += 1;
-    // Keep existing timerEndsAt on client bar so timing stays opaque
     scheduleTimeout(room, waitMs, nextFn, false);
   }
 
@@ -651,64 +912,151 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     enterNightStep(room, idx + 1);
   }
 
-  function getUnblockedWolfVictimId(room) {
+  function getUnblockedWolfVictimIds(room) {
     const nd = room.ww.nightData;
-    if (!nd || !nd.wolfTargetId) return null;
-    if (nd.guardTargetIds.includes(nd.wolfTargetId)) return null;
-    return nd.wolfTargetId;
+    if (!nd || !Array.isArray(nd.wolfTargetIds) || nd.wolfTargetIds.length === 0) return [];
+    return nd.wolfTargetIds.filter((tid) => !nd.guardTargetIds.includes(tid));
+  }
+
+  function getUnblockedWolfVictimId(room) {
+    return getUnblockedWolfVictimIds(room)[0] || null;
+  }
+
+  function getWitchVisibleVictimIds(room) {
+    const nd = room.ww.nightData;
+    if (!nd || !Array.isArray(nd.wolfTargetIds) || nd.wolfTargetIds.length === 0) return [];
+    return nd.wolfTargetIds.filter((tid) => {
+      if (nd.cursedTargetId && nd.cursedTargetId === tid) return false;
+      const tPs = getPState(room, tid);
+      if (tPs && tPs.role === 'CURSED_VILLAGER' && !nd.guardTargetIds.includes(tid)) return false;
+      return true;
+    });
   }
 
   function getWitchVisibleVictimId(room) {
-    const nd = room.ww.nightData;
-    const victimId = getUnblockedWolfVictimId(room);
-    if (!victimId) return null;
-    if (nd.cursedTargetId && nd.cursedTargetId === victimId) return null;
-    return victimId;
+    return getWitchVisibleVictimIds(room)[0] || null;
   }
 
   function resolveWolves(room, idx) {
     const ww = room.ww;
     const nd = ww.nightData;
     const aliveWolves = getEligibleStepActors(room, 'WOLVES');
+    const aliveNonWolves = getAlivePlayers(room).filter((p) => !isWolfRole(ww.playerState[p.id].role));
+    const killLimit = Math.min(nd.wolfKillLimit || 1, aliveNonWolves.length);
 
-    const tally = new Map();
-    for (const wid of aliveWolves) {
-      const targetId = nd.wolfVotes[wid];
-      if (!targetId) continue;
-      const targetPs = getPState(room, targetId);
-      if (!targetPs || !targetPs.alive || isWolfRole(targetPs.role)) continue;
-      tally.set(targetId, (tally.get(targetId) || 0) + 1);
+    if (killLimit <= 1) {
+      const tally = new Map();
+      for (const wid of aliveWolves) {
+        const targetId = nd.wolfVotes[wid];
+        if (!targetId) continue;
+        const targetPs = getPState(room, targetId);
+        if (!targetPs || !targetPs.alive || isWolfRole(targetPs.role)) continue;
+        tally.set(targetId, (tally.get(targetId) || 0) + 1);
+      }
+
+      let maxVotes = 0;
+      let topTargets = [];
+      for (const [tid, count] of tally.entries()) {
+        if (count > maxVotes) {
+          maxVotes = count;
+          topTargets = [tid];
+        } else if (count === maxVotes) {
+          topTargets.push(tid);
+        }
+      }
+
+      if (topTargets.length === 1) {
+        nd.wolfTargetId = topTargets[0];
+        nd.wolfTargetIds = [topTargets[0]];
+        nd.wolfTieBreak = false;
+        nd.wolfTieTargets = [];
+        enterNightStep(room, idx + 1);
+        return;
+      }
+
+      if (topTargets.length > 1 && !nd.wolfTieBreak) {
+        bumpStep(room);
+        room.phase = WW_PHASES.WW_NIGHT_WOLVES_TIEBREAK;
+        nd.wolfTieBreak = true;
+        nd.wolfTieTargets = topTargets;
+        nd.wolfLockedIds = [];
+        ww._stepStartedAt = Date.now();
+        pushChatMessage(room, 'wolves', {
+          system: true,
+          text: '⚠️ Bầy Sói đang hòa phiếu! Có thêm 30 giây để thống nhất 1 mục tiêu — nếu vẫn hòa, đêm nay Sói sẽ KHÔNG cắn được ai!',
+        });
+        scheduleTimeout(room, timers.WOLF_TIEBREAK, () => {
+          resolveWolves(room, idx);
+        });
+        return;
+      }
+
+      nd.wolfTargetId = null;
+      nd.wolfTargetIds = [];
+      nd.wolfNoKill = true;
+      const notice =
+        topTargets.length > 1
+          ? '⛔ Hết 30 giây phụ mà bầy Sói vẫn không thống nhất được mục tiêu — đêm nay Sói KHÔNG cắn ai!'
+          : '⛔ Bầy Sói không chọn mục tiêu nào — đêm nay Sói KHÔNG cắn ai!';
+      nd.wolfOutcomeNotice = notice;
+      pushChatMessage(room, 'wolves', { system: true, text: notice });
+      enterNightStep(room, idx + 1);
+      return;
     }
 
-    let maxVotes = 0;
-    let topTargets = [];
-    for (const [tid, count] of tally.entries()) {
-      if (count > maxVotes) {
-        maxVotes = count;
-        topTargets = [tid];
-      } else if (count === maxVotes) {
-        topTargets.push(tid);
+    // Multi-kill mode (killLimit === 2 from Wolf Cub)
+    const tally = new Map();
+    for (const wid of aliveWolves) {
+      const picks = Array.isArray(nd.wolfMultiVotes[wid]) ? nd.wolfMultiVotes[wid] : [];
+      for (const tid of picks) {
+        const targetPs = getPState(room, tid);
+        if (!targetPs || !targetPs.alive || isWolfRole(targetPs.role)) continue;
+        tally.set(tid, (tally.get(tid) || 0) + 1);
       }
     }
 
-    if (topTargets.length === 1) {
-      nd.wolfTargetId = topTargets[0];
+    const sorted = Array.from(tally.entries()).sort((a, b) => b[1] - a[1]);
+    if (sorted.length === 0) {
+      nd.wolfTargetId = null;
+      nd.wolfTargetIds = [];
+      nd.wolfNoKill = true;
+      nd.wolfOutcomeNotice = '⛔ Bầy Sói không chọn mục tiêu nào — đêm nay Sói KHÔNG cắn ai!';
+      pushChatMessage(room, 'wolves', { system: true, text: nd.wolfOutcomeNotice });
+      enterNightStep(room, idx + 1);
+      return;
+    }
+
+    if (sorted.length <= killLimit) {
+      nd.wolfTargetIds = sorted.map(([tid]) => tid);
+      nd.wolfTargetId = nd.wolfTargetIds[0] || null;
       nd.wolfTieBreak = false;
       nd.wolfTieTargets = [];
       enterNightStep(room, idx + 1);
       return;
     }
 
-    if (topTargets.length > 1 && !nd.wolfTieBreak) {
+    const cutoffCount = sorted[killLimit - 1][1];
+    const nextCount = sorted[killLimit][1];
+
+    if (cutoffCount > nextCount) {
+      nd.wolfTargetIds = sorted.slice(0, killLimit).map(([tid]) => tid);
+      nd.wolfTargetId = nd.wolfTargetIds[0] || null;
+      nd.wolfTieBreak = false;
+      nd.wolfTieTargets = [];
+      enterNightStep(room, idx + 1);
+      return;
+    }
+
+    if (!nd.wolfTieBreak) {
       bumpStep(room);
       room.phase = WW_PHASES.WW_NIGHT_WOLVES_TIEBREAK;
       nd.wolfTieBreak = true;
-      nd.wolfTieTargets = topTargets;
+      nd.wolfTieTargets = sorted.filter(([, c]) => c === cutoffCount).map(([tid]) => tid);
       nd.wolfLockedIds = [];
       ww._stepStartedAt = Date.now();
       pushChatMessage(room, 'wolves', {
         system: true,
-        text: '⚠️ Bầy Sói đang hòa phiếu! Có thêm 30 giây để thống nhất 1 mục tiêu — nếu vẫn hòa, đêm nay Sói sẽ KHÔNG cắn được ai!',
+        text: '⚠️ Bầy Sói đang hòa phiếu ở lượt cắn kép! Có thêm 30 giây để chốt tối đa 2 mục tiêu.',
       });
       scheduleTimeout(room, timers.WOLF_TIEBREAK, () => {
         resolveWolves(room, idx);
@@ -716,22 +1064,18 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       return;
     }
 
-    // Still tied after tiebreak, or nobody voted
-    nd.wolfTargetId = null;
-    nd.wolfNoKill = true;
-    const notice =
-      topTargets.length > 1
-        ? '⛔ Hết 30 giây phụ mà bầy Sói vẫn không thống nhất được mục tiêu — đêm nay Sói KHÔNG cắn ai!'
-        : '⛔ Bầy Sói không chọn mục tiêu nào — đêm nay Sói KHÔNG cắn ai!';
-    nd.wolfOutcomeNotice = notice;
-    pushChatMessage(room, 'wolves', {
-      system: true,
-      text: notice,
-    });
+    const strictWinners = sorted.filter(([, c]) => c > cutoffCount).map(([tid]) => tid);
+    nd.wolfTargetIds = strictWinners;
+    nd.wolfTargetId = strictWinners[0] || null;
+    if (strictWinners.length === 0) {
+      nd.wolfNoKill = true;
+      nd.wolfOutcomeNotice = '⛔ Hết 30 giây phụ mà bầy Sói vẫn hòa phiếu — đêm nay Sói KHÔNG cắn ai!';
+      pushChatMessage(room, 'wolves', { system: true, text: nd.wolfOutcomeNotice });
+    }
     enterNightStep(room, idx + 1);
   }
 
-  function handleWolfVote(room, playerId, targetId, lock = false) {
+  function handleWolfVote(room, playerId, targetId, lock = false, targetIds = null) {
     if (
       !room.ww ||
       (room.phase !== WW_PHASES.WW_NIGHT_WOLVES && room.phase !== WW_PHASES.WW_NIGHT_WOLVES_TIEBREAK)
@@ -739,45 +1083,126 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: false, error: 'Hiện không phải lượt của bầy Sói.' };
     }
     const ps = getPState(room, playerId);
-    if (!ps || !ps.alive || !isWolfRole(ps.role)) {
-      return { ok: false, error: 'Chỉ Ma Sói còn sống mới được chọn mục tiêu cắn.' };
+    if (!ps || !ps.alive || !isBitingWolfRole(ps.role)) {
+      return { ok: false, error: 'Chỉ Ma Sói có khả năng cắn và còn sống mới được chọn mục tiêu.' };
     }
 
     const nd = room.ww.nightData;
-    const chosenId = targetId || nd.wolfVotes[playerId];
-    if (!chosenId) {
-      return { ok: false, error: 'Vui lòng chọn 1 mục tiêu trước.' };
-    }
-    const targetPs = getPState(room, chosenId);
-    if (!targetPs || !targetPs.alive) {
-      return { ok: false, error: 'Mục tiêu không hợp lệ hoặc đã chết.' };
-    }
-    if (isWolfRole(targetPs.role)) {
-      return { ok: false, error: 'Không thể cắn đồng đội Phe Sói.' };
+    const aliveNonWolves = getAlivePlayers(room).filter((p) => !isWolfRole(room.ww.playerState[p.id].role));
+    const killLimit = Math.min(nd.wolfKillLimit || 1, aliveNonWolves.length);
+
+    if (killLimit <= 1) {
+      const chosenId = targetId || (Array.isArray(targetIds) && targetIds[0]) || nd.wolfVotes[playerId];
+      if (!chosenId) {
+        return { ok: false, error: 'Vui lòng chọn 1 mục tiêu trước.' };
+      }
+      const targetPs = getPState(room, chosenId);
+      if (!targetPs || !targetPs.alive) {
+        return { ok: false, error: 'Mục tiêu không hợp lệ hoặc đã chết.' };
+      }
+      if (isWolfRole(targetPs.role)) {
+        return { ok: false, error: 'Không thể cắn đồng đội Phe Sói.' };
+      }
+
+      const prevVote = nd.wolfVotes[playerId];
+      nd.wolfVotes[playerId] = chosenId;
+      nd.wolfMultiVotes[playerId] = [chosenId];
+
+      if (prevVote !== chosenId && !lock) {
+        nd.wolfLockedIds = nd.wolfLockedIds.filter((id) => id !== playerId);
+      }
+      if (lock && !nd.wolfLockedIds.includes(playerId)) {
+        nd.wolfLockedIds.push(playerId);
+      }
+
+      pushFx(
+        room,
+        'WW_WOLF_VOTE',
+        { fromId: playerId, toId: chosenId, locked: Boolean(lock) },
+        { scope: 'WOLVES' },
+      );
+
+      const aliveWolves = getEligibleStepActors(room, 'WOLVES');
+      const allLocked = aliveWolves.every((wid) => nd.wolfLockedIds.includes(wid) && nd.wolfVotes[wid]);
+      if (allLocked) {
+        const uniqueTargets = new Set(aliveWolves.map((wid) => nd.wolfVotes[wid]));
+        if (uniqueTargets.size === 1) {
+          const stepIdx = nd.stepIndex;
+          finishNightStepRespectingMask(room, () => {
+            resolveWolves(room, stepIdx);
+          });
+        }
+      }
+      return { ok: true };
     }
 
-    const prevVote = nd.wolfVotes[playerId];
-    nd.wolfVotes[playerId] = chosenId;
+    // Multi-kill voting (killLimit === 2)
+    let nextPicks = Array.isArray(nd.wolfMultiVotes[playerId]) ? nd.wolfMultiVotes[playerId].slice() : [];
+    if (Array.isArray(targetIds)) {
+      const dedup = Array.from(new Set(targetIds.filter(Boolean)));
+      if (dedup.length > killLimit) {
+        return { ok: false, error: `Chỉ được chọn tối đa ${killLimit} mục tiêu.` };
+      }
+      for (const tid of dedup) {
+        const tPs = getPState(room, tid);
+        if (!tPs || !tPs.alive || isWolfRole(tPs.role)) {
+          return { ok: false, error: 'Danh sách mục tiêu cắn có người không hợp lệ.' };
+        }
+      }
+      nextPicks = dedup;
+    } else if (targetId) {
+      const tPs = getPState(room, targetId);
+      if (!tPs || !tPs.alive || isWolfRole(tPs.role)) {
+        return { ok: false, error: 'Mục tiêu không hợp lệ hoặc thuộc Phe Sói.' };
+      }
+      if (!lock) {
+        const existIdx = nextPicks.indexOf(targetId);
+        if (existIdx !== -1) {
+          nextPicks.splice(existIdx, 1);
+        } else if (nextPicks.length < killLimit) {
+          nextPicks.push(targetId);
+        } else {
+          nextPicks = [...nextPicks.slice(1), targetId];
+        }
+      } else if (!nextPicks.includes(targetId)) {
+        if (nextPicks.length < killLimit) {
+          nextPicks.push(targetId);
+        } else {
+          nextPicks = [...nextPicks.slice(1), targetId];
+        }
+      }
+    }
 
-    if (prevVote !== chosenId && !lock) {
+    if (lock && nextPicks.length < killLimit) {
+      return { ok: false, error: `Vui lòng chọn đủ ${killLimit} mục tiêu trước khi chốt.` };
+    }
+
+    nd.wolfMultiVotes[playerId] = nextPicks;
+    nd.wolfVotes[playerId] = nextPicks[0] || null;
+
+    if (!lock) {
       nd.wolfLockedIds = nd.wolfLockedIds.filter((id) => id !== playerId);
-    }
-    if (lock && !nd.wolfLockedIds.includes(playerId)) {
+    } else if (!nd.wolfLockedIds.includes(playerId)) {
       nd.wolfLockedIds.push(playerId);
     }
 
-    pushFx(
-      room,
-      'WW_WOLF_VOTE',
-      { fromId: playerId, toId: chosenId, locked: Boolean(lock) },
-      { scope: 'WOLVES' },
-    );
+    const fxTarget = targetId || nextPicks[nextPicks.length - 1];
+    if (fxTarget) {
+      pushFx(
+        room,
+        'WW_WOLF_VOTE',
+        { fromId: playerId, toId: fxTarget, locked: Boolean(lock) },
+        { scope: 'WOLVES' },
+      );
+    }
 
     const aliveWolves = getEligibleStepActors(room, 'WOLVES');
-    const allLocked = aliveWolves.every((wid) => nd.wolfLockedIds.includes(wid) && nd.wolfVotes[wid]);
+    const allLocked = aliveWolves.every(
+      (wid) => nd.wolfLockedIds.includes(wid) && Array.isArray(nd.wolfMultiVotes[wid]) && nd.wolfMultiVotes[wid].length === killLimit,
+    );
     if (allLocked) {
-      const uniqueTargets = new Set(aliveWolves.map((wid) => nd.wolfVotes[wid]));
-      if (uniqueTargets.size === 1) {
+      const sigs = new Set(aliveWolves.map((wid) => nd.wolfMultiVotes[wid].slice().sort().join(',')));
+      if (sigs.size === 1) {
         const stepIdx = nd.stepIndex;
         finishNightStepRespectingMask(room, () => {
           resolveWolves(room, stepIdx);
@@ -798,6 +1223,77 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     }
     const nd = room.ww.nightData;
     const idx = nd.stepIndex;
+
+    // 0A. CUPID (Night 1)
+    if (room.phase === WW_PHASES.WW_NIGHT_CUPID) {
+      if (ps.role !== 'CUPID') return { ok: false, error: 'Không phải lượt của bạn.' };
+      if (nd.cupidDoneIds.includes(playerId)) return { ok: false, error: 'Bạn đã chọn xong đêm nay.' };
+
+      if (!payload.skip) {
+        const rawIds = Array.isArray(payload.targetIds) ? payload.targetIds : [];
+        const uniqueIds = Array.from(new Set(rawIds.filter(Boolean)));
+        if (uniqueIds.length !== 2) {
+          return { ok: false, error: 'Vui lòng chọn đúng 2 người chơi khác nhau để ghép đôi.' };
+        }
+        for (const tid of uniqueIds) {
+          const tPs = getPState(room, tid);
+          if (!tPs || !tPs.alive) {
+            return { ok: false, error: 'Người được ghép đôi không hợp lệ.' };
+          }
+        }
+        room.ww.lovers = uniqueIds;
+        const p1 = getPlayer(room, uniqueIds[0]);
+        const p2 = getPlayer(room, uniqueIds[1]);
+        const cross = isCrossFactionLovers(room);
+        pushChatMessage(room, 'lovers', {
+          system: true,
+          text: cross
+            ? `💘 Thần Tình Yêu đã ghép ${p1 ? p1.name : ''} và ${p2 ? p2.name : ''} thành CẶP ĐÔI KHÁC PHE! Hai bạn thuộc Phe thứ 3: thắng nếu sống sót cuối cùng.`
+            : `💘 Thần Tình Yêu đã ghép ${p1 ? p1.name : ''} và ${p2 ? p2.name : ''} thành Cặp Đôi! Nếu 1 người chết, người kia sẽ chết theo.`,
+        });
+        pushFx(
+          room,
+          'WW_CUPID_LINK',
+          { id1: uniqueIds[0], id2: uniqueIds[1], crossFaction: cross },
+          { scope: 'LOVERS' },
+        );
+      }
+
+      nd.cupidDoneIds.push(playerId);
+      const actors = getEligibleStepActors(room, 'CUPID');
+      if (actors.every((id) => nd.cupidDoneIds.includes(id))) {
+        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+      }
+      return { ok: true };
+    }
+
+    // 0B. DOPPELGANGER (Night 1)
+    if (room.phase === WW_PHASES.WW_NIGHT_DOPPELGANGER) {
+      if (ps.role !== 'DOPPELGANGER') return { ok: false, error: 'Không phải lượt của bạn.' };
+      if (nd.doppelDoneIds.includes(playerId)) return { ok: false, error: 'Bạn đã chọn xong đêm nay.' };
+
+      if (!payload.skip) {
+        const target = getPlayer(room, payload.targetId);
+        const targetPs = getPState(room, payload.targetId);
+        if (!target || !targetPs || !targetPs.alive || target.id === playerId) {
+          return { ok: false, error: 'Mục tiêu sao chép không hợp lệ.' };
+        }
+        ps.doppelTargetId = target.id;
+        pushFx(
+          room,
+          'WW_DOPPEL_MARK',
+          { fromId: playerId, toId: target.id },
+          { scope: 'PLAYER', playerId },
+        );
+      }
+
+      nd.doppelDoneIds.push(playerId);
+      const actors = getEligibleStepActors(room, 'DOPPELGANGER');
+      if (actors.every((id) => nd.doppelDoneIds.includes(id))) {
+        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+      }
+      return { ok: true };
+    }
 
     // 1. GUARD
     if (room.phase === WW_PHASES.WW_NIGHT_GUARD) {
@@ -832,6 +1328,39 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: true };
     }
 
+    // 1B. SHAMAN WOLF
+    if (room.phase === WW_PHASES.WW_NIGHT_SHAMAN_WOLF) {
+      if (ps.role !== 'SHAMAN_WOLF') return { ok: false, error: 'Không phải lượt của bạn.' };
+      if (nd.shamanDoneIds.includes(playerId)) return { ok: false, error: 'Bạn đã chọn xong đêm nay.' };
+
+      if (!payload.skip) {
+        const target = getPlayer(room, payload.targetId);
+        const targetPs = getPState(room, payload.targetId);
+        if (!target || !targetPs || !targetPs.alive) {
+          return { ok: false, error: 'Mục tiêu ếm bùa không hợp lệ.' };
+        }
+        if (isWolfRole(targetPs.role)) {
+          return { ok: false, error: 'Không thể ếm bùa đồng đội Phe Sói.' };
+        }
+        if (!nd.shamanTargetIds.includes(target.id)) {
+          nd.shamanTargetIds.push(target.id);
+        }
+        pushFx(
+          room,
+          'WW_SHAMAN_HEX',
+          { fromId: playerId, toId: target.id },
+          { scope: 'WOLVES' },
+        );
+      }
+
+      nd.shamanDoneIds.push(playerId);
+      const actors = getEligibleStepActors(room, 'SHAMAN_WOLF');
+      if (actors.every((id) => nd.shamanDoneIds.includes(id))) {
+        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+      }
+      return { ok: true };
+    }
+
     // 2. CURSED WOLF
     if (room.phase === WW_PHASES.WW_NIGHT_CURSED_WOLF) {
       if (ps.role !== 'CURSED_WOLF') return { ok: false, error: 'Không phải lượt của bạn.' };
@@ -841,7 +1370,8 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         if (ps.cursedUsed) {
           return { ok: false, error: 'Bạn đã dùng quyền nguyền trong trận này rồi.' };
         }
-        const victimId = getUnblockedWolfVictimId(room);
+        const unblocked = getUnblockedWolfVictimIds(room);
+        const victimId = payload.targetId ? (unblocked.includes(payload.targetId) ? payload.targetId : null) : unblocked[0] || null;
         if (!victimId) {
           return { ok: false, error: 'Đêm nay không có nạn nhân hợp lệ để nguyền.' };
         }
@@ -900,6 +1430,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       const roleDef = WW_ROLES[targetPs.role];
       const result = {
         night: room.ww.nightNumber,
+        type: 'EXACT',
         targetId: target.id,
         targetName: target.name,
         roleId: roleDef.id,
@@ -962,9 +1493,11 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       if (!target || !targetPs || !targetPs.alive || target.id === playerId) {
         return { ok: false, error: 'Mục tiêu soi không hợp lệ.' };
       }
-      const seerTeam = WW_ROLES[targetPs.role].seerResult;
+      const hexed = nd.shamanTargetIds.includes(target.id);
+      const seerTeam = hexed ? WW_TEAMS.WOLF : WW_ROLES[targetPs.role].seerResult;
       const result = {
         night: room.ww.nightNumber,
+        type: 'SEER',
         targetId: target.id,
         targetName: target.name,
         teamResult: seerTeam,
@@ -996,6 +1529,147 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: true };
     }
 
+    // 4B. DETECTIVE
+    if (room.phase === WW_PHASES.WW_NIGHT_DETECTIVE) {
+      if (ps.role !== 'DETECTIVE') return { ok: false, error: 'Không phải lượt của bạn.' };
+      if (payload.done) {
+        if (!nd.detectiveDoneIds.includes(playerId)) {
+          nd.detectiveDoneIds.push(playerId);
+        }
+        const actors = getEligibleStepActors(room, 'DETECTIVE');
+        if (actors.every((id) => nd.detectiveDoneIds.includes(id))) {
+          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        }
+        return { ok: true };
+      }
+      if (nd.detectiveResults[playerId]) {
+        return { ok: false, error: 'Đêm nay bạn đã điều tra xong rồi.' };
+      }
+      if (payload.skip) {
+        nd.detectiveDoneIds.push(playerId);
+        const actors = getEligibleStepActors(room, 'DETECTIVE');
+        if (actors.every((id) => nd.detectiveDoneIds.includes(id))) {
+          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        }
+        return { ok: true };
+      }
+
+      const rawIds = Array.isArray(payload.targetIds) ? payload.targetIds : [];
+      const uniqueIds = Array.from(new Set(rawIds.filter(Boolean)));
+      if (uniqueIds.length !== 2 || uniqueIds.includes(playerId)) {
+        return { ok: false, error: 'Vui lòng chọn đúng 2 người chơi khác (không chọn chính mình).' };
+      }
+      const p1 = getPlayer(room, uniqueIds[0]);
+      const p2 = getPlayer(room, uniqueIds[1]);
+      const ps1 = getPState(room, uniqueIds[0]);
+      const ps2 = getPState(room, uniqueIds[1]);
+      if (!p1 || !p2 || !ps1 || !ps2 || !ps1.alive || !ps2.alive) {
+        return { ok: false, error: 'Người được điều tra không hợp lệ.' };
+      }
+
+      const sameTeam = getDetectiveTeamKey(ps1.role) === getDetectiveTeamKey(ps2.role);
+      const result = {
+        night: room.ww.nightNumber,
+        type: 'DETECTIVE',
+        targetIds: [p1.id, p2.id],
+        targetNames: [p1.name, p2.name],
+        sameTeam,
+        resultLabel: sameTeam ? 'Cùng phe' : 'Khác phe',
+      };
+      nd.detectiveResults[playerId] = result;
+      ps.inspectHistory.unshift(result);
+      pushFx(
+        room,
+        'WW_DETECTIVE_SCAN',
+        {
+          fromId: playerId,
+          id1: p1.id,
+          id2: p2.id,
+          sameTeam,
+        },
+        { scope: 'PLAYER', playerId },
+      );
+
+      scheduleSubTimeout(room, timers.INSPECT_READ_MS, () => {
+        if (room.phase !== WW_PHASES.WW_NIGHT_DETECTIVE || !room.ww || !room.ww.nightData) return;
+        if (!room.ww.nightData.detectiveDoneIds.includes(playerId)) {
+          room.ww.nightData.detectiveDoneIds.push(playerId);
+        }
+        const actors = getEligibleStepActors(room, 'DETECTIVE');
+        if (actors.every((id) => room.ww.nightData.detectiveDoneIds.includes(id))) {
+          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        }
+      });
+      return { ok: true };
+    }
+
+    // 4C. MEDIUM
+    if (room.phase === WW_PHASES.WW_NIGHT_MEDIUM) {
+      if (ps.role !== 'MEDIUM') return { ok: false, error: 'Không phải lượt của bạn.' };
+      if (payload.done) {
+        if (!nd.mediumDoneIds.includes(playerId)) {
+          nd.mediumDoneIds.push(playerId);
+        }
+        const actors = getEligibleStepActors(room, 'MEDIUM');
+        if (actors.every((id) => nd.mediumDoneIds.includes(id))) {
+          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        }
+        return { ok: true };
+      }
+      if (nd.mediumResults[playerId]) {
+        return { ok: false, error: 'Đêm nay bạn đã gọi hồn xong rồi.' };
+      }
+      if (payload.skip) {
+        nd.mediumDoneIds.push(playerId);
+        const actors = getEligibleStepActors(room, 'MEDIUM');
+        if (actors.every((id) => nd.mediumDoneIds.includes(id))) {
+          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        }
+        return { ok: true };
+      }
+
+      const target = getPlayer(room, payload.targetId);
+      const targetPs = getPState(room, payload.targetId);
+      if (!target || !targetPs || targetPs.alive) {
+        return { ok: false, error: 'Chỉ soi được người chơi đã chết.' };
+      }
+      const roleDef = WW_ROLES[targetPs.role];
+      const result = {
+        night: room.ww.nightNumber,
+        type: 'MEDIUM',
+        targetId: target.id,
+        targetName: target.name,
+        roleId: roleDef.id,
+        roleName: roleDef.name,
+        roleIcon: roleDef.icon,
+      };
+      nd.mediumResults[playerId] = result;
+      ps.inspectHistory.unshift(result);
+      pushFx(
+        room,
+        'WW_MEDIUM_SCAN',
+        {
+          fromId: playerId,
+          toId: target.id,
+          roleName: roleDef.name,
+          roleIcon: roleDef.icon,
+        },
+        { scope: 'PLAYER', playerId },
+      );
+
+      scheduleSubTimeout(room, timers.INSPECT_READ_MS, () => {
+        if (room.phase !== WW_PHASES.WW_NIGHT_MEDIUM || !room.ww || !room.ww.nightData) return;
+        if (!room.ww.nightData.mediumDoneIds.includes(playerId)) {
+          room.ww.nightData.mediumDoneIds.push(playerId);
+        }
+        const actors = getEligibleStepActors(room, 'MEDIUM');
+        if (actors.every((id) => room.ww.nightData.mediumDoneIds.includes(id))) {
+          finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+        }
+      });
+      return { ok: true };
+    }
+
     // 5. WITCH
     if (room.phase === WW_PHASES.WW_NIGHT_WITCH) {
       if (ps.role !== 'WITCH') return { ok: false, error: 'Không phải lượt của bạn.' };
@@ -1004,14 +1678,15 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
       const wantSave = Boolean(payload.save);
       const poisonTargetId = payload.poisonTargetId || null;
-      const victimId = getWitchVisibleVictimId(room);
+      const visibleVictims = getWitchVisibleVictimIds(room);
+      const saveTargetId = payload.saveTargetId || visibleVictims[0] || null;
 
       if (wantSave) {
         if (!ps.savePotionLeft) {
           return { ok: false, error: 'Bạn đã hết bình Cứu.' };
         }
-        if (!victimId) {
-          return { ok: false, error: 'Đêm nay không có nạn nhân cần cứu.' };
+        if (!saveTargetId || !visibleVictims.includes(saveTargetId)) {
+          return { ok: false, error: 'Đêm nay không có nạn nhân cần cứu hợp lệ.' };
         }
       }
 
@@ -1028,10 +1703,13 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       if (wantSave) {
         ps.savePotionLeft = false;
         nd.witchSaved = true;
+        if (!nd.witchSavedIds.includes(saveTargetId)) {
+          nd.witchSavedIds.push(saveTargetId);
+        }
         pushFx(
           room,
           'WW_WITCH_SAVE',
-          { fromId: playerId, toId: victimId },
+          { fromId: playerId, toId: saveTargetId },
           { scope: 'PLAYER', playerId },
         );
       }
@@ -1048,11 +1726,89 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         );
       }
 
-      nd.witchActions[playerId] = { save: wantSave, poisonTargetId };
+      nd.witchActions[playerId] = { save: wantSave, saveTargetId: wantSave ? saveTargetId : null, poisonTargetId };
       nd.witchDoneIds.push(playerId);
 
       const actors = getEligibleStepActors(room, 'WITCH');
       if (actors.every((id) => nd.witchDoneIds.includes(id))) {
+        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+      }
+      return { ok: true };
+    }
+
+    // 5B. SERIAL KILLER
+    if (room.phase === WW_PHASES.WW_NIGHT_SERIAL_KILLER) {
+      if (ps.role !== 'SERIAL_KILLER') return { ok: false, error: 'Không phải lượt của bạn.' };
+      if (nd.skDoneIds.includes(playerId)) return { ok: false, error: 'Bạn đã chọn xong đêm nay.' };
+
+      if (!payload.skip) {
+        const target = getPlayer(room, payload.targetId);
+        const targetPs = getPState(room, payload.targetId);
+        if (!target || !targetPs || !targetPs.alive || target.id === playerId) {
+          return { ok: false, error: 'Mục tiêu hạ sát không hợp lệ.' };
+        }
+        if (!nd.skTargetIds.includes(target.id)) {
+          nd.skTargetIds.push(target.id);
+        }
+        pushFx(
+          room,
+          'WW_SK_STAB',
+          { fromId: playerId, toId: target.id },
+          { scope: 'PLAYER', playerId },
+        );
+      }
+
+      nd.skDoneIds.push(playerId);
+      const actors = getEligibleStepActors(room, 'SERIAL_KILLER');
+      if (actors.every((id) => nd.skDoneIds.includes(id))) {
+        finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
+      }
+      return { ok: true };
+    }
+
+    // 5C. ARSONIST
+    if (room.phase === WW_PHASES.WW_NIGHT_ARSONIST) {
+      if (ps.role !== 'ARSONIST') return { ok: false, error: 'Không phải lượt của bạn.' };
+      if (nd.arsonDoneIds.includes(playerId)) return { ok: false, error: 'Bạn đã chọn xong đêm nay.' };
+
+      const action = payload.action || (payload.skip ? 'SKIP' : payload.targetId ? 'DOUSE' : 'SKIP');
+      if (action === 'IGNITE') {
+        const aliveDoused = (ps.dousedIds || []).filter((id) => {
+          const tPs = getPState(room, id);
+          return tPs && tPs.alive;
+        });
+        if (aliveDoused.length === 0) {
+          return { ok: false, error: 'Chưa có ai còn sống đang dính xăng để châm lửa.' };
+        }
+        if (!nd.arsonIgniteBy.includes(playerId)) {
+          nd.arsonIgniteBy.push(playerId);
+        }
+        pushFx(
+          room,
+          'WW_ARSON_IGNITE',
+          { fromId: playerId, targetIds: aliveDoused },
+          { scope: 'PLAYER', playerId },
+        );
+      } else if (action === 'DOUSE') {
+        const target = getPlayer(room, payload.targetId);
+        const targetPs = getPState(room, payload.targetId);
+        if (!target || !targetPs || !targetPs.alive || target.id === playerId) {
+          return { ok: false, error: 'Mục tiêu tưới xăng không hợp lệ.' };
+        }
+        if (!ps.dousedIds.includes(target.id)) {
+          ps.dousedIds.push(target.id);
+        }
+        pushFx(
+          room,
+          'WW_ARSON_DOUSE',
+          { fromId: playerId, toId: target.id },
+          { scope: 'PLAYER', playerId },
+        );
+      }
+
+      nd.arsonDoneIds.push(playerId);
+      const actors = getEligibleStepActors(room, 'ARSONIST');
+      if (actors.every((id) => nd.arsonDoneIds.includes(id))) {
         finishNightStepRespectingMask(room, () => enterNightStep(room, idx + 1));
       }
       return { ok: true };
@@ -1098,8 +1854,22 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     const nd = ww.nightData;
     bumpStep(room);
 
-    // 1. Cursed Wolf conversion (unless poisoned)
-    if (nd.cursedTargetId && !nd.poisonedIds.includes(nd.cursedTargetId)) {
+    // Collect ignited targets early so conversions don't mask arson deaths
+    const ignitedSet = new Set();
+    for (const arsonId of nd.arsonIgniteBy || []) {
+      const aPs = getPState(room, arsonId);
+      if (!aPs || !aPs.alive) continue;
+      for (const tid of aPs.dousedIds || []) {
+        const tPs = getPState(room, tid);
+        if (tPs && tPs.alive) {
+          ignitedSet.add(tid);
+        }
+      }
+      aPs.dousedIds = [];
+    }
+
+    // 1. Cursed Wolf conversion (unless poisoned or ignited)
+    if (nd.cursedTargetId && !nd.poisonedIds.includes(nd.cursedTargetId) && !ignitedSet.has(nd.cursedTargetId)) {
       const converted = getPlayer(room, nd.cursedTargetId);
       const convertedPs = getPState(room, nd.cursedTargetId);
       if (converted && convertedPs && convertedPs.alive) {
@@ -1114,23 +1884,50 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
     // 2. Collect night deaths
     const deadSet = new Set();
-    const unblockedVictim = getUnblockedWolfVictimId(room);
-    if (unblockedVictim && !nd.cursedTargetId && !nd.witchSaved) {
-      deadSet.add(unblockedVictim);
+    for (const tid of nd.wolfTargetIds || []) {
+      if (nd.guardTargetIds.includes(tid)) continue;
+      if (nd.cursedTargetId && nd.cursedTargetId === tid) continue;
+      if (nd.witchSavedIds.includes(tid)) continue;
+
+      const tPlayer = getPlayer(room, tid);
+      const tPs = getPState(room, tid);
+      if (!tPlayer || !tPs || !tPs.alive) continue;
+
+      if (tPs.role === 'CURSED_VILLAGER') {
+        if (!nd.poisonedIds.includes(tid) && !ignitedSet.has(tid)) {
+          tPs.role = 'WEREWOLF';
+          tPs.wasConverted = true;
+          pushChatMessage(room, 'wolves', {
+            system: true,
+            text: `🌗 ${tPlayer.name} (Bán Sói) bị cắn trúng và đã biến thành Ma Sói gia nhập bầy!`,
+          });
+        }
+        continue;
+      }
+
+      if (tPs.role === 'ELDER' && tPs.elderArmor) {
+        tPs.elderArmor = false;
+        continue;
+      }
+
+      deadSet.add(tid);
     }
+
     for (const pid of nd.poisonedIds) {
       deadSet.add(pid);
     }
 
-    const deadIds = Array.from(deadSet);
-    const newlyDeadHunters = [];
-
-    for (const pid of deadIds) {
-      const ps = getPState(room, pid);
-      if (markDead(room, pid) && ps.role === 'HUNTER') {
-        newlyDeadHunters.push(pid);
+    for (const tid of nd.skTargetIds || []) {
+      if (!nd.guardTargetIds.includes(tid)) {
+        deadSet.add(tid);
       }
     }
+
+    for (const tid of ignitedSet) {
+      deadSet.add(tid);
+    }
+
+    const { allDeadIds, newlyDeadHunters } = killPlayersAndCascade(room, Array.from(deadSet));
 
     // 3. Apply mute if target survived dawn
     if (nd.muteTargetId) {
@@ -1141,10 +1938,10 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     }
 
     ww.dayNumber += 1;
-    if (deadIds.length === 0) {
+    if (allDeadIds.length === 0) {
       addLog(room, `☀️ Ngày thứ ${ww.dayNumber}: Đêm qua bình yên, không có ai chết!`, 'system');
     } else {
-      const desc = deadIds
+      const desc = allDeadIds
         .map((pid) => {
           const p = getPlayer(room, pid);
           const ps = getPState(room, pid);
@@ -1165,7 +1962,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     pushFx(
       room,
       'WW_DAWN_SUMMARY',
-      { dayNumber: ww.dayNumber, deadIds, mutedId: ww.mutedPlayerId },
+      { dayNumber: ww.dayNumber, deadIds: allDeadIds, mutedId: ww.mutedPlayerId },
       { scope: 'ALL' },
     );
 
@@ -1233,13 +2030,15 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
     bumpStep(room);
     ww.activeHunterId = null;
-    markDead(room, targetId);
+    const { newlyDeadHunters } = killPlayersAndCascade(room, [targetId]);
     const roleText = room.wwConfig.revealRoleOnDeath ? ` (${WW_ROLES[targetPs.role].name})` : '';
     addLog(room, `🎯 Thợ săn ${hunter ? hunter.name : ''} nổ súng kéo theo 💀 ${target.name}${roleText}!`, 'danger');
     pushFx(room, 'WW_HUNTER_SHOOT', { fromId: playerId, toId: targetId }, { scope: 'ALL' });
 
-    if (targetPs.role === 'HUNTER') {
-      ww.hunterQueue.push(targetId);
+    for (const hid of newlyDeadHunters) {
+      if (!ww.hunterQueue.includes(hid)) {
+        ww.hunterQueue.push(hid);
+      }
     }
 
     runHunterQueueOrContinue(room, ww.afterHunterAction);
@@ -1313,6 +2112,54 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     });
   }
 
+  function checkDayVoteMajorityAndResolve(room) {
+    const dd = room.ww.dayData;
+    const alive = getAlivePlayers(room);
+    const allLocked = alive.every((p) => dd.dayVoteLockedIds.includes(p.id));
+    const totalAliveWeight = alive.reduce((sum, p) => sum + getDayVoteWeight(room, p.id), 0);
+    const majorityNeeded = Math.floor(totalAliveWeight / 2) + 1;
+    const lockedCounts = new Map();
+    let hasLockedMajority = false;
+    for (const id of dd.dayVoteLockedIds) {
+      const v = dd.dayVotes[id];
+      if (!v) continue;
+      const w = getDayVoteWeight(room, id);
+      const nextCount = (lockedCounts.get(v) || 0) + w;
+      lockedCounts.set(v, nextCount);
+      if (nextCount >= majorityNeeded) {
+        hasLockedMajority = true;
+        break;
+      }
+    }
+    if (allLocked || hasLockedMajority) {
+      resolveDayVote(room);
+    }
+  }
+
+  function handleMayorReveal(room, playerId) {
+    if (!room.ww || (room.phase !== WW_PHASES.WW_DAY_DISCUSSION && room.phase !== WW_PHASES.WW_DAY_VOTE)) {
+      return { ok: false, error: 'Chỉ công khai Trưởng Làng vào ban ngày.' };
+    }
+    const player = getPlayer(room, playerId);
+    const ps = getPState(room, playerId);
+    if (!player || !ps || !ps.alive || ps.role !== 'MAYOR') {
+      return { ok: false, error: 'Bạn không phải Trưởng Làng còn sống.' };
+    }
+    if (ps.mayorRevealed) {
+      return { ok: false, error: 'Bạn đã công khai Trưởng Làng rồi.' };
+    }
+
+    ps.mayorRevealed = true;
+    ps.revealedRole = true;
+    addLog(room, `👑 ${player.name} đã công khai là Trưởng Làng! Phiếu treo cổ của ${player.name} từ nay tính x2.`, 'warn');
+    pushFx(room, 'WW_MAYOR_REVEAL', { playerId }, { scope: 'ALL' });
+
+    if (room.phase === WW_PHASES.WW_DAY_VOTE) {
+      checkDayVoteMajorityAndResolve(room);
+    }
+    return { ok: true };
+  }
+
   function handleDayVote(room, playerId, targetId, lock = true) {
     if (!room.ww || room.phase !== WW_PHASES.WW_DAY_VOTE) {
       return { ok: false, error: 'Hiện không phải pha bỏ phiếu.' };
@@ -1355,24 +2202,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     );
 
     if (lock) {
-      const alive = getAlivePlayers(room);
-      const allLocked = alive.every((p) => dd.dayVoteLockedIds.includes(p.id));
-      const majorityNeeded = Math.floor(alive.length / 2) + 1;
-      const lockedCounts = new Map();
-      let hasLockedMajority = false;
-      for (const id of dd.dayVoteLockedIds) {
-        const v = dd.dayVotes[id];
-        if (!v) continue;
-        const nextCount = (lockedCounts.get(v) || 0) + 1;
-        lockedCounts.set(v, nextCount);
-        if (nextCount >= majorityNeeded) {
-          hasLockedMajority = true;
-          break;
-        }
-      }
-      if (allLocked || hasLockedMajority) {
-        resolveDayVote(room);
-      }
+      checkDayVoteMajorityAndResolve(room);
     }
     return { ok: true };
   }
@@ -1387,7 +2217,8 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     for (const p of alive) {
       const v = dd.dayVotes[p.id];
       if (!v) continue;
-      counts.set(v, (counts.get(v) || 0) + 1);
+      const w = getDayVoteWeight(room, p.id);
+      counts.set(v, (counts.get(v) || 0) + w);
     }
 
     let maxVotes = 0;
@@ -1410,17 +2241,12 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     const victimId = leaders[0];
     const victim = getPlayer(room, victimId);
     const victimPs = getPState(room, victimId);
-    markDead(room, victimId);
-    const roleText = room.wwConfig.revealRoleOnDeath ? ` (${WW_ROLES[victimPs.role].name})` : '';
-    addLog(room, `🪢 Dân làng đã treo cổ 💀 ${victim.name}${roleText}!`, 'danger');
-    pushFx(
-      room,
-      'WW_LYNCH',
-      { victimId, isFool: victimPs.role === 'FOOL' },
-      { scope: 'ALL' },
-    );
 
     if (victimPs.role === 'FOOL') {
+      markDead(room, victimId);
+      const roleText = room.wwConfig.revealRoleOnDeath ? ` (${WW_ROLES[victimPs.role].name})` : '';
+      addLog(room, `🪢 Dân làng đã treo cổ 💀 ${victim.name}${roleText}!`, 'danger');
+      pushFx(room, 'WW_LYNCH', { victimId, isFool: true }, { scope: 'ALL' });
       finishGame(
         room,
         WW_TEAMS.FOOL,
@@ -1430,8 +2256,26 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       return;
     }
 
-    if (victimPs.role === 'HUNTER') {
-      ww.hunterQueue.push(victimId);
+    const { newlyDeadHunters } = killPlayersAndCascade(room, [victimId]);
+    const roleText = room.wwConfig.revealRoleOnDeath ? ` (${WW_ROLES[victimPs.role].name})` : '';
+    addLog(room, `🪢 Dân làng đã treo cổ 💀 ${victim.name}${roleText}!`, 'danger');
+    pushFx(
+      room,
+      'WW_LYNCH',
+      { victimId, isFool: false },
+      { scope: 'ALL' },
+    );
+
+    if (victimPs.role === 'WOLF_CUB') {
+      ww.wolfDoubleKillNextNight = true;
+      pushChatMessage(room, 'wolves', {
+        system: true,
+        text: `🐾 Sói Con (${victim.name}) đã bị treo cổ! Đêm tới Bầy Sói được chọn cắn 2 người!`,
+      });
+    }
+
+    if (newlyDeadHunters.length > 0) {
+      ww.hunterQueue.push(...newlyDeadHunters);
       runHunterQueueOrContinue(room, () => {
         if (!checkWinner(room)) {
           startNight(room);
@@ -1474,6 +2318,14 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       if (!isWolfRole(ps.role)) return { ok: false, error: 'Chỉ Phe Sói mới được dùng kênh Sói.' };
       if (!ps.alive && room.phase !== WW_PHASES.GAME_OVER) {
         return { ok: false, error: 'Sói đã chết không thể nhắn vào Chat Sói.' };
+      }
+      return { ok: true };
+    }
+
+    if (channel === 'lovers') {
+      if (!isLoverPlayer(room, playerId)) return { ok: false, error: 'Chỉ Cặp Đôi mới được dùng kênh này.' };
+      if (!ps.alive && room.phase !== WW_PHASES.GAME_OVER) {
+        return { ok: false, error: 'Bạn đã chết nên không thể nhắn vào Chat Đôi.' };
       }
       return { ok: true };
     }
@@ -1554,8 +2406,22 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
   function buildLobbyConfigView(room) {
     const cfg = room.wwConfig || createDefaultWWConfig(room.players.length);
     const counts = normalizeRoleCounts(cfg.roleCounts);
+    const clampedCount = Math.max(WW_LIMITS.MIN, Math.min(WW_LIMITS.MAX, room.players.length || WW_LIMITS.MIN));
+    const guide = WW_RECOMMENDATION_GUIDES[clampedCount] || WW_RECOMMENDATION_GUIDES[WW_LIMITS.MIN];
     return {
       mode: cfg.mode,
+      presetPack: cfg.presetPack || 'classic',
+      presetPacks: Object.values(WW_PRESET_PACKS).map((p) => ({
+        id: p.id,
+        name: p.name,
+        desc: p.desc,
+      })),
+      recommendationGuide: {
+        playerCount: clampedCount,
+        ratio: guide.ratio,
+        summary: guide.summary,
+        spotlightRoles: guide.spotlightRoles.slice(),
+      },
       roleCounts: counts,
       revealRoleOnDeath: Boolean(cfg.revealRoleOnDeath),
       guardSelfProtect: Boolean(cfg.guardSelfProtect),
@@ -1575,14 +2441,34 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
     const view = {
       stepKey: WW_NIGHT_STEPS[nd.stepIndex] || null,
+      cupidSection: null,
+      doppelSection: null,
+      guardSection: null,
+      shamanSection: null,
       wolfSection: null,
       cursedSection: null,
-      guardSection: null,
       wolfSeerSection: null,
       seerSection: null,
+      detectiveSection: null,
+      mediumSection: null,
       witchSection: null,
+      skSection: null,
+      arsonSection: null,
       muteSection: null,
     };
+
+    if (ps.role === 'CUPID' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_CUPID) {
+      view.cupidSection = {
+        done: nd.cupidDoneIds.includes(viewerPlayerId),
+      };
+    }
+
+    if (ps.role === 'DOPPELGANGER' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_DOPPELGANGER) {
+      view.doppelSection = {
+        done: nd.doppelDoneIds.includes(viewerPlayerId),
+        doppelTargetId: ps.doppelTargetId,
+      };
+    }
 
     if (viewerIsWolf && ps.alive) {
       const teammates = room.players
@@ -1597,22 +2483,42 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
             roleId: rDef.id,
             roleName: rDef.name,
             roleIcon: rDef.icon,
+            canBite: isBitingWolfRole(tPs.role),
             isSelf: p.id === viewerPlayerId,
           };
         });
 
       const votesByTarget = {};
-      for (const [wid, tid] of Object.entries(nd.wolfVotes)) {
+      const aliveBiters = getEligibleStepActors(room, 'WOLVES');
+      for (const wid of aliveBiters) {
         const wPlayer = getPlayer(room, wid);
-        if (!votesByTarget[tid]) votesByTarget[tid] = [];
-        votesByTarget[tid].push(wPlayer ? wPlayer.name : 'Sói');
+        const picks =
+          nd.wolfKillLimit > 1
+            ? Array.isArray(nd.wolfMultiVotes[wid])
+              ? nd.wolfMultiVotes[wid]
+              : []
+            : nd.wolfVotes[wid]
+              ? [nd.wolfVotes[wid]]
+              : [];
+        for (const tid of picks) {
+          if (!votesByTarget[tid]) votesByTarget[tid] = [];
+          votesByTarget[tid].push(wPlayer ? wPlayer.name : 'Sói');
+        }
       }
 
+      const aliveNonWolves = getAlivePlayers(room).filter((p) => !isWolfRole(ww.playerState[p.id].role));
+      const effectiveKillLimit = Math.min(nd.wolfKillLimit || 1, aliveNonWolves.length);
+
       view.wolfSection = {
+        canBite: isBitingWolfRole(ps.role),
+        killLimit: effectiveKillLimit,
         teammates,
         votes: { ...nd.wolfVotes },
         votesByTarget,
         myVote: nd.wolfVotes[viewerPlayerId] || null,
+        myMultiVotes: Array.isArray(nd.wolfMultiVotes[viewerPlayerId])
+          ? nd.wolfMultiVotes[viewerPlayerId].slice()
+          : [],
         myLocked: nd.wolfLockedIds.includes(viewerPlayerId),
         lockedIds: nd.wolfLockedIds.slice(),
         tieBreak: nd.wolfTieBreak,
@@ -1624,18 +2530,25 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
 
     if (ps.role === 'GUARD' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_GUARD) {
       view.guardSection = {
-        done: nd.guardDoneIds.includes(playerIdOrSelf(viewerPlayerId)),
+        done: nd.guardDoneIds.includes(viewerPlayerId),
         lastProtectedId: ps.lastProtectedId,
         guardSelfProtect: Boolean(room.wwConfig.guardSelfProtect),
       };
     }
 
+    if (ps.role === 'SHAMAN_WOLF' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_SHAMAN_WOLF) {
+      view.shamanSection = {
+        done: nd.shamanDoneIds.includes(viewerPlayerId),
+      };
+    }
+
     if (ps.role === 'CURSED_WOLF' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_CURSED_WOLF) {
-      const victimId = getUnblockedWolfVictimId(room);
+      const victimIds = getUnblockedWolfVictimIds(room);
       view.cursedSection = {
         done: nd.cursedDoneIds.includes(viewerPlayerId),
         cursedUsed: ps.cursedUsed,
-        victimId,
+        victimId: victimIds[0] || null,
+        victimIds,
       };
     }
 
@@ -1653,17 +2566,50 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
       };
     }
 
+    if (ps.role === 'DETECTIVE' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_DETECTIVE) {
+      view.detectiveSection = {
+        done: nd.detectiveDoneIds.includes(viewerPlayerId),
+        result: nd.detectiveResults[viewerPlayerId] || null,
+      };
+    }
+
+    if (ps.role === 'MEDIUM' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_MEDIUM) {
+      view.mediumSection = {
+        done: nd.mediumDoneIds.includes(viewerPlayerId),
+        result: nd.mediumResults[viewerPlayerId] || null,
+      };
+    }
+
     if (
       ps.role === 'WITCH' &&
       ps.alive &&
       room.phase === WW_PHASES.WW_NIGHT_WITCH &&
       nd.cursedTargetId !== viewerPlayerId
     ) {
+      const victimIds = getWitchVisibleVictimIds(room);
       view.witchSection = {
         done: nd.witchDoneIds.includes(viewerPlayerId),
         savePotionLeft: ps.savePotionLeft,
         poisonPotionLeft: ps.poisonPotionLeft,
-        victimId: getWitchVisibleVictimId(room),
+        victimId: victimIds[0] || null,
+        victimIds,
+      };
+    }
+
+    if (ps.role === 'SERIAL_KILLER' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_SERIAL_KILLER) {
+      view.skSection = {
+        done: nd.skDoneIds.includes(viewerPlayerId),
+      };
+    }
+
+    if (ps.role === 'ARSONIST' && ps.alive && room.phase === WW_PHASES.WW_NIGHT_ARSONIST) {
+      const aliveDousedIds = (ps.dousedIds || []).filter((id) => {
+        const tPs = getPState(room, id);
+        return tPs && tPs.alive;
+      });
+      view.arsonSection = {
+        done: nd.arsonDoneIds.includes(viewerPlayerId),
+        dousedIds: aliveDousedIds,
       };
     }
 
@@ -1678,28 +2624,27 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     return view;
   }
 
-  function playerIdOrSelf(id) {
-    return id;
-  }
-
   function sanitizeStateForPlayer(room, viewerPlayerId) {
     const ww = room.ww;
     const viewerPs = getPState(room, viewerPlayerId);
     const viewerIsWolf = viewerPs ? isWolfRole(viewerPs.role) : false;
+    const viewerIsLover = isLoverPlayer(room, viewerPlayerId);
     const viewerAlive = viewerPs ? viewerPs.alive : true;
     const isGameOver = room.phase === WW_PHASES.GAME_OVER;
 
-    const aliveCount = getAlivePlayers(room).length;
+    const alivePlayers = getAlivePlayers(room);
+    const aliveCount = alivePlayers.length;
+    const totalAliveVoteWeight = alivePlayers.reduce((sum, p) => sum + getDayVoteWeight(room, p.id), 0);
     const stopVotes = ww.dayData ? ww.dayData.stopVotes.slice() : [];
     const dayVotes = ww.dayData ? { ...ww.dayData.dayVotes } : {};
     const dayVoteLockedIds = ww.dayData && ww.dayData.dayVoteLockedIds ? ww.dayData.dayVoteLockedIds.slice() : [];
 
     const voteCounts = {};
-    for (const targetId of Object.values(dayVotes)) {
-      voteCounts[targetId] = (voteCounts[targetId] || 0) + 1;
+    for (const [voterId, targetId] of Object.entries(dayVotes)) {
+      const w = getDayVoteWeight(room, voterId);
+      voteCounts[targetId] = (voteCounts[targetId] || 0) + w;
     }
 
-    // Build wolf teammates list for self-panel even during day/reveal
     const wolfTeammates = viewerIsWolf
       ? room.players
           .filter((p) => ww.playerState[p.id] && isWolfRole(ww.playerState[p.id].role))
@@ -1713,10 +2658,28 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
               roleId: rDef.id,
               roleName: rDef.name,
               roleIcon: rDef.icon,
+              canBite: isBitingWolfRole(tPs.role),
               isSelf: p.id === viewerPlayerId,
             };
           })
       : [];
+
+    let loverPartner = null;
+    if (viewerIsLover && Array.isArray(ww.lovers)) {
+      const partnerId = ww.lovers.find((id) => id !== viewerPlayerId);
+      const partnerPlayer = partnerId ? getPlayer(room, partnerId) : null;
+      const partnerPs = partnerId ? getPState(room, partnerId) : null;
+      if (partnerPlayer && partnerPs) {
+        loverPartner = {
+          id: partnerPlayer.id,
+          name: partnerPlayer.name,
+          alive: partnerPs.alive,
+          crossFaction: isCrossFactionLovers(room),
+        };
+      }
+    }
+
+    const viewerDousedSet = new Set(viewerPs && Array.isArray(viewerPs.dousedIds) ? viewerPs.dousedIds : []);
 
     return {
       gameType: 'werewolf',
@@ -1745,6 +2708,12 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
             poisonPotionLeft: viewerPs.poisonPotionLeft,
             cursedUsed: viewerPs.cursedUsed,
             wasConverted: viewerPs.wasConverted,
+            elderArmor: Boolean(viewerPs.elderArmor),
+            mayorRevealed: Boolean(viewerPs.mayorRevealed),
+            doppelTargetId: viewerPs.doppelTargetId,
+            doppelCopiedFromId: viewerPs.doppelCopiedFromId,
+            dousedIds: (viewerPs.dousedIds || []).slice(),
+            loverPartner,
             lastProtectedId: viewerPs.lastProtectedId,
             lastMutedId: viewerPs.lastMutedId,
             inspectHistory: viewerPs.inspectHistory.slice(),
@@ -1758,6 +2727,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
           p.id === viewerPlayerId ||
           isGameOver ||
           (!ps.alive && ps.revealedRole) ||
+          Boolean(ps.mayorRevealed) ||
           (viewerIsWolf && isWolfRole(ps.role));
 
         return {
@@ -1769,6 +2739,10 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
           isSelf: p.id === viewerPlayerId,
           role: canSeeRole ? ps.role : null,
           revealedRole: ps.revealedRole,
+          isRevealedMayor: ps.role === 'MAYOR' && Boolean(ps.mayorRevealed),
+          voteWeight: getDayVoteWeight(room, p.id),
+          isLoverPartner: Boolean(loverPartner && loverPartner.id === p.id),
+          isDoused: viewerDousedSet.has(p.id),
           isMuted: ww.mutedPlayerId === p.id,
           dayVoteTargetId: dayVotes[p.id] || null,
           dayVotesReceived: voteCounts[p.id] || 0,
@@ -1782,22 +2756,25 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
         myDayVote: dayVotes[viewerPlayerId] || null,
         dayVoteLockedIds,
         iLockedDayVote: dayVoteLockedIds.includes(viewerPlayerId),
-        dayVoteMajorityNeeded: Math.floor(aliveCount / 2) + 1,
+        totalAliveVoteWeight,
+        dayVoteMajorityNeeded: Math.floor(totalAliveVoteWeight / 2) + 1,
         skipVotesCount: voteCounts.SKIP || 0,
         voteCounts,
       },
       chat: {
         village: ww.chat.village.slice(),
         wolves: viewerIsWolf || isGameOver ? ww.chat.wolves.slice() : null,
+        lovers: viewerIsLover || isGameOver ? ww.chat.lovers.slice() : null,
         dead: !viewerAlive || isGameOver ? ww.chat.dead.slice() : null,
         permissions: {
           village: canChatInChannel(room, viewerPlayerId, 'village'),
           wolves: canChatInChannel(room, viewerPlayerId, 'wolves'),
+          lovers: canChatInChannel(room, viewerPlayerId, 'lovers'),
           dead: canChatInChannel(room, viewerPlayerId, 'dead'),
         },
       },
       logs: ww.logs.slice(0, 40),
-      fxEvents: sanitizeFxEventsForPlayer(room, viewerPlayerId, viewerIsWolf, isGameOver),
+      fxEvents: sanitizeFxEventsForPlayer(room, viewerPlayerId, viewerIsWolf, viewerIsLover, isGameOver),
     };
   }
 
@@ -1812,6 +2789,7 @@ function createWerewolfEngine(onStateChange = () => {}, timersOverride = {}) {
     handleNightAction,
     handleToggleStopDiscussion,
     handleDayVote,
+    handleMayorReveal,
     handleHunterShoot,
     handleChat,
     handleReaction,

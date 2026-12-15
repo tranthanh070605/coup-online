@@ -9,6 +9,10 @@ const WW_TEAMS = {
   WOLF: 'WOLF',
   VILLAGE: 'VILLAGE',
   FOOL: 'FOOL',
+  LOVERS: 'LOVERS',
+  SERIAL_KILLER: 'SERIAL_KILLER',
+  ARSONIST: 'ARSONIST',
+  NEUTRAL: 'NEUTRAL',
 };
 
 const WW_ROLES = {
@@ -18,6 +22,7 @@ const WW_ROLES = {
     icon: '🐺',
     team: WW_TEAMS.WOLF,
     seerResult: WW_TEAMS.WOLF,
+    canBite: true,
     power: -6,
     shortDesc: 'Cùng bầy chọn 1 người để cắn mỗi đêm.',
     detailDesc:
@@ -29,6 +34,7 @@ const WW_ROLES = {
     icon: '👁️',
     team: WW_TEAMS.WOLF,
     seerResult: WW_TEAMS.WOLF,
+    canBite: true,
     power: -8,
     shortDesc: 'Cắn cùng bầy & soi chính xác chức năng 1 người mỗi đêm.',
     detailDesc:
@@ -40,6 +46,7 @@ const WW_ROLES = {
     icon: '🩸',
     team: WW_TEAMS.WOLF,
     seerResult: WW_TEAMS.WOLF,
+    canBite: true,
     power: -9,
     shortDesc: '1 lần/trận nguyền nạn nhân bị Sói cắn biến thành Ma Sói.',
     detailDesc:
@@ -51,10 +58,47 @@ const WW_ROLES = {
     icon: '🌫️',
     team: WW_TEAMS.WOLF,
     seerResult: WW_TEAMS.VILLAGE,
+    canBite: true,
     power: -8,
     shortDesc: 'Cắn cùng bầy; bị Tiên tri soi sẽ hiện kết quả là Phe Dân.',
     detailDesc:
       'Thuộc Phe Sói. Đi săn cùng bầy Sói vào ban đêm, nhưng sở hữu nội tại ẩn thân: khi Tiên tri soi sẽ nhận được kết quả là Phe Dân.',
+  },
+  SHAMAN_WOLF: {
+    id: 'SHAMAN_WOLF',
+    name: 'Sói Tà Thuật',
+    icon: '🎭',
+    team: WW_TEAMS.WOLF,
+    seerResult: WW_TEAMS.WOLF,
+    canBite: true,
+    power: -7,
+    shortDesc: 'Cắn cùng bầy & ếm 1 người khiến Tiên tri soi ra Phe Sói đêm đó.',
+    detailDesc:
+      'Thuộc Phe Sói. Trước khi Sói đi săn, Sói Tà Thuật chọn ếm bùa 1 người không thuộc phe Sói: trong đêm đó, nếu Tiên tri soi trúng người này sẽ nhận kết quả là Phe Sói.',
+  },
+  WOLF_CUB: {
+    id: 'WOLF_CUB',
+    name: 'Sói Con',
+    icon: '🐾',
+    team: WW_TEAMS.WOLF,
+    seerResult: WW_TEAMS.WOLF,
+    canBite: true,
+    power: -8,
+    shortDesc: 'Cắn cùng bầy; nếu bị treo cổ ban ngày, đêm sau Sói cắn 2 người.',
+    detailDesc:
+      'Thuộc Phe Sói. Đi săn cùng bầy Sói. Nếu Sói Con bị dân làng bỏ phiếu treo cổ vào ban ngày, bầy Sói phẫn nộ và đêm kế tiếp được chọn cắn 2 người khác nhau.',
+  },
+  TRAITOR: {
+    id: 'TRAITOR',
+    name: 'Kẻ Phản Bội',
+    icon: '🐍',
+    team: WW_TEAMS.WOLF,
+    seerResult: WW_TEAMS.VILLAGE,
+    canBite: false,
+    power: -4,
+    shortDesc: 'Biết bầy Sói & chat Sói, không đi cắn; Tiên tri soi ra Phe Dân.',
+    detailDesc:
+      'Thuộc Phe Sói nhưng không tham gia cắn đêm. Biết danh tính bầy Sói và dùng được Chat Sói để phối hợp đánh lạc hướng. Tiên tri soi ra Phe Dân. Nếu toàn bộ Sói biết cắn chết hết, Phe Dân vẫn thắng.',
   },
   VILLAGER: {
     id: 'VILLAGER',
@@ -74,9 +118,9 @@ const WW_ROLES = {
     team: WW_TEAMS.VILLAGE,
     seerResult: WW_TEAMS.VILLAGE,
     power: 3,
-    shortDesc: 'Bảo vệ 1 người khỏi Sói cắn (không 2 đêm liên tiếp cùng 1 người).',
+    shortDesc: 'Bảo vệ 1 người khỏi Sói & Sát Nhân (không 2 đêm liên tiếp).',
     detailDesc:
-      'Thuộc Phe Dân. Mỗi đêm chọn 1 người để che chắn khỏi nanh Sói (và ngăn Sói Nguyền nguyền người đó). Không được bảo vệ cùng 1 người 2 đêm liên tiếp. Có thể tự bảo vệ mình nếu chủ phòng bật tùy chọn.',
+      'Thuộc Phe Dân. Mỗi đêm chọn 1 người để che chắn khỏi nanh Sói, Sói Nguyền và Sát Nhân Hàng Loạt (không chặn được Bình Độc hay Kẻ Phóng Hỏa). Không được bảo vệ cùng 1 người 2 đêm liên tiếp.',
   },
   SEER: {
     id: 'SEER',
@@ -87,7 +131,7 @@ const WW_ROLES = {
     power: 7,
     shortDesc: 'Soi 1 người mỗi đêm, chỉ biết Phe Dân hay Phe Sói.',
     detailDesc:
-      'Thuộc Phe Dân. Mỗi đêm chọn 1 người để soi, Quản trò chỉ báo họ thuộc Phe Sói hay Phe Dân (không biết chức năng cụ thể). Lưu ý: Sói Ẩn Mình và Thằng Ngố soi ra Phe Dân.',
+      'Thuộc Phe Dân. Mỗi đêm chọn 1 người để soi, Quản trò chỉ báo họ thuộc Phe Sói hay Phe Dân (không biết chức năng cụ thể). Lưu ý: Sói Ẩn Mình, Kẻ Phản Bội và phe thứ 3 soi ra Phe Dân; người bị Sói Tà Thuật ếm sẽ soi ra Phe Sói trong đêm đó.',
   },
   WITCH: {
     id: 'WITCH',
@@ -98,7 +142,7 @@ const WW_ROLES = {
     power: 5,
     shortDesc: 'Có 1 bình Cứu & 1 bình Độc (được dùng cả 2 trong cùng 1 đêm).',
     detailDesc:
-      'Thuộc Phe Dân. Sở hữu 1 bình Cứu (thấy ai đang bị Sói cắn để cứu, được tự cứu mình) và 1 bình Độc (giết 1 người bất kỳ). Phù thủy được phép dùng cả 2 bình trong cùng một đêm.',
+      'Thuộc Phe Dân. Sở hữu 1 bình Cứu (thấy ai đang bị Sói cắn để cứu — kể cả khi Bảo vệ đã che chắn người đó, được tự cứu mình) và 1 bình Độc (giết 1 người bất kỳ). Phù thủy được phép dùng cả 2 bình trong cùng một đêm.',
   },
   HUNTER: {
     id: 'HUNTER',
@@ -120,7 +164,73 @@ const WW_ROLES = {
     power: 2,
     shortDesc: 'Khóa miệng 1 người suốt ngày hôm sau (không 2 đêm liên tiếp).',
     detailDesc:
-      'Thuộc Phe Dân. Mỗi đêm chọn 1 người bị câm suốt ngày hôm sau: bị khóa Chat Làng và gắn nhãn Câm (vẫn được bỏ phiếu). Không được chọn cùng 1 người 2 đêm liên tiếp.',
+      'Thuộc Phe Dân. Mỗi đêm chọn 1 người bị câm suốt ngày hôm sau: bị khóa Chat Làng + biểu cảm và gắn nhãn Câm (vẫn được bỏ phiếu). Không được chọn cùng 1 người 2 đêm liên tiếp.',
+  },
+  CUPID: {
+    id: 'CUPID',
+    name: 'Thần Tình Yêu',
+    icon: '💘',
+    team: WW_TEAMS.VILLAGE,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: 1,
+    shortDesc: 'Đêm 1 ghép 2 người thành Cặp Đôi (1 chết người kia chết theo).',
+    detailDesc:
+      'Thuộc Phe Dân. Duy nhất Đêm 1 chọn 2 người (có thể tự ghép mình) làm Cặp Đôi. Nếu 1 người chết, người kia lập tức chết theo. Nếu ghép 2 người khác phe (VD: Dân + Sói), cả hai thành Phe Cặp Đôi và thắng nếu là 2 người sống sót cuối cùng.',
+  },
+  DETECTIVE: {
+    id: 'DETECTIVE',
+    name: 'Thám Tử',
+    icon: '🕵️',
+    team: WW_TEAMS.VILLAGE,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: 5,
+    shortDesc: 'Mỗi đêm chọn 2 người khác để kiểm tra: Cùng phe hay Khác phe.',
+    detailDesc:
+      'Thuộc Phe Dân. Mỗi đêm chọn 2 người chơi khác trên bàn, Quản trò sẽ báo họ thuộc Cùng phe hay Khác phe (Phe Dân / Phe Sói / mỗi Phe thứ 3 được tính riêng).',
+  },
+  MEDIUM: {
+    id: 'MEDIUM',
+    name: 'Đồng Bóng',
+    icon: '🧙‍♀️',
+    team: WW_TEAMS.VILLAGE,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: 3,
+    shortDesc: 'Từ đêm 2, mỗi đêm soi chính xác vai trò 1 người đã chết.',
+    detailDesc:
+      'Thuộc Phe Dân. Từ đêm thứ 2 trở đi (khi đã có người chết), mỗi đêm chọn 1 người đã chết để biết chính xác chức năng thật của họ — cực mạnh trong chế độ Ẩn vai khi chết.',
+  },
+  MAYOR: {
+    id: 'MAYOR',
+    name: 'Trưởng Làng',
+    icon: '👑',
+    team: WW_TEAMS.VILLAGE,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: 4,
+    shortDesc: '1 lần/trận công khai ban ngày để phiếu treo cổ tính x2.',
+    detailDesc:
+      'Thuộc Phe Dân. Bất cứ lúc nào trong pha Thảo luận hoặc Bỏ phiếu ban ngày, có thể bấm Công khai Trưởng Làng: vai trò lộ ra cho cả bàn và lá phiếu treo cổ của bạn từ đó về sau được tính 2 phiếu.',
+  },
+  ELDER: {
+    id: 'ELDER',
+    name: 'Già Làng',
+    icon: '🧙‍♂️',
+    team: WW_TEAMS.VILLAGE,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: 3,
+    shortDesc: 'Chịu được 1 lần Sói cắn không chết (2 mạng trước Sói).',
+    detailDesc:
+      'Thuộc Phe Dân. Sở hữu 1 lớp giáp sinh mạng giúp sống sót qua lần đầu tiên bị Bầy Sói cắn (không chống được Bình Độc, Sát Nhân, Phóng Hỏa hay treo cổ).',
+  },
+  CURSED_VILLAGER: {
+    id: 'CURSED_VILLAGER',
+    name: 'Bán Sói',
+    icon: '🌗',
+    team: WW_TEAMS.VILLAGE,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: -2,
+    shortDesc: 'Là Phe Dân nhưng bị Sói cắn sẽ không chết mà hóa Ma Sói.',
+    detailDesc:
+      'Ban đầu thuộc Phe Dân (Tiên tri soi ra Phe Dân). Nếu bị Bầy Sói cắn trúng (và không có Bảo vệ chắn), Bán Sói không chết mà biến thành Ma Sói từ sáng hôm sau (Phù thủy không thấy chết).',
   },
   FOOL: {
     id: 'FOOL',
@@ -133,6 +243,39 @@ const WW_ROLES = {
     detailDesc:
       'Thuộc Phe thứ 3 (độc lập). Nếu bị cả làng bỏ phiếu treo cổ vào ban ngày, Thằng Ngố thắng ngay lập tức. Nếu chết ban đêm thì thua. Tiên tri soi Thằng Ngố ra Phe Dân.',
   },
+  SERIAL_KILLER: {
+    id: 'SERIAL_KILLER',
+    name: 'Sát Nhân Hàng Loạt',
+    icon: '🔪',
+    team: WW_TEAMS.SERIAL_KILLER,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: -4,
+    shortDesc: 'Phe thứ 3: mỗi đêm giết 1 người; thắng khi sống sót cuối cùng.',
+    detailDesc:
+      'Thuộc Phe thứ 3 (độc lập). Mỗi đêm tự chọn giết 1 người bất kỳ (bị Bảo vệ chặn nếu đỡ trúng). Thắng độc lập nếu tiêu diệt hết các phe khác hoặc đối đầu 1v1 với Dân thường vào cuối ván.',
+  },
+  ARSONIST: {
+    id: 'ARSONIST',
+    name: 'Kẻ Phóng Hỏa',
+    icon: '🔥',
+    team: WW_TEAMS.ARSONIST,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: -4,
+    shortDesc: 'Phe thứ 3: tưới xăng từng người rồi châm lửa thiêu sạch cùng lúc.',
+    detailDesc:
+      'Thuộc Phe thứ 3 (độc lập). Mỗi đêm chọn Tưới xăng 1 người hoặc Châm lửa thiêu chết tất cả người đang dính xăng (xuyên Bảo vệ & Già Làng). Thắng độc lập khi sống sót cuối cùng.',
+  },
+  DOPPELGANGER: {
+    id: 'DOPPELGANGER',
+    name: 'Nhân Bản',
+    icon: '🪞',
+    team: WW_TEAMS.NEUTRAL,
+    seerResult: WW_TEAMS.VILLAGE,
+    power: 0,
+    shortDesc: 'Đêm 1 chọn 1 người; khi họ chết lập tức biến thành vai của họ.',
+    detailDesc:
+      'Ban đầu trung lập. Đêm 1 chọn 1 mục tiêu trên bàn: ngay khi người đó chết, Nhân Bản lập tức sao chép toàn bộ vai trò, kỹ năng và phe thắng của họ. Nếu đến hết ván mục tiêu vẫn sống, Nhân Bản thắng cùng Phe Dân.',
+  },
 };
 
 const WW_ROLE_LIST = [
@@ -140,25 +283,44 @@ const WW_ROLE_LIST = [
   'WOLF_SEER',
   'CURSED_WOLF',
   'STEALTH_WOLF',
+  'SHAMAN_WOLF',
+  'WOLF_CUB',
+  'TRAITOR',
   'VILLAGER',
   'GUARD',
   'SEER',
   'WITCH',
   'HUNTER',
   'MUTE_WITCH',
+  'CUPID',
+  'DETECTIVE',
+  'MEDIUM',
+  'MAYOR',
+  'ELDER',
+  'CURSED_VILLAGER',
   'FOOL',
+  'SERIAL_KILLER',
+  'ARSONIST',
+  'DOPPELGANGER',
 ];
 
 const WW_PHASES = {
   LOBBY: 'LOBBY',
   WW_ROLE_REVEAL: 'WW_ROLE_REVEAL',
+  WW_NIGHT_CUPID: 'WW_NIGHT_CUPID',
+  WW_NIGHT_DOPPELGANGER: 'WW_NIGHT_DOPPELGANGER',
   WW_NIGHT_GUARD: 'WW_NIGHT_GUARD',
+  WW_NIGHT_SHAMAN_WOLF: 'WW_NIGHT_SHAMAN_WOLF',
   WW_NIGHT_WOLVES: 'WW_NIGHT_WOLVES',
   WW_NIGHT_WOLVES_TIEBREAK: 'WW_NIGHT_WOLVES_TIEBREAK',
   WW_NIGHT_CURSED_WOLF: 'WW_NIGHT_CURSED_WOLF',
   WW_NIGHT_WOLF_SEER: 'WW_NIGHT_WOLF_SEER',
   WW_NIGHT_SEER: 'WW_NIGHT_SEER',
+  WW_NIGHT_DETECTIVE: 'WW_NIGHT_DETECTIVE',
+  WW_NIGHT_MEDIUM: 'WW_NIGHT_MEDIUM',
   WW_NIGHT_WITCH: 'WW_NIGHT_WITCH',
+  WW_NIGHT_SERIAL_KILLER: 'WW_NIGHT_SERIAL_KILLER',
+  WW_NIGHT_ARSONIST: 'WW_NIGHT_ARSONIST',
   WW_NIGHT_MUTE_WITCH: 'WW_NIGHT_MUTE_WITCH',
   WW_HUNTER_SHOT: 'WW_HUNTER_SHOT',
   WW_DAY_DISCUSSION: 'WW_DAY_DISCUSSION',
@@ -167,12 +329,19 @@ const WW_PHASES = {
 };
 
 const WW_NIGHT_STEPS = [
+  'CUPID',
+  'DOPPELGANGER',
   'GUARD',
+  'SHAMAN_WOLF',
   'WOLVES',
   'CURSED_WOLF',
   'WOLF_SEER',
   'SEER',
+  'DETECTIVE',
+  'MEDIUM',
   'WITCH',
+  'SERIAL_KILLER',
+  'ARSONIST',
   'MUTE_WITCH',
 ];
 
@@ -197,8 +366,87 @@ const WW_REACTIONS = {
 
 const WW_REACTION_COOLDOWN_MS = 2000;
 
+const WW_PRESET_PACKS = {
+  classic: {
+    id: 'classic',
+    name: '⚖️ Truyền thống',
+    desc: 'Bộ vai kinh điển, dễ làm quen cho mọi nhóm.',
+    presets: {
+      5: { WEREWOLF: 1, SEER: 1, GUARD: 1, VILLAGER: 2 },
+      6: { WEREWOLF: 2, SEER: 1, GUARD: 1, WITCH: 1, VILLAGER: 1 },
+      7: { WEREWOLF: 1, WOLF_SEER: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, VILLAGER: 1 },
+      8: { WEREWOLF: 1, WOLF_SEER: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, MUTE_WITCH: 1, VILLAGER: 1 },
+      9: { WEREWOLF: 1, WOLF_SEER: 1, STEALTH_WOLF: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, MUTE_WITCH: 1, VILLAGER: 1 },
+      10: { WEREWOLF: 1, WOLF_SEER: 1, CURSED_WOLF: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, MUTE_WITCH: 1, FOOL: 1, VILLAGER: 1 },
+    },
+  },
+  mindgames: {
+    id: 'mindgames',
+    name: '🧠 Đấu trí & Nhiễu tin',
+    desc: 'Thám Tử + Đồng Bóng + Sói Tà Thuật + Trưởng Làng đấu lập luận.',
+    presets: {
+      5: { SHAMAN_WOLF: 1, DETECTIVE: 1, GUARD: 1, MEDIUM: 1, CURSED_VILLAGER: 1 },
+      6: { SHAMAN_WOLF: 1, WOLF_SEER: 1, SEER: 1, DETECTIVE: 1, GUARD: 1, MEDIUM: 1 },
+      7: { SHAMAN_WOLF: 1, WOLF_CUB: 1, SEER: 1, DETECTIVE: 1, GUARD: 1, MEDIUM: 1, CURSED_VILLAGER: 1 },
+      8: { SHAMAN_WOLF: 1, WOLF_SEER: 1, TRAITOR: 1, SEER: 1, DETECTIVE: 1, WITCH: 1, GUARD: 1, MEDIUM: 1 },
+      9: { SHAMAN_WOLF: 1, WOLF_CUB: 1, STEALTH_WOLF: 1, SEER: 1, DETECTIVE: 1, WITCH: 1, GUARD: 1, MAYOR: 1, MEDIUM: 1 },
+      10: { SHAMAN_WOLF: 1, WOLF_SEER: 1, CURSED_WOLF: 1, SEER: 1, DETECTIVE: 1, WITCH: 1, GUARD: 1, MAYOR: 1, MEDIUM: 1, DOPPELGANGER: 1 },
+    },
+  },
+  chaos: {
+    id: 'chaos',
+    name: '🔥 Drama & Phe Thứ 3',
+    desc: 'Cupid ghép đôi, Sát Nhân / Phóng Hỏa, Sói Con & Nhân Bản cực căng.',
+    presets: {
+      5: { WOLF_CUB: 1, CUPID: 1, GUARD: 1, WITCH: 1, DOPPELGANGER: 1 },
+      6: { WEREWOLF: 1, SERIAL_KILLER: 1, CUPID: 1, GUARD: 1, WITCH: 1, HUNTER: 1 },
+      7: { WEREWOLF: 1, WOLF_CUB: 1, SERIAL_KILLER: 1, CUPID: 1, SEER: 1, GUARD: 1, WITCH: 1 },
+      8: { WEREWOLF: 1, WOLF_CUB: 1, ARSONIST: 1, CUPID: 1, SEER: 1, GUARD: 1, WITCH: 1, MAYOR: 1 },
+      9: { WOLF_CUB: 1, CURSED_WOLF: 1, SERIAL_KILLER: 1, CUPID: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, ELDER: 1 },
+      10: { WOLF_CUB: 1, SHAMAN_WOLF: 1, TRAITOR: 1, ARSONIST: 1, CUPID: 1, SEER: 1, DETECTIVE: 1, GUARD: 1, WITCH: 1, DOPPELGANGER: 1 },
+    },
+  },
+};
+
+const WW_RECOMMENDATION_GUIDES = {
+  5: {
+    ratio: '1 Sói • 3–4 Dân • tối đa 0–1 Phe 3 nhẹ',
+    summary: 'Bàn 5 người ván nhanh: nên dùng 1 Sói (Ma Sói / Sói Tà Thuật / Sói Con) + Bảo vệ + 1 vai soi (Tiên tri hoặc Thám Tử). Tránh Sát Nhân hay Phóng Hỏa vì dễ hết người sau 2 đêm.',
+    spotlightRoles: ['GUARD', 'SEER', 'DETECTIVE', 'CUPID', 'SHAMAN_WOLF', 'WOLF_CUB', 'DOPPELGANGER'],
+  },
+  6: {
+    ratio: '2 Sói (hoặc 1 Sói + 1 Sát Nhân) • 4 Dân',
+    summary: 'Bàn 6 người đã đủ ghép Phù thủy + Bảo vệ + vai soi. Có thể thử 1 Sói + 1 Sát Nhân Hàng Loạt để mỗi đêm có 2 hướng sát thương cân bằng.',
+    spotlightRoles: ['WITCH', 'GUARD', 'SEER', 'DETECTIVE', 'MEDIUM', 'WOLF_SEER', 'SERIAL_KILLER', 'CUPID'],
+  },
+  7: {
+    ratio: '2 Sói • 4–5 Dân • (tùy chọn 1 Phe 3)',
+    summary: 'Sĩ số đẹp để thêm Sói Con hoặc Bán Sói tạo đột biến giữa ván, kết hợp Thợ săn / Đồng Bóng / Thám Tử để đối trọng.',
+    spotlightRoles: ['WOLF_CUB', 'SHAMAN_WOLF', 'CURSED_VILLAGER', 'DETECTIVE', 'MEDIUM', 'HUNTER', 'SERIAL_KILLER'],
+  },
+  8: {
+    ratio: '2 Sói + (0–1 Phản Bội / Phe 3) • 5 Dân',
+    summary: '8 người rất hợp cho Kẻ Phản Bội, Trưởng Làng (x2 phiếu tạo áp lực treo cổ) hoặc Kẻ Phóng Hỏa tích xăng cuối game.',
+    spotlightRoles: ['TRAITOR', 'MAYOR', 'ARSONIST', 'CUPID', 'MUTE_WITCH', 'MEDIUM', 'DETECTIVE'],
+  },
+  9: {
+    ratio: '3 Sói (hoặc 2 Sói + 1 Phe 3) • 6 Dân',
+    summary: 'Bàn đông đủ chỗ cho Già Làng (2 mạng) hoặc Sói Nguyền + Sói Ẩn Mình. Kết hợp cả Tiên tri lẫn Thám Tử / Đồng Bóng để phá nhiễu.',
+    spotlightRoles: ['ELDER', 'CURSED_WOLF', 'STEALTH_WOLF', 'MAYOR', 'SERIAL_KILLER', 'CUPID', 'DETECTIVE'],
+  },
+  10: {
+    ratio: '3 Sói (có thể kẹp Phản Bội) • 5–6 Dân • 1–2 Phe 3',
+    summary: 'Bàn full 10 người chơi hết bài: nên có Cupid hoặc Nhân Bản, 1 Phe 3 sát thương (Sát Nhân / Phóng Hỏa) hoặc Thằng Ngố, cùng Trưởng Làng + Phù thủy + Đồng Bóng.',
+    spotlightRoles: ['CUPID', 'DOPPELGANGER', 'ARSONIST', 'TRAITOR', 'CURSED_WOLF', 'MAYOR', 'FOOL', 'MEDIUM'],
+  },
+};
+
 function isWolfRole(roleId) {
   return Boolean(WW_ROLES[roleId] && WW_ROLES[roleId].team === WW_TEAMS.WOLF);
+}
+
+function isBitingWolfRole(roleId) {
+  return Boolean(WW_ROLES[roleId] && WW_ROLES[roleId].team === WW_TEAMS.WOLF && WW_ROLES[roleId].canBite !== false);
 }
 
 function normalizeRoleCounts(rawCounts = {}) {
@@ -210,23 +458,17 @@ function normalizeRoleCounts(rawCounts = {}) {
   return out;
 }
 
-function getRecommendedRoleCounts(playerCount) {
+function getRecommendedRoleCounts(playerCount, presetPack = 'classic') {
   const n = Math.max(WW_LIMITS.MIN, Math.min(WW_LIMITS.MAX, Number(playerCount) || WW_LIMITS.MIN));
-  const presets = {
-    5: { WEREWOLF: 1, SEER: 1, GUARD: 1, VILLAGER: 2 },
-    6: { WEREWOLF: 2, SEER: 1, GUARD: 1, WITCH: 1, VILLAGER: 1 },
-    7: { WEREWOLF: 1, WOLF_SEER: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, VILLAGER: 1 },
-    8: { WEREWOLF: 1, WOLF_SEER: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, MUTE_WITCH: 1, VILLAGER: 1 },
-    9: { WEREWOLF: 1, WOLF_SEER: 1, STEALTH_WOLF: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, MUTE_WITCH: 1, VILLAGER: 1 },
-    10: { WEREWOLF: 1, WOLF_SEER: 1, CURSED_WOLF: 1, SEER: 1, GUARD: 1, WITCH: 1, HUNTER: 1, MUTE_WITCH: 1, FOOL: 1, VILLAGER: 1 },
-  };
-  return normalizeRoleCounts(presets[n]);
+  const pack = WW_PRESET_PACKS[presetPack] || WW_PRESET_PACKS.classic;
+  return normalizeRoleCounts(pack.presets[n]);
 }
 
 function createDefaultWWConfig(playerCount = WW_LIMITS.MIN) {
   return {
     mode: 'recommended',
-    roleCounts: getRecommendedRoleCounts(playerCount),
+    presetPack: 'classic',
+    roleCounts: getRecommendedRoleCounts(playerCount, 'classic'),
     revealRoleOnDeath: false,
     guardSelfProtect: true,
   };
@@ -251,6 +493,7 @@ function validateWWConfig(playerCount, wwConfig = {}) {
   const counts = normalizeRoleCounts(wwConfig.roleCounts);
   let totalRoles = 0;
   let wolfCount = 0;
+  let bitingWolfCount = 0;
   let nonWolfCount = 0;
 
   for (const roleId of WW_ROLE_LIST) {
@@ -258,6 +501,9 @@ function validateWWConfig(playerCount, wwConfig = {}) {
     totalRoles += c;
     if (isWolfRole(roleId)) {
       wolfCount += c;
+      if (isBitingWolfRole(roleId)) {
+        bitingWolfCount += c;
+      }
     } else {
       nonWolfCount += c;
     }
@@ -269,6 +515,7 @@ function validateWWConfig(playerCount, wwConfig = {}) {
       error: `Ma Sói cần tối thiểu ${WW_LIMITS.MIN} người chơi (hiện có ${playerCount}).`,
       totalRoles,
       wolfCount,
+      bitingWolfCount,
       nonWolfCount,
     };
   }
@@ -278,6 +525,7 @@ function validateWWConfig(playerCount, wwConfig = {}) {
       error: `Ma Sói hỗ trợ tối đa ${WW_LIMITS.MAX} người chơi (hiện có ${playerCount}).`,
       totalRoles,
       wolfCount,
+      bitingWolfCount,
       nonWolfCount,
     };
   }
@@ -287,6 +535,7 @@ function validateWWConfig(playerCount, wwConfig = {}) {
       error: `Tổng số vai đã chọn (${totalRoles}) phải bằng số người chơi (${playerCount}).`,
       totalRoles,
       wolfCount,
+      bitingWolfCount,
       nonWolfCount,
     };
   }
@@ -296,6 +545,17 @@ function validateWWConfig(playerCount, wwConfig = {}) {
       error: 'Ván Ma Sói phải có ít nhất 1 nhân vật thuộc Phe Sói.',
       totalRoles,
       wolfCount,
+      bitingWolfCount,
+      nonWolfCount,
+    };
+  }
+  if (bitingWolfCount < 1) {
+    return {
+      ok: false,
+      error: 'Ván Ma Sói phải có ít nhất 1 Sói có khả năng cắn (không thể chỉ có Kẻ Phản Bội).',
+      totalRoles,
+      wolfCount,
+      bitingWolfCount,
       nonWolfCount,
     };
   }
@@ -305,6 +565,7 @@ function validateWWConfig(playerCount, wwConfig = {}) {
       error: `Số Sói (${wolfCount}) phải ít hơn số người không phải Sói (${nonWolfCount}).`,
       totalRoles,
       wolfCount,
+      bitingWolfCount,
       nonWolfCount,
     };
   }
@@ -313,6 +574,7 @@ function validateWWConfig(playerCount, wwConfig = {}) {
     ok: true,
     totalRoles,
     wolfCount,
+    bitingWolfCount,
     nonWolfCount,
   };
 }
@@ -327,7 +589,10 @@ module.exports = {
   WW_DEFAULT_TIMERS_MS,
   WW_REACTIONS,
   WW_REACTION_COOLDOWN_MS,
+  WW_PRESET_PACKS,
+  WW_RECOMMENDATION_GUIDES,
   isWolfRole,
+  isBitingWolfRole,
   normalizeRoleCounts,
   getRecommendedRoleCounts,
   createDefaultWWConfig,

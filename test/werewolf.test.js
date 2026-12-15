@@ -4,7 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createRoomManager, GAME_TYPES } = require('../game/roomManager');
 const { BaseGame } = require('../game/baseGame');
-const { WW_PHASES, WW_TEAMS, getRecommendedRoleCounts } = require('../game/werewolf/rules');
+const {
+  WW_PHASES,
+  WW_TEAMS,
+  WW_PRESET_PACKS,
+  computeBalance,
+  validateWWConfig,
+  getRecommendedRoleCounts,
+} = require('../game/werewolf/rules');
 
 const FAST_WW_TIMERS = {
   ROLE_REVEAL: 5000,
@@ -56,6 +63,11 @@ function setupWWGame(t, names, roleAssignment, options = {}) {
     ps.role = r;
     ps.savePotionLeft = r === 'WITCH';
     ps.poisonPotionLeft = r === 'WITCH';
+    ps.elderArmor = r === 'ELDER';
+    ps.mayorRevealed = false;
+    ps.dousedIds = [];
+    ps.doppelTargetId = null;
+    ps.doppelCopiedFromId = null;
   });
 
   if (!options.stayInReveal) {
@@ -691,4 +703,490 @@ test('19. Werewolf scoped FX privacy & monotonic sequence across restart', (t) =
   const newDealEvents = mgr.sanitizeStateForPlayer(room, g.id).fxEvents;
   assert.equal(newDealEvents.length, 1);
   assert.equal(newDealEvents[0].seq > maxSeqBeforeRestart, true);
+});
+
+test('20. Guard protects Wolf target: Witch still sees bitten victim and can spend or keep Save potion', (t) => {
+  // Sub-case A: Witch uses Save on Guard-protected victim
+  {
+    const { mgr, room, players } = setupWWGame(
+      t,
+      ['G', 'W', 'Wi', 'V1', 'V2'],
+      ['GUARD', 'WEREWOLF', 'WITCH', 'VILLAGER', 'VILLAGER'],
+    );
+    const [g, w, wi, v1] = players;
+
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_GUARD);
+    assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: v1.id }).ok, true);
+
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+    assert.equal(mgr.ww.handleWolfVote(room, w.id, v1.id, true).ok, true);
+
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_WITCH);
+    const wiView = mgr.sanitizeStateForPlayer(room, wi.id);
+    assert.equal(wiView.nightView.witchSection.victimId, v1.id);
+
+    assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: true, poisonTargetId: null }).ok, true);
+    assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+    assert.equal(v1.alive, true);
+    assert.equal(room.ww.playerState[wi.id].savePotionLeft, false);
+  }
+
+  // Sub-case B: Witch declines Save on Guard-protected victim
+  {
+    const { mgr, room, players } = setupWWGame(
+      t,
+      ['G', 'W', 'Wi', 'V1', 'V2'],
+      ['GUARD', 'WEREWOLF', 'WITCH', 'VILLAGER', 'VILLAGER'],
+    );
+    const [g, w, wi, v1] = players;
+
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_GUARD);
+    assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: v1.id }).ok, true);
+
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+    assert.equal(mgr.ww.handleWolfVote(room, w.id, v1.id, true).ok, true);
+
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_WITCH);
+    const wiView = mgr.sanitizeStateForPlayer(room, wi.id);
+    assert.equal(wiView.nightView.witchSection.victimId, v1.id);
+
+    assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: false, poisonTargetId: null }).ok, true);
+    assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+    assert.equal(v1.alive, true);
+    assert.equal(room.ww.playerState[wi.id].savePotionLeft, true);
+  }
+});
+
+test('21. Preset packs (classic, mindgames, chaos) 5-10p balanced & valid; TRAITOR-only rejected', (t) => {
+  for (const packId of Object.keys(WW_PRESET_PACKS)) {
+    for (let n = 5; n <= 10; n += 1) {
+      const counts = getRecommendedRoleCounts(n, packId);
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      assert.equal(total, n, `${packId} ${n}p sum`);
+      const v = validateWWConfig(n, { roleCounts: counts });
+      assert.equal(v.ok, true, `${packId} ${n}p validation: ${v.error}`);
+      const bal = computeBalance(counts);
+      if (packId !== 'classic') {
+        assert.equal(Math.abs(bal.score) <= 4, true, `${packId} ${n}p score ${bal.score}`);
+      }
+    }
+  }
+
+  // TRAITOR-only (0 biting wolves) must be rejected
+  const bad = validateWWConfig(5, { roleCounts: { TRAITOR: 1, VILLAGER: 4 } });
+  assert.equal(bad.ok, false);
+
+  // Lobby recommendationGuide & presetPack switch via updateConfig
+  const mgr = createRoomManager(() => {}, { werewolf: FAST_WW_TIMERS });
+  const room = mgr.createRoom('PACK1');
+  t.after(() => mgr.destroyRoom(room));
+  const players = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].map((n, i) => mgr.addPlayer(room, n, `s-${i}`).player);
+  assert.equal(mgr.selectGame(room, players[0].id, GAME_TYPES.WEREWOLF).ok, true);
+  assert.equal(mgr.updateConfig(room, players[0].id, { presetPack: 'chaos' }).ok, true);
+  const view = mgr.sanitizeStateForPlayer(room, players[0].id);
+  assert.equal(view.gameConfig.presetPack, 'chaos');
+  assert.equal(view.gameConfig.recommendationGuide.playerCount, 6);
+  assert.equal(view.gameConfig.roleCounts.SERIAL_KILLER, 1);
+});
+
+test('22. Cupid cross-faction Lovers: private lovers chat, heartbreak cascade (+ Hunter) & Lovers win at last 2', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['Cu', 'W', 'H', 'V1', 'V2'],
+    ['CUPID', 'WEREWOLF', 'HUNTER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [cu, w, h, v1, v2] = players;
+
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_CUPID);
+  assert.equal(mgr.ww.handleNightAction(room, cu.id, { targetIds: [w.id, v1.id] }).ok, true);
+
+  // Wolf bites V2 -> Day 1 Discussion
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, v2.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+
+  // Only W and V1 can access lovers chat
+  assert.equal(mgr.ww.handleChat(room, w.id, 'lovers', 'Đừng vote nhau nhé').ok, true);
+  assert.equal(mgr.ww.handleChat(room, cu.id, 'lovers', 'Nghe lén').ok, false);
+  const wState = mgr.sanitizeStateForPlayer(room, w.id);
+  assert.equal(wState.myState.loverPartner.id, v1.id);
+  assert.equal(wState.myState.loverPartner.crossFaction, true);
+
+  // Skip to Day Vote and lynch Cupid (Cu) -> leaves [W, H, V1]
+  for (const p of [cu, w, h]) {
+    assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+  }
+  assert.equal(room.phase, WW_PHASES.WW_DAY_VOTE);
+  assert.equal(mgr.ww.handleDayVote(room, w.id, cu.id).ok, true);
+  assert.equal(mgr.ww.handleDayVote(room, v1.id, cu.id).ok, true);
+  assert.equal(mgr.ww.handleDayVote(room, h.id, cu.id).ok, true);
+
+  // Night 2: Wolf bites Hunter (H), H shoots Cu? No, H shoots no one -> leaves [W, V1] = Cross-faction Lovers win!
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, h.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_HUNTER_SHOT);
+  assert.equal(mgr.ww.handleHunterShoot(room, h.id, 'SKIP').ok, true);
+
+  assert.equal(room.phase, WW_PHASES.GAME_OVER);
+  assert.equal(room.ww.winnerTeam, WW_TEAMS.LOVERS);
+  assert.deepEqual(room.ww.winnerIds.slice().sort(), [w.id, v1.id].sort());
+
+  // Also verify heartbreak cascade when one lover dies -> partner dies + Hunter triggers if partner is Hunter
+  const hb = setupWWGame(
+    t,
+    ['Cu2', 'W2', 'H2', 'V1b', 'V2b'],
+    ['CUPID', 'WEREWOLF', 'HUNTER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [cu2, w2, h2, v1b, v2b] = hb.players;
+  assert.equal(hb.mgr.ww.handleNightAction(hb.room, cu2.id, { targetIds: [h2.id, v1b.id] }).ok, true);
+  assert.equal(hb.mgr.ww.handleWolfVote(hb.room, w2.id, v1b.id, true).ok, true);
+  assert.equal(v1b.alive, false);
+  assert.equal(h2.alive, false);
+  assert.equal(hb.room.phase, WW_PHASES.WW_HUNTER_SHOT);
+  assert.equal(hb.mgr.ww.handleHunterShoot(hb.room, h2.id, v2b.id).ok, true);
+  assert.equal(v2b.alive, false);
+});
+
+test('23. Detective compares 2 other players (same team vs different team) & rejects self-target', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['D', 'W', 'SK', 'V1', 'V2'],
+    ['DETECTIVE', 'WEREWOLF', 'SERIAL_KILLER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [d, w, sk, v1, v2] = players;
+
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, v2.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_DETECTIVE);
+
+  // Rejects self or identical targets
+  assert.equal(mgr.ww.handleNightAction(room, d.id, { targetIds: [d.id, v1.id] }).ok, false);
+  assert.equal(mgr.ww.handleNightAction(room, d.id, { targetIds: [v1.id, v1.id] }).ok, false);
+
+  // W vs SK -> Khác phe
+  assert.equal(mgr.ww.handleNightAction(room, d.id, { targetIds: [w.id, sk.id] }).ok, true);
+  let dView = mgr.sanitizeStateForPlayer(room, d.id);
+  assert.equal(dView.nightView.detectiveSection.result.sameTeam, false);
+  assert.equal(mgr.ww.handleNightAction(room, d.id, { done: true }).ok, true);
+
+  // Skip SK & move to Night 2 -> D checks V1 vs D? No, wait: only D & V1 & W & SK alive, check W vs V1 or skip to test same team
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SERIAL_KILLER);
+  assert.equal(mgr.ww.handleNightAction(room, sk.id, { skip: true }).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+
+  // Check same team in fresh 6-player game
+  const g2 = setupWWGame(
+    t,
+    ['D', 'W', 'V1', 'V2', 'V3'],
+    ['DETECTIVE', 'WEREWOLF', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+  );
+  assert.equal(g2.mgr.ww.handleWolfVote(g2.room, g2.players[1].id, g2.players[4].id, true).ok, true);
+  assert.equal(g2.mgr.ww.handleNightAction(g2.room, g2.players[0].id, { targetIds: [g2.players[2].id, g2.players[3].id] }).ok, true);
+  dView = g2.mgr.sanitizeStateForPlayer(g2.room, g2.players[0].id);
+  assert.equal(dView.nightView.detectiveSection.result.sameTeam, true);
+});
+
+test('24. Medium skipped on Night 1, inspects dead player exact role on Night 2 in hidden-role mode', async (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['M', 'W', 'S', 'V1', 'V2'],
+    ['MEDIUM', 'WEREWOLF', 'SEER', 'VILLAGER', 'VILLAGER'],
+    { revealRoleOnDeath: false },
+  );
+  const [m, w, s, v1] = players;
+
+  // Night 1: Wolf bites Seer (S); Medium skipped on Night 1
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, s.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { skip: true }).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+  assert.equal(s.alive, false);
+
+  for (const p of [m, w, v1]) {
+    assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+  }
+  for (const p of [m, w, v1]) {
+    assert.equal(mgr.ww.handleDayVote(room, p.id, 'SKIP').ok, true);
+  }
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, v1.id, true).ok, true);
+  // Dead Seer runs fake step (30-40ms), then enters WW_NIGHT_MEDIUM
+  await waitMs(70);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_MEDIUM);
+
+  // Rejects alive target, accepts dead Seer
+  assert.equal(mgr.ww.handleNightAction(room, m.id, { targetId: w.id }).ok, false);
+  assert.equal(mgr.ww.handleNightAction(room, m.id, { targetId: s.id }).ok, true);
+  const mView = mgr.sanitizeStateForPlayer(room, m.id);
+  assert.equal(mView.nightView.mediumSection.result.roleId, 'SEER');
+});
+
+test('25. Mayor reveals during Day & casts x2 vote weight to swing lynch and fast-finish majority', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['My', 'W', 'V1', 'V2', 'V3'],
+    ['MAYOR', 'WEREWOLF', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [my, w, v1, v2, v3] = players;
+
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, v3.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+
+  // Mayor reveals during discussion -> role visible to everyone, voteWeight = 2
+  assert.equal(mgr.handleGameEvent(room, my.id, 'ww:mayorReveal', {}).ok, true);
+  const v1State = mgr.sanitizeStateForPlayer(room, v1.id);
+  assert.equal(v1State.players[0].role, 'MAYOR');
+  assert.equal(v1State.players[0].isRevealedMayor, true);
+  assert.equal(v1State.players[0].voteWeight, 2);
+
+  for (const p of [my, w, v1]) {
+    assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+  }
+  assert.equal(room.phase, WW_PHASES.WW_DAY_VOTE);
+  // Alive = 4 (My=2, W=1, V1=1, V2=1 -> total weight 5 -> majority needed = 3)
+  const voteState = mgr.sanitizeStateForPlayer(room, v1.id);
+  assert.equal(voteState.dayView.totalAliveVoteWeight, 5);
+  assert.equal(voteState.dayView.dayVoteMajorityNeeded, 3);
+
+  // Mayor (weight 2) + V1 (weight 1) = 3 >= 3 -> immediately lynches Wolf and ends game!
+  assert.equal(mgr.ww.handleDayVote(room, my.id, w.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_VOTE);
+  assert.equal(mgr.ww.handleDayVote(room, v1.id, w.id, true).ok, true);
+  assert.equal(w.alive, false);
+  assert.equal(room.phase, WW_PHASES.GAME_OVER);
+  assert.equal(room.ww.winnerTeam, WW_TEAMS.VILLAGE);
+});
+
+test('26. Elder survives 1st Wolf bite, dies on 2nd; Witch Poison bypasses Elder armor', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['El', 'W', 'Wi', 'V1', 'V2'],
+    ['ELDER', 'WEREWOLF', 'WITCH', 'VILLAGER', 'VILLAGER'],
+  );
+  const [el, w, wi, v1] = players;
+
+  // Night 1: Wolf bites Elder -> Elder loses armor and survives
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, el.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WITCH);
+  assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: false, poisonTargetId: null }).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+  assert.equal(el.alive, true);
+  assert.equal(room.ww.playerState[el.id].elderArmor, false);
+
+  // Skip to Night 2: Wolf bites Elder again -> dies; Witch also tests poison on another Elder in sub-game
+  for (const p of [el, w, wi]) {
+    assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+  }
+  for (const p of [el, w, wi]) {
+    assert.equal(mgr.ww.handleDayVote(room, p.id, 'SKIP').ok, true);
+  }
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, el.id, true).ok, true);
+  assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: false, poisonTargetId: null }).ok, true);
+  assert.equal(el.alive, false);
+
+  // Poison bypasses Elder armor
+  const g2 = setupWWGame(
+    t,
+    ['El2', 'W2', 'Wi2', 'V1b', 'V2b'],
+    ['ELDER', 'WEREWOLF', 'WITCH', 'VILLAGER', 'VILLAGER'],
+  );
+  assert.equal(g2.mgr.ww.handleWolfVote(g2.room, g2.players[1].id, g2.players[3].id, true).ok, true);
+  assert.equal(g2.mgr.ww.handleNightAction(g2.room, g2.players[2].id, { save: false, poisonTargetId: g2.players[0].id }).ok, true);
+  assert.equal(g2.players[0].alive, false);
+});
+
+test('27. Cursed Villager scans as Village, converts to WEREWOLF when bitten unblocked (hidden from Witch)', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['CV', 'W', 'S', 'Wi', 'V1'],
+    ['CURSED_VILLAGER', 'WEREWOLF', 'SEER', 'WITCH', 'VILLAGER'],
+  );
+  const [cv, w, s, wi] = players;
+
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, cv.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { targetId: cv.id }).ok, true);
+  assert.equal(mgr.sanitizeStateForPlayer(room, s.id).nightView.seerSection.result.teamResult, WW_TEAMS.VILLAGE);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { done: true }).ok, true);
+
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WITCH);
+  assert.equal(mgr.sanitizeStateForPlayer(room, wi.id).nightView.witchSection.victimId, null);
+  assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: false, poisonTargetId: null }).ok, true);
+
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+  assert.equal(cv.alive, true);
+  assert.equal(room.ww.playerState[cv.id].role, 'WEREWOLF');
+  assert.equal(room.ww.playerState[cv.id].wasConverted, true);
+});
+
+test('28. Shaman Wolf hexes a Villager so Seer sees WOLF for that night only', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['SW', 'S', 'V1', 'V2', 'V3'],
+    ['SHAMAN_WOLF', 'SEER', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [sw, s, v1, v2] = players;
+
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SHAMAN_WOLF);
+  assert.equal(mgr.ww.handleNightAction(room, sw.id, { targetId: v1.id }).ok, true);
+
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(mgr.ww.handleWolfVote(room, sw.id, v2.id, true).ok, true);
+
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { targetId: v1.id }).ok, true);
+  assert.equal(mgr.sanitizeStateForPlayer(room, s.id).nightView.seerSection.result.teamResult, WW_TEAMS.WOLF);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { done: true }).ok, true);
+
+  // Night 2: Shaman skips -> Seer scans V1 again -> back to VILLAGE
+  for (const p of [sw, s, v1]) {
+    assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+  }
+  for (const p of [sw, s, v1]) {
+    assert.equal(mgr.ww.handleDayVote(room, p.id, 'SKIP').ok, true);
+  }
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SHAMAN_WOLF);
+  assert.equal(mgr.ww.handleNightAction(room, sw.id, { skip: true }).ok, true);
+  assert.equal(mgr.ww.handleWolfVote(room, sw.id, players[4].id, true).ok, true);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { targetId: v1.id }).ok, true);
+  assert.equal(mgr.sanitizeStateForPlayer(room, s.id).nightView.seerSection.result.teamResult, WW_TEAMS.VILLAGE);
+});
+
+test('29. Wolf Cub lynched grants 2-target Wolf bite next night; Witch sees both and saves 1', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['WC', 'W', 'Wi', 'V1', 'V2', 'V3', 'V4'],
+    ['WOLF_CUB', 'WEREWOLF', 'WITCH', 'VILLAGER', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [wc, w, wi, v1, v2, v3, v4] = players;
+
+  // Night 1: bite V4
+  assert.equal(mgr.ww.handleWolfVote(room, wc.id, v4.id, true).ok, true);
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, v4.id, true).ok, true);
+  assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: false, poisonTargetId: null }).ok, true);
+
+  // Day 1: Village lynches Wolf Cub
+  for (const p of [wc, w, wi, v1]) {
+    assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+  }
+  for (const p of [w, wi, v1, v2]) {
+    assert.equal(mgr.ww.handleDayVote(room, p.id, wc.id).ok, true);
+  }
+  assert.equal(wc.alive, false);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WOLVES);
+  assert.equal(mgr.sanitizeStateForPlayer(room, w.id).nightView.wolfSection.killLimit, 2);
+
+  // Night 2: W locks 2 targets (V1 & V2)
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, null, true, [v1.id, v2.id]).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_WITCH);
+  const wiView = mgr.sanitizeStateForPlayer(room, wi.id);
+  assert.deepEqual(wiView.nightView.witchSection.victimIds.slice().sort(), [v1.id, v2.id].sort());
+
+  // Witch saves V1 -> V1 lives, V2 dies
+  assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: true, saveTargetId: v1.id, poisonTargetId: null }).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+  assert.equal(v1.alive, true);
+  assert.equal(v2.alive, false);
+});
+
+test('30. Traitor sees wolves & wolf chat, scans as Village, cannot bite-vote; Village wins when biting wolves die', (t) => {
+  const { mgr, room, players } = setupWWGame(
+    t,
+    ['T', 'W', 'S', 'V1', 'V2', 'V3'],
+    ['TRAITOR', 'WEREWOLF', 'SEER', 'VILLAGER', 'VILLAGER', 'VILLAGER'],
+  );
+  const [tr, w, s, v1, v2, v3] = players;
+
+  const trView = mgr.sanitizeStateForPlayer(room, tr.id);
+  assert.equal(trView.myState.wolfTeammates.length, 2);
+  assert.equal(trView.nightView.wolfSection.canBite, false);
+  assert.equal(mgr.ww.handleChat(room, tr.id, 'wolves', 'Tôi sẽ giả Dân').ok, true);
+  assert.equal(mgr.ww.handleWolfVote(room, tr.id, v1.id, true).ok, false);
+
+  // Only W needs to lock for Wolf step to advance
+  assert.equal(mgr.ww.handleWolfVote(room, w.id, v3.id, true).ok, true);
+  assert.equal(room.phase, WW_PHASES.WW_NIGHT_SEER);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { targetId: tr.id }).ok, true);
+  assert.equal(mgr.sanitizeStateForPlayer(room, s.id).nightView.seerSection.result.teamResult, WW_TEAMS.VILLAGE);
+  assert.equal(mgr.ww.handleNightAction(room, s.id, { done: true }).ok, true);
+
+  // Lynch W -> only Traitor left -> Village wins!
+  assert.equal(room.phase, WW_PHASES.WW_DAY_DISCUSSION);
+  for (const p of [tr, w, s]) {
+    assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+  }
+  for (const p of [tr, s, v1]) {
+    assert.equal(mgr.ww.handleDayVote(room, p.id, w.id).ok, true);
+  }
+  assert.equal(room.phase, WW_PHASES.GAME_OVER);
+  assert.equal(room.ww.winnerTeam, WW_TEAMS.VILLAGE);
+});
+
+test('31. Serial Killer (blocked by Guard, solo win), Arsonist (douse+ignite bypasses Guard/Elder), Doppelganger (copies role)', (t) => {
+  // Part A: Serial Killer blocked by Guard, then wins 1v1
+  {
+    const { mgr, room, players } = setupWWGame(
+      t,
+      ['G', 'W', 'SK', 'V1', 'V2'],
+      ['GUARD', 'WEREWOLF', 'SERIAL_KILLER', 'VILLAGER', 'VILLAGER'],
+      { revealRoleOnDeath: true },
+    );
+    const [g, w, sk, v1, v2] = players;
+    assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: v1.id }).ok, true);
+    assert.equal(mgr.ww.handleWolfVote(room, w.id, v2.id, true).ok, true);
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_SERIAL_KILLER);
+    assert.equal(mgr.ww.handleNightAction(room, sk.id, { targetId: v1.id }).ok, true);
+    assert.equal(v1.alive, true); // Guard blocked SK!
+    assert.equal(v2.alive, false);
+
+    // Lynch Wolf -> Night 2 SK kills V1 -> leaves [G, SK] -> SK wins 1v1 against non-Mayor!
+    for (const p of [g, w, sk]) assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+    for (const p of [g, sk, v1]) assert.equal(mgr.ww.handleDayVote(room, p.id, w.id).ok, true);
+    assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: g.id }).ok, true);
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_SERIAL_KILLER);
+    assert.equal(mgr.ww.handleNightAction(room, sk.id, { targetId: v1.id }).ok, true);
+    assert.equal(room.phase, WW_PHASES.GAME_OVER);
+    assert.equal(room.ww.winnerTeam, WW_TEAMS.SERIAL_KILLER);
+  }
+
+  // Part B: Arsonist douse + ignite bypasses Guard & Elder armor -> solo win
+  {
+    const { mgr, room, players } = setupWWGame(
+      t,
+      ['G', 'W', 'Ar', 'El', 'V1'],
+      ['GUARD', 'WEREWOLF', 'ARSONIST', 'ELDER', 'VILLAGER'],
+      { revealRoleOnDeath: true },
+    );
+    const [g, w, ar, el, v1] = players;
+    // Night 1: Arsonist douses Elder, Wolf kills V1
+    assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: v1.id }).ok, true);
+    assert.equal(mgr.ww.handleWolfVote(room, w.id, v1.id, true).ok, true);
+    assert.equal(mgr.ww.handleNightAction(room, ar.id, { action: 'DOUSE', targetId: el.id }).ok, true);
+
+    // Day 1: Lynch Wolf -> leaves [G, Ar, El, V1]
+    for (const p of [g, ar, el]) assert.equal(mgr.ww.handleToggleStopDiscussion(room, p.id).ok, true);
+    for (const p of [g, ar, el]) assert.equal(mgr.ww.handleDayVote(room, p.id, w.id).ok, true);
+
+    // Night 2: Guard protects Elder, Arsonist IGNITES -> Elder dies despite Guard + Elder armor!
+    assert.equal(mgr.ww.handleNightAction(room, g.id, { targetId: el.id }).ok, true);
+    assert.equal(mgr.ww.handleNightAction(room, ar.id, { action: 'IGNITE' }).ok, true);
+    assert.equal(el.alive, false);
+  }
+
+  // Part C: Doppelganger copies dead idol's role (WITCH with fresh potions)
+  {
+    const { mgr, room, players } = setupWWGame(
+      t,
+      ['Dp', 'W', 'Wi', 'V1', 'V2'],
+      ['DOPPELGANGER', 'WEREWOLF', 'WITCH', 'VILLAGER', 'VILLAGER'],
+    );
+    const [dp, w, wi] = players;
+    assert.equal(room.phase, WW_PHASES.WW_NIGHT_DOPPELGANGER);
+    assert.equal(mgr.ww.handleNightAction(room, dp.id, { targetId: wi.id }).ok, true);
+    assert.equal(mgr.ww.handleWolfVote(room, w.id, wi.id, true).ok, true);
+    assert.equal(mgr.ww.handleNightAction(room, wi.id, { save: false, poisonTargetId: null }).ok, true);
+
+    assert.equal(wi.alive, false);
+    assert.equal(room.ww.playerState[dp.id].role, 'WITCH');
+    assert.equal(room.ww.playerState[dp.id].savePotionLeft, true);
+    assert.equal(room.ww.playerState[dp.id].poisonPotionLeft, true);
+  }
 });

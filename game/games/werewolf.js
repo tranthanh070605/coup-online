@@ -10,6 +10,7 @@ const WEREWOLF_EVENTS = [
   'ww:nightAction',
   'ww:toggleStopDiscussion',
   'ww:dayVote',
+  'ww:mayorReveal',
   'ww:hunterShoot',
   'ww:chat',
   'ww:react',
@@ -23,7 +24,7 @@ class WerewolfGame extends BaseGame {
       icon: '🐺',
       minPlayers: WW_LIMITS.MIN,
       maxPlayers: WW_LIMITS.MAX,
-      description: 'Quản trò tự động, 11 nhân vật, chat 3 kênh (5–10 người).',
+      description: 'Quản trò tự động, 23 nhân vật, 3 gói gợi ý & chat 4 kênh (5–10 người).',
       events: WEREWOLF_EVENTS,
     });
     this.engine = createWerewolfEngine(onStateChange, timersOverride);
@@ -64,6 +65,7 @@ class WerewolfGame extends BaseGame {
           playerId,
           payload.targetId ?? null,
           Boolean(payload.lock),
+          Array.isArray(payload.targetIds) ? payload.targetIds : null,
         );
       case 'ww:nightAction':
         return this.engine.handleNightAction(room, playerId, payload);
@@ -76,6 +78,8 @@ class WerewolfGame extends BaseGame {
           payload.targetId ?? null,
           payload.lock !== undefined ? Boolean(payload.lock) : true,
         );
+      case 'ww:mayorReveal':
+        return this.engine.handleMayorReveal(room, playerId);
       case 'ww:hunterShoot':
         return this.engine.handleHunterShoot(room, playerId, payload.targetId);
       case 'ww:chat':

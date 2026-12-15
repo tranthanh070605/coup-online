@@ -125,6 +125,12 @@
               <button type="button" class="seg-btn" data-wwmode="recommended">Gợi ý cân bằng (Tự động)</button>
               <button type="button" class="seg-btn" data-wwmode="custom">Tùy chỉnh tự do</button>
             </div>
+            <div class="seg-group ww-preset-pack-group" id="ww-preset-pack-group" aria-label="Chọn bộ vai gợi ý">
+              <button type="button" class="seg-btn" data-wwpack="classic">⚖️ Truyền thống</button>
+              <button type="button" class="seg-btn" data-wwpack="mindgames">🧠 Đấu trí</button>
+              <button type="button" class="seg-btn" data-wwpack="chaos">🔥 Drama &amp; Phe 3</button>
+            </div>
+            <div id="ww-rec-guide" class="ww-rec-guide"></div>
             <div class="ww-summary-row">
               <span class="config-summary" id="ww-config-summary">Tổng vai: 5 / 5 người</span>
               <button type="button" id="btn-ww-use-recommended" class="btn btn-xs btn-ghost hidden">Dùng bộ đề xuất</button>
@@ -610,40 +616,52 @@
         <button id="btn-close-rules" class="btn btn-xs btn-ghost">Đóng</button>
       </div>
       <div class="seg-group seg-group-auto rules-tabs" id="rules-tabs">
-        <button type="button" class="seg-btn active" data-rulestab="werewolf">🐺 Ma Sói (11 Nhân vật)</button>
+        <button type="button" class="seg-btn active" data-rulestab="werewolf">🐺 Ma Sói (23 Nhân vật)</button>
         <button type="button" class="seg-btn" data-rulestab="coup">🃏 Coup (Mở rộng + Thanh tra)</button>
         <button type="button" class="seg-btn" data-rulestab="secret-hitler">🦅 Secret Hitler (5–10)</button>
       </div>
 
       <div id="rules-content-werewolf" class="rules-content">
-        <p><strong>Tổng quan (5–10 người):</strong> Quản trò tự động gọi từng chức năng vào ban đêm theo thứ tự: <strong>Bảo vệ → Bầy Sói → Sói Nguyền → Sói Tiên Tri → Tiên tri → Phù thủy → Phù thủy câm</strong> (mỗi lượt tối đa 45s).</p>
+        <p><strong>Tổng quan (5–10 người):</strong> Quản trò tự động gọi từng chức năng vào ban đêm theo thứ tự: <strong>Thần Tình Yêu (Đêm 1) → Nhân Bản (Đêm 1) → Bảo vệ → Sói Tà Thuật → Bầy Sói → Sói Nguyền → Sói Tiên Tri → Tiên tri → Thám Tử → Đồng Bóng (từ Đêm 2) → Phù thủy → Sát Nhân → Phóng Hỏa → Phù thủy câm</strong> (mỗi lượt tối đa 45s).</p>
         <ul>
           <li><strong>Hòa phiếu Sói:</strong> Nếu các Sói chọn khác nhau và hòa phiếu, Bầy Sói có thêm <strong>30s</strong> để thống nhất. Nếu vẫn hòa sau 30s thì đêm đó <strong>không cắn được ai</strong>.</li>
           <li><strong>Thảo luận &amp; Treo cổ:</strong> Thảo luận ban ngày kéo dài <strong>5 phút</strong>; có nút <strong>Dừng thảo luận</strong> để chuyển sang bỏ phiếu ngay khi <strong>&gt; 50%</strong> người sống đồng ý.</li>
           <li><strong>Chế độ Ẩn vai / Lộ vai:</strong> Chế độ Ẩn vai vẫn gọi qua các chức năng đã chết (ngụy trang thời gian) để không lộ thông tin; chế độ Lộ vai tự động bỏ qua vai đã chết.</li>
         </ul>
 
-        <h4>🐺 Phe Sói (Thắng khi Số Sói ≥ Số người không phải Sói còn sống)</h4>
+        <h4>🐺 Phe Sói (Thắng khi hết Sát Nhân/Phóng Hỏa &amp; Số Phe Sói ≥ Số người còn lại)</h4>
         <ul>
           <li><strong>🐺 Ma Sói:</strong> Cùng bầy chọn 1 người để cắn mỗi đêm.</li>
-          <li><strong>👁️ Sói Tiên Tri:</strong> Cắn cùng bầy &amp; có lượt riêng mỗi đêm để soi 1 người, biết <strong>chính xác chức năng</strong> của họ.</li>
-          <li><strong>🩸 Sói Nguyền:</strong> Cắn cùng bầy &amp; <strong>1 lần duy nhất cả trận</strong> được nguyền nạn nhân bị Sói cắn (nếu chưa bị Bảo vệ chặn) biến thành Ma Sói thay vì chết.</li>
-          <li><strong>🌫️ Sói Ẩn Mình:</strong> Cắn cùng bầy; nội tại khi bị Tiên tri soi sẽ hiện kết quả là <strong>Phe Dân</strong>.</li>
+          <li><strong>👁️ Sói Tiên Tri:</strong> Cắn cùng bầy &amp; soi <strong>chính xác chức năng</strong> 1 người mỗi đêm.</li>
+          <li><strong>🩸 Sói Nguyền:</strong> Cắn cùng bầy &amp; <strong>1 lần/trận</strong> nguyền nạn nhân bị cắn (nếu chưa bị Bảo vệ chặn) thành Ma Sói thay vì chết.</li>
+          <li><strong>🌫️ Sói Ẩn Mình:</strong> Cắn cùng bầy; bị Tiên tri soi sẽ hiện kết quả là <strong>Phe Dân</strong>.</li>
+          <li><strong>🎭 Sói Tà Thuật:</strong> Cắn cùng bầy &amp; chọn ếm bùa 1 người Phe Dân khiến Tiên tri soi người này ra <strong>Phe Sói</strong> trong đêm đó.</li>
+          <li><strong>🐾 Sói Con:</strong> Cắn cùng bầy; nếu bị <strong>treo cổ ban ngày</strong>, đêm kế tiếp Bầy Sói được chọn cắn <strong>2 người khác nhau</strong>.</li>
+          <li><strong>🐍 Kẻ Phản Bội:</strong> Theo Phe Sói, biết bầy Sói &amp; dùng được Chat Sói, nhưng <strong>không đi cắn</strong>; Tiên tri soi ra <strong>Phe Dân</strong>. (Toàn bộ Sói biết cắn chết hết → Dân thắng).</li>
         </ul>
 
-        <h4>🛡️ Phe Dân (Thắng khi tiêu diệt hết Phe Sói)</h4>
+        <h4>🛡️ Phe Dân (Thắng khi tiêu diệt hết Ma Sói, Sát Nhân &amp; Phóng Hỏa)</h4>
         <ul>
           <li><strong>🧑‍🌾 Dân làng:</strong> Không có kỹ năng đêm; suy luận và bỏ phiếu treo cổ ban ngày.</li>
-          <li><strong>🛡️ Bảo vệ:</strong> Mỗi đêm bảo vệ 1 người khỏi Sói cắn (và khỏi bị Sói Nguyền nguyền). Không bảo vệ cùng 1 người 2 đêm liên tiếp.</li>
-          <li><strong>🔮 Tiên tri:</strong> Mỗi đêm soi 1 người → chỉ biết họ thuộc <strong>Phe Dân</strong> hay <strong>Phe Sói</strong> (không biết chức năng cụ thể).</li>
-          <li><strong>🧪 Phù thủy:</strong> Có <strong>1 bình Cứu</strong> (thấy ai bị Sói cắn để cứu, được tự cứu) và <strong>1 bình Độc</strong> (giết 1 người bất kỳ). <strong>Được phép dùng cả 2 bình trong cùng 1 đêm.</strong></li>
-          <li><strong>🎯 Thợ săn:</strong> Khi chết (bị cắn, trúng độc hoặc bị treo cổ) được mở pha nổ súng (30s) kéo theo 1 người chết cùng.</li>
-          <li><strong>🤐 Phù thủy câm:</strong> Mỗi đêm chọn 1 người bị <strong>Câm</strong> suốt ngày hôm sau (khóa Chat Làng + gắn nhãn Câm; vẫn được bỏ phiếu; không chọn 1 người 2 đêm liên tiếp).</li>
+          <li><strong>🛡️ Bảo vệ:</strong> Mỗi đêm bảo vệ 1 người khỏi Sói, Sói Nguyền &amp; Sát Nhân Hàng Loạt (không chặn được Bình Độc hay Phóng Hỏa; không 2 đêm liên tiếp cùng 1 người).</li>
+          <li><strong>🔮 Tiên tri:</strong> Mỗi đêm soi 1 người → biết họ thuộc <strong>Phe Dân</strong> hay <strong>Phe Sói</strong>.</li>
+          <li><strong>🧪 Phù thủy:</strong> Có <strong>1 bình Cứu</strong> (thấy ai bị Sói cắn để cứu — kể cả khi Bảo vệ đã che chắn người đó, được tự cứu) và <strong>1 bình Độc</strong> (giết 1 người bất kỳ). <strong>Được phép dùng cả 2 bình trong cùng 1 đêm.</strong></li>
+          <li><strong>🎯 Thợ săn:</strong> Khi chết (kể cả chết theo Cặp Đôi) được mở pha nổ súng (30s) kéo theo 1 người chết cùng.</li>
+          <li><strong>🤐 Phù thủy câm:</strong> Mỗi đêm chọn 1 người bị <strong>Câm</strong> suốt ngày hôm sau (khóa Chat Làng + biểu cảm; vẫn được bỏ phiếu; không chọn 1 người 2 đêm liên tiếp).</li>
+          <li><strong>💘 Thần Tình Yêu:</strong> Đêm 1 ghép 2 người thành <strong>Cặp Đôi</strong> (1 chết → người kia chết theo). Nếu ghép 2 người khác phe → thành <strong>Phe Cặp Đôi</strong> &amp; mở Chat Đôi kín.</li>
+          <li><strong>🕵️ Thám Tử:</strong> Mỗi đêm chọn <strong>2 người khác</strong> để kiểm tra họ <strong>Cùng phe</strong> hay <strong>Khác phe</strong>.</li>
+          <li><strong>🧙‍♀️ Đồng Bóng:</strong> Từ đêm 2 trở đi, mỗi đêm soi <strong>chính xác vai trò</strong> của 1 người đã chết.</li>
+          <li><strong>👑 Trưởng Làng:</strong> 1 lần/trận bấm <strong>Công khai Trưởng Làng</strong> vào ban ngày → lộ vai công khai &amp; lá phiếu treo cổ tính <strong>x2</strong>.</li>
+          <li><strong>🧙‍♂️ Già Làng:</strong> Chịu được <strong>1 lần Sói cắn</strong> không chết (không chống được Bình Độc, Sát Nhân, Phóng Hỏa hay treo cổ).</li>
+          <li><strong>🌗 Bán Sói:</strong> Ban đầu thuộc Phe Dân (Tiên tri soi ra Phe Dân), nhưng nếu bị Sói cắn không bảo vệ sẽ <strong>hóa thành Ma Sói</strong> sáng hôm sau.</li>
         </ul>
 
-        <h4>🃏 Phe thứ 3</h4>
+        <h4>🃏 Phe Thứ 3</h4>
         <ul>
           <li><strong>🤡 Thằng Ngố:</strong> Thắng ngay lập tức nếu bị dân làng <strong>treo cổ</strong> ban ngày. (Tiên tri soi ra Phe Dân).</li>
+          <li><strong>🔪 Sát Nhân Hàng Loạt:</strong> Mỗi đêm giết 1 người bất kỳ (bị Bảo vệ chặn). Thắng độc lập nếu sống sót cuối cùng (hoặc 1v1 với Dân không phải Trưởng Làng đã lộ).</li>
+          <li><strong>🔥 Kẻ Phóng Hỏa:</strong> Mỗi đêm chọn <strong>Tưới xăng</strong> 1 người hoặc <strong>Châm lửa</strong> thiêu chết toàn bộ người đang dính xăng (xuyên Bảo vệ &amp; Già Làng). Thắng độc lập khi sống sót cuối cùng.</li>
+          <li><strong>🪞 Nhân Bản:</strong> Đêm 1 chọn 1 người; khi họ chết lập tức biến thành <strong>vai &amp; phe</strong> của họ. Nếu hết ván họ vẫn sống → thắng cùng Phe Dân.</li>
         </ul>
       </div>
 
@@ -737,6 +755,7 @@
     <div class="seg-group chat-tabs" id="chat-tabs">
       <button type="button" class="seg-btn active" data-channel="village">💬 Làng</button>
       <button type="button" class="seg-btn hidden" data-channel="wolves">🐺 Sói</button>
+      <button type="button" class="seg-btn hidden" data-channel="lovers">💘 Cặp Đôi</button>
       <button type="button" class="seg-btn hidden" data-channel="dead">👻 Ma</button>
     </div>
     <div id="chat-messages" class="chat-messages"></div>

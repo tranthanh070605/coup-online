@@ -1196,10 +1196,90 @@ input[type="text"]:focus {
 }
 
 .ww-team-pill.team-FOOL,
-.ww-player-role-badge.team-FOOL {
+.ww-player-role-badge.team-FOOL,
+.ww-team-pill.team-NEUTRAL,
+.ww-player-role-badge.team-NEUTRAL {
   background: rgba(234, 179, 8, 0.2);
   color: #fde047;
   border: 1px solid rgba(234, 179, 8, 0.4);
+}
+
+.ww-team-pill.team-LOVERS,
+.ww-player-role-badge.team-LOVERS {
+  background: rgba(236, 72, 153, 0.2);
+  color: #f9a8d4;
+  border: 1px solid rgba(236, 72, 153, 0.45);
+}
+
+.ww-team-pill.team-SERIAL_KILLER,
+.ww-player-role-badge.team-SERIAL_KILLER {
+  background: rgba(220, 38, 38, 0.24);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.48);
+}
+
+.ww-team-pill.team-ARSONIST,
+.ww-player-role-badge.team-ARSONIST {
+  background: rgba(249, 115, 22, 0.22);
+  color: #fdba74;
+  border: 1px solid rgba(249, 115, 22, 0.45);
+}
+
+.ww-preset-pack-group {
+  margin-top: 8px;
+}
+
+.ww-rec-guide {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(99, 102, 241, 0.36);
+  font-size: 0.79rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.ww-rec-guide-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.ww-rec-ratio {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #a5b4fc;
+  background: rgba(99, 102, 241, 0.16);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.ww-rec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.ww-rec-chip {
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: #e2e8f0;
+}
+
+.ww-rec-chip.active {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
 }
 
 .ww-self-extras {

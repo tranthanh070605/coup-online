@@ -113,6 +113,11 @@
   filter: grayscale(0.6);
 }
 
+.ww-seat.dead.is-targetable {
+  opacity: 0.9;
+  filter: none;
+}
+
 .ww-seat.is-targetable {
   cursor: pointer;
   border-color: #fbbf24;
@@ -141,6 +146,26 @@
 .ww-seat.is-targetable.target-mute {
   border-color: #06b6d4;
   box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.46), 0 0 22px rgba(6, 182, 212, 0.35);
+}
+
+.ww-seat.is-targetable.target-cupid {
+  border-color: #ec4899;
+  box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.46), 0 0 22px rgba(236, 72, 153, 0.35);
+}
+
+.ww-seat.is-targetable.target-medium {
+  border-color: #c084fc;
+  box-shadow: 0 0 0 3px rgba(192, 132, 252, 0.46), 0 0 22px rgba(192, 132, 252, 0.35);
+}
+
+.ww-seat.is-targetable.target-sk {
+  border-color: #f43f5e;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.48), 0 0 22px rgba(244, 63, 94, 0.35);
+}
+
+.ww-seat.is-targetable.target-arson {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.48), 0 0 22px rgba(249, 115, 22, 0.35);
 }
 
 .ww-seat-top {
@@ -217,6 +242,30 @@
   color: #fde68a;
 }
 
+.ww-seat-pill.lover {
+  background: rgba(131, 24, 67, 0.65);
+  border-color: rgba(244, 114, 182, 0.62);
+  color: #fbcfe8;
+}
+
+.ww-seat-pill.mayor {
+  background: rgba(133, 77, 14, 0.72);
+  border-color: rgba(250, 204, 21, 0.68);
+  color: #fef08a;
+}
+
+.ww-seat-pill.doused {
+  background: rgba(124, 45, 18, 0.72);
+  border-color: rgba(251, 146, 60, 0.68);
+  color: #fed7aa;
+}
+
+.ww-seat-pill.doppel {
+  background: rgba(30, 58, 138, 0.68);
+  border-color: rgba(147, 197, 253, 0.62);
+  color: #bfdbfe;
+}
+
 .ww-seat-foot {
   display: flex;
   align-items: center;
@@ -270,6 +319,30 @@
   color: #cffafe;
   background: rgba(6, 182, 212, 0.22);
   border-color: rgba(34, 211, 238, 0.6);
+}
+
+.ww-seat.is-targetable.target-cupid .ww-seat-target-cta {
+  color: #fce7f3;
+  background: rgba(236, 72, 153, 0.24);
+  border-color: rgba(244, 114, 182, 0.65);
+}
+
+.ww-seat.is-targetable.target-medium .ww-seat-target-cta {
+  color: #f3e8ff;
+  background: rgba(192, 132, 252, 0.24);
+  border-color: rgba(192, 132, 252, 0.65);
+}
+
+.ww-seat.is-targetable.target-sk .ww-seat-target-cta {
+  color: #ffe4e6;
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(251, 113, 133, 0.65);
+}
+
+.ww-seat.is-targetable.target-arson .ww-seat-target-cta {
+  color: #ffedd5;
+  background: rgba(249, 115, 22, 0.24);
+  border-color: rgba(251, 146, 60, 0.65);
 }
 
 .ww-react-hint {

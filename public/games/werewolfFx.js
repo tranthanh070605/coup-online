@@ -217,6 +217,228 @@
       return 300;
     },
 
+    WW_CUPID_LINK: (ev, fx) => {
+      if (ev.id1 && ev.id2) {
+        fx.drawBeam({
+          from: ev.id1,
+          to: ev.id2,
+          color: '#ec4899',
+          icon: '💘',
+          duration: 950,
+          arc: -24,
+        });
+        fx.pulseSeat(ev.id1, 'fx-shield', 850);
+        fx.pulseSeat(ev.id2, 'fx-shield', 850);
+      }
+      fx.showToast({
+        icon: '💘',
+        text: ev.crossFaction
+          ? `Cặp Đôi khác phe: ${fx.nameOf(ev.id1)} ❤️ ${fx.nameOf(ev.id2)}!`
+          : `Cặp Đôi đã kết duyên: ${fx.nameOf(ev.id1)} ❤️ ${fx.nameOf(ev.id2)}`,
+        tone: 'warn',
+        duration: 1650,
+      });
+      return 420;
+    },
+
+    WW_LOVER_HEARTBREAK: (ev, fx) => {
+      if (ev.deadId) {
+        if (ev.ofId) {
+          fx.drawBeam({
+            from: ev.ofId,
+            to: ev.deadId,
+            color: '#f43f5e',
+            icon: '💔',
+            style: 'dashed',
+            duration: 850,
+          });
+        }
+        fx.pulseSeat(ev.deadId, 'fx-hit-heavy', 920);
+      }
+      fx.showToast({
+        icon: '💔',
+        text: `${fx.nameOf(ev.deadId)} đã chết theo người yêu!`,
+        tone: 'danger',
+        duration: 1550,
+      });
+      return 450;
+    },
+
+    WW_DOPPEL_MARK: (ev, fx) => {
+      if (ev.fromId && ev.toId) {
+        fx.drawBeam({
+          from: ev.fromId,
+          to: ev.toId,
+          color: '#93c5fd',
+          icon: '🪞',
+          style: 'dashed',
+          duration: 760,
+        });
+        fx.pulseSeat(ev.toId, 'fx-scan', 720);
+      }
+      fx.showToast({
+        icon: '🪞',
+        text: `Bạn đã chọn sao chép ${fx.nameOf(ev.toId)} nếu họ ngã xuống`,
+        tone: 'info',
+        duration: 1350,
+      });
+      return 320;
+    },
+
+    WW_DOPPEL_TRANSFORM: (ev, fx) => {
+      if (ev.playerId) {
+        fx.pulseSeat(ev.playerId, 'fx-shield', 950);
+      }
+      fx.showToast({
+        icon: ev.roleIcon || '🪞',
+        text: `Nhân Bản kích hoạt! Bạn đã biến thành ${ev.roleName || ''}`,
+        tone: 'warn',
+        duration: 1650,
+      });
+      return 420;
+    },
+
+    WW_SHAMAN_HEX: (ev, fx) => {
+      if (ev.fromId && ev.toId) {
+        fx.drawBeam({
+          from: ev.fromId,
+          to: ev.toId,
+          color: '#a855f7',
+          icon: '🎭',
+          style: 'dashed',
+          duration: 760,
+        });
+        fx.pulseSeat(ev.toId, 'fx-scan', 720);
+      }
+      fx.showToast({
+        icon: '🎭',
+        text: `${fx.nameOf(ev.toId)} đã bị ếm bùa Sói đêm nay`,
+        tone: 'warn',
+        duration: 1300,
+      });
+      return 300;
+    },
+
+    WW_DETECTIVE_SCAN: (ev, fx) => {
+      if (ev.id1 && ev.id2) {
+        fx.drawBeam({
+          from: ev.id1,
+          to: ev.id2,
+          color: ev.sameTeam ? '#10b981' : '#f59e0b',
+          icon: '🕵️',
+          style: 'dashed',
+          duration: 850,
+        });
+        fx.pulseSeat(ev.id1, 'fx-scan', 750);
+        fx.pulseSeat(ev.id2, 'fx-scan', 750);
+      }
+      fx.showToast({
+        icon: '🕵️',
+        text: `${fx.nameOf(ev.id1)} & ${fx.nameOf(ev.id2)}: ${ev.sameTeam ? 'Cùng phe ✅' : 'Khác phe ⚡'}`,
+        tone: ev.sameTeam ? 'success' : 'warn',
+        duration: 1550,
+      });
+      return 380;
+    },
+
+    WW_MEDIUM_SCAN: (ev, fx) => {
+      if (ev.fromId && ev.toId) {
+        fx.drawBeam({
+          from: ev.fromId,
+          to: ev.toId,
+          color: '#c084fc',
+          icon: '🧙‍♀️',
+          style: 'dashed',
+          duration: 800,
+        });
+        fx.pulseSeat(ev.toId, 'fx-scan', 780);
+      }
+      fx.showToast({
+        icon: ev.roleIcon || '🧙‍♀️',
+        text: `Hồn ${fx.nameOf(ev.toId)} là ${ev.roleName || ''}`,
+        tone: 'info',
+        duration: 1550,
+      });
+      return 360;
+    },
+
+    WW_MAYOR_REVEAL: (ev, fx) => {
+      if (ev.playerId) {
+        fx.pulseSeat(ev.playerId, 'fx-shield', 950);
+      }
+      fx.showToast({
+        icon: '👑',
+        text: `${fx.nameOf(ev.playerId)} đã công khai là Trưởng Làng (phiếu x2)!`,
+        tone: 'warn',
+        duration: 1600,
+      });
+      return 420;
+    },
+
+    WW_SK_STAB: (ev, fx) => {
+      if (ev.fromId && ev.toId) {
+        fx.drawBeam({
+          from: ev.fromId,
+          to: ev.toId,
+          color: '#f43f5e',
+          icon: '🔪',
+          duration: 740,
+        });
+        fx.pulseSeat(ev.toId, 'fx-hit-heavy', 780);
+      }
+      fx.showToast({
+        icon: '🔪',
+        text: `Đã nhắm hạ sát ${fx.nameOf(ev.toId)} đêm nay`,
+        tone: 'danger',
+        duration: 1250,
+      });
+      return 300;
+    },
+
+    WW_ARSON_DOUSE: (ev, fx) => {
+      if (ev.fromId && ev.toId) {
+        fx.flyToken({
+          from: ev.fromId,
+          to: ev.toId,
+          html: '⛽',
+          className: 'fx-icon-token',
+          duration: 500,
+          arc: -32,
+        });
+        fx.pulseSeat(ev.toId, 'fx-shake', 720);
+      }
+      fx.showToast({
+        icon: '⛽',
+        text: `Đã tưới xăng lên ${fx.nameOf(ev.toId)}`,
+        tone: 'warn',
+        duration: 1250,
+      });
+      return 300;
+    },
+
+    WW_ARSON_IGNITE: (ev, fx) => {
+      const targets = Array.isArray(ev.targetIds) ? ev.targetIds : [];
+      targets.forEach((tid, idx) => {
+        fx.flyToken({
+          from: ev.fromId || 'center',
+          to: tid,
+          html: '🔥',
+          className: 'fx-icon-token',
+          duration: 520,
+          delay: idx * 70,
+          arc: -36,
+        });
+        fx.pulseSeat(tid, 'fx-hit-heavy', 920);
+      });
+      fx.showToast({
+        icon: '🔥',
+        text: `Đã châm lửa thiêu rụi ${targets.length} mục tiêu dính xăng!`,
+        tone: 'danger',
+        duration: 1500,
+      });
+      return 420;
+    },
+
     WW_DAWN_SUMMARY: (ev, fx) => {
       const deadIds = Array.isArray(ev.deadIds) ? ev.deadIds : [];
       deadIds.forEach((did, idx) => {
