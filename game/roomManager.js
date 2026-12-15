@@ -9,6 +9,7 @@ const GAME_TYPES = {
   SECRET_HITLER: 'secret-hitler',
   LOVE_LETTER: 'love-letter',
   EXPLODING_KITTENS: 'exploding-kittens',
+  UNDERCOVER: 'undercover',
 };
 
 function createRoomManager(onStateChange = () => {}, timersOverride = {}, options = {}) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter &amp; Mèo Nổ</title>
+  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ &amp; Ai Là Gián Điệp</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/games/werewolf.css" />
   <link rel="stylesheet" href="/games/loveLetter.css" />
   <link rel="stylesheet" href="/games/explodingKittens.css" />
+  <link rel="stylesheet" href="/games/undercover.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -19,7 +20,7 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ</h1>
+      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp</h1>
       <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
@@ -250,6 +251,89 @@
               <button type="button" class="seg-btn" data-ektimer="45">45 giây</button>
               <button type="button" class="seg-btn" data-ektimer="60">60 giây</button>
               <button type="button" class="seg-btn" data-ektimer="90">90 giây</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-config-undercover" class="hidden">
+          <div class="config-block">
+            <div class="config-label">
+              <span>Chủ đề từ khóa (12 chủ đề + Tổng hợp)</span>
+              <span class="config-summary" id="uc-cfg-topics-summary">Tổng hợp (560 cặp từ)</span>
+            </div>
+            <div class="uc-topic-toolbar">
+              <button type="button" id="uc-btn-topics-all" class="seg-btn active">🎲 Tổng hợp (Tất cả 12 chủ đề • 560 cặp)</button>
+            </div>
+            <div id="uc-cfg-topics-grid" class="uc-topic-grid"></div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ ghi gợi ý từ khóa</span></div>
+            <div class="seg-group" id="uc-cfg-cluemode-group">
+              <button type="button" class="seg-btn active" data-uccluemode="sequential">🎤 Lần lượt từng người (Random cả Thám tử)</button>
+              <button type="button" class="seg-btn" data-uccluemode="simultaneous">⚡ Đồng thời cả bàn (Ẩn → Mở cùng lúc)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Thời gian ghi từ khóa gợi ý</span></div>
+            <div class="seg-group" id="uc-cfg-cluedur-group">
+              <button type="button" class="seg-btn" data-uccluedur="30">30 giây</button>
+              <button type="button" class="seg-btn active" data-uccluedur="45">45 giây (Chuẩn)</button>
+              <button type="button" class="seg-btn" data-uccluedur="60">60 giây</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Thời gian bỏ phiếu</span></div>
+            <div class="seg-group" id="uc-cfg-votedur-group">
+              <button type="button" class="seg-btn" data-ucvotedur="60">60 giây</button>
+              <button type="button" class="seg-btn active" data-ucvotedur="90">90 giây</button>
+              <button type="button" class="seg-btn" data-ucvotedur="120">120 giây</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label">
+              <span>Phân vai (Dân thường • Gián điệp • Thám tử từ khóa trắng)</span>
+              <span class="config-summary">Dân thường: <strong id="uc-cfg-civilians-val">2</strong></span>
+            </div>
+            <div class="seg-group" id="uc-cfg-rolemode-group">
+              <button type="button" class="seg-btn active" data-ucrolemode="recommended">✨ Tự cân bằng theo sĩ số</button>
+              <button type="button" class="seg-btn" data-ucrolemode="custom">🎛️ Tùy chỉnh số lượng</button>
+            </div>
+            <div class="uc-role-steppers">
+              <div class="uc-stepper-card">
+                <div class="uc-stepper-info">
+                  <strong>🕵️ Gián điệp</strong>
+                  <span>Nhận từ khóa B gần nghĩa</span>
+                </div>
+                <div class="uc-stepper-ctrl">
+                  <button type="button" id="uc-btn-spies-minus" class="btn btn-xs btn-secondary">-</button>
+                  <span id="uc-cfg-spies-val" class="uc-stepper-val">1</span>
+                  <button type="button" id="uc-btn-spies-plus" class="btn btn-xs btn-secondary">+</button>
+                </div>
+              </div>
+              <div class="uc-stepper-card">
+                <div class="uc-stepper-info">
+                  <strong>⬜ Thám tử</strong>
+                  <span>Nhận Từ khóa trắng (trống)</span>
+                </div>
+                <div class="uc-stepper-ctrl">
+                  <button type="button" id="uc-btn-detectives-minus" class="btn btn-xs btn-secondary">-</button>
+                  <span id="uc-cfg-detectives-val" class="uc-stepper-val">1</span>
+                  <button type="button" id="uc-btn-detectives-plus" class="btn btn-xs btn-secondary">+</button>
+                </div>
+              </div>
+            </div>
+            <p id="uc-cfg-role-validation" class="alert-warn hidden"></p>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Khi có người bị loại</span></div>
+            <div class="seg-group" id="uc-cfg-reveal-group">
+              <button type="button" class="seg-btn active" data-ucreveal="true">👁️ Hiện vai trò (Giữ bí mật từ khóa)</button>
+              <button type="button" class="seg-btn" data-ucreveal="false">🔒 Ẩn vai trò tới hết ván</button>
             </div>
           </div>
         </div>
@@ -654,6 +738,67 @@
     </div>
   </main>
 
+  <!-- GAME VIEW (Ai Là Gián Điệp — Undercover 2-Column Stage) -->
+  <main id="view-undercover" class="view">
+    <div id="uc-stage-shell" class="uc-stage-shell">
+      <header class="uc-header-bar">
+        <button type="button" id="uc-btn-open-history-top" class="uc-icon-btn" title="Bảng tổng hợp gợi ý">☰</button>
+        <div class="uc-plaque">
+          <div id="uc-plaque-title" class="uc-plaque-title">🕵️ Ai Là Gián Điệp</div>
+          <div id="uc-plaque-sub" class="uc-plaque-sub">Gián điệp • Phòng ----- • Vòng 1</div>
+          <button type="button" id="uc-word-box" class="uc-word-box" title="Bấm để ẩn/hiện từ khóa của bạn">
+            <span>Từ khóa của tôi:</span>
+            <span class="uc-word-secret">...</span>
+          </button>
+        </div>
+        <button type="button" class="uc-icon-btn" data-open-rules title="Luật chơi">📖</button>
+      </header>
+
+      <div class="uc-subbar">
+        <span id="uc-timer-pill" class="uc-timer-pill">⏱ 45.0s</span>
+        <div id="uc-round-tabs" class="uc-round-tabs"></div>
+        <div class="uc-quick-actions">
+          <button type="button" id="uc-btn-voluntary-guess" class="uc-mini-pill-btn uc-det-guess-btn hidden">🎯 Đoán ngay</button>
+          <button type="button" id="uc-btn-toggle-fx" class="uc-mini-pill-btn">✨ Hiệu ứng: Bật</button>
+        </div>
+      </div>
+
+      <div class="uc-timer-track">
+        <div id="uc-timer-bar" class="uc-timer-bar"></div>
+      </div>
+
+      <section class="uc-board-grid" aria-label="Danh sách người chơi và từ khóa gợi ý">
+        <div id="uc-col-left" class="uc-col uc-col-left"></div>
+        <div id="uc-col-right" class="uc-col uc-col-right"></div>
+      </section>
+
+      <section class="uc-feed-card" aria-label="Thẩm phán và Chat">
+        <div id="uc-feed-tabs" class="uc-feed-tabs"></div>
+        <div id="uc-feed-list" class="uc-feed-list"></div>
+      </section>
+
+      <section id="uc-context-panel" class="uc-context-panel"></section>
+
+      <form id="uc-quick-chat-form" class="uc-quick-chat-form hidden">
+        <input id="uc-quick-chat-input" type="text" class="uc-quick-chat-input" maxlength="300" placeholder="Nhắn chat bàn..." autocomplete="off" />
+        <button type="submit" class="btn btn-sm btn-primary">Gửi</button>
+      </form>
+
+      <footer class="uc-bottom-dock">
+        <div class="uc-dock-left">
+          <button type="button" id="uc-dock-btn-history" class="uc-dock-btn" title="Tổng hợp gợi ý các vòng">📋</button>
+        </div>
+        <button type="button" id="uc-dock-btn-pencil" class="uc-dock-pencil-btn" title="Ghi gợi ý / Nhập từ khóa">✏️</button>
+        <div class="uc-dock-right">
+          <button type="button" class="uc-dock-btn" data-open-notes title="Ghi chú riêng tư">📝</button>
+          <button type="button" id="uc-dock-btn-chat" class="uc-dock-btn" title="Mở khung chat nhanh">💬</button>
+        </div>
+      </footer>
+
+      <div id="uc-fx-layer" class="fx-layer" aria-hidden="true"></div>
+    </div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -786,6 +931,18 @@
           <li><strong>⏱️ 6. Timebomb Kittens:</strong> Bom Hẹn Giờ đếm ngược 3 lượt, Chuyền Bom Nóng, Kìm Cắt Dây phá bom, Kích Nổ Sớm rút ngắn -2 lượt của đối thủ.</li>
           <li><strong>🥊 7. Attacking &amp; Defending:</strong> Tát Cộng Dồn, Khóa Bài (Annoy), Cấm Xáo Bài (hủy Xáo Bài &amp; rút đáy), Móc Túi Chớp Nhoáng (đánh đơn cướp bài).</li>
         </ul>
+      </div>
+
+      <div id="rules-content-undercover" class="rules-content hidden">
+        <p><strong>Tổng quan (3–10 người):</strong> Phù hợp khi vừa gọi voice vừa gõ gợi ý vào khung chat (mặc định <strong>45 giây</strong> mỗi lượt/pha). Kho <strong>560+ cặp từ khóa tiếng Việt</strong> chia làm 12 chủ đề + chế độ <strong>Tổng hợp</strong>.</p>
+        <h4>🎭 3 Phe Vai Trò</h4>
+        <ul>
+          <li><strong>🧑 Dân thường:</strong> Nhận từ khóa A. Chỉ thấy từ khóa của mình (không thấy nhãn phe). Mô tả khéo để đồng đội nhận ra nhưng đừng quá lộ cho Thám tử đoán được!</li>
+          <li><strong>🕵️ Gián điệp:</strong> Nhận từ khóa B gần nghĩa. Nghe mô tả của bàn để diễn theo như Dân thường; thắng khi số Gián điệp <code>&gt;=</code> số người còn lại.</li>
+          <li><strong>⬜ Thám tử (Từ khóa trắng):</strong> Thẻ trống hoàn toàn! Phải dựa vào gợi ý người khác để diễn (ở chế độ Lần lượt thứ tự nói random hoàn toàn, Thám tử vẫn có thể dính lượt đầu cho hài!). Thám tử có thể bấm <strong>🎯 Đoán ngay</strong> bất kỳ lúc nào (hoặc đoán khi bị vote loại / vào Top 2 với Gián điệp) để lật kèo: đoán đúng (tự khớp hoặc Dân thường xác nhận đúng nghĩa) → thắng ngay; đoán sai khi chủ động → bị loại ngay!</li>
+        </ul>
+        <h4>⚔️ Hòa Phiếu PK</h4>
+        <p>Nếu bỏ phiếu có <strong>2, 3 người trở lên hòa phiếu cao nhất</strong>, tất cả người hòa sẽ vào <strong>Vòng PK</strong> để ghi thêm 1 từ khóa mới, rồi cả bàn bỏ phiếu lại chỉ trong nhóm hòa cho tới khi loại được đúng 1 người!</p>
       </div>
     </div>
   </div>
@@ -949,6 +1106,18 @@
     <div id="ek-deck-grid" class="ek-deck-grid"></div>
   </aside>
 
+  <!-- UNDERCOVER HISTORY DRAWER -->
+  <aside id="uc-history-drawer" class="chat-drawer hidden" aria-label="Tổng hợp gợi ý Ai Là Gián Điệp">
+    <div class="notes-header">
+      <div>
+        <h3>📋 Tổng hợp gợi ý các vòng</h3>
+        <p class="hint">Đối chiếu tất cả gợi ý từ Vòng 1 đến hiện tại.</p>
+      </div>
+      <button type="button" id="uc-btn-close-history" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="uc-history-list"></div>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -974,12 +1143,14 @@
   <script src="/games/werewolfFx.js"></script>
   <script src="/games/loveLetterFx.js"></script>
   <script src="/games/explodingKittensFx.js"></script>
+  <script src="/games/undercoverFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolfVoice.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>
   <script src="/games/loveLetter.js"></script>
   <script src="/games/explodingKittens.js"></script>
+  <script src="/games/undercover.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>

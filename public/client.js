@@ -120,6 +120,10 @@
       const ekDeckDrawer = document.getElementById('ek-deck-drawer');
       if (ekDeckDrawer) ekDeckDrawer.classList.add('hidden');
     }
+    if (activeViewId !== 'view-undercover') {
+      const ucHistoryDrawer = document.getElementById('uc-history-drawer');
+      if (ucHistoryDrawer) ucHistoryDrawer.classList.add('hidden');
+    }
   }
 
   // Initialize every registered game plugin
