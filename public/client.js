@@ -112,6 +112,14 @@
       const llDeckDrawer = document.getElementById('ll-deck-drawer');
       if (llDeckDrawer) llDeckDrawer.classList.add('hidden');
     }
+    if (activeViewId !== 'view-exploding-kittens') {
+      const ekChatDrawer = document.getElementById('ek-chat-drawer');
+      if (ekChatDrawer) ekChatDrawer.classList.add('hidden');
+      const ekLogDrawer = document.getElementById('ek-log-drawer');
+      if (ekLogDrawer) ekLogDrawer.classList.add('hidden');
+      const ekDeckDrawer = document.getElementById('ek-deck-drawer');
+      if (ekDeckDrawer) ekDeckDrawer.classList.add('hidden');
+    }
   }
 
   // Initialize every registered game plugin

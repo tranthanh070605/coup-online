@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+<defs>
+      <linearGradient id="bg-see_the_future" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0%" stop-color="#6d28d9"/>
+        <stop offset="100%" stop-color="#1e1b4b"/>
+      </linearGradient>
+    </defs>
+    <rect width="360" height="480" fill="url(#bg-see_the_future)"/>
+    <circle cx="180" cy="220" r="190" fill="rgba(196,181,253,0.18)"/>
+    <circle cx="180" cy="220" r="130" fill="rgba(196,181,253,0.18)"/>
+  
+    
+    <g transform="translate(180,195) scale(0.9)">
+      
+      <path d="M-54,38 Q-68,120 -46,144 Q0,154 46,144 Q68,120 54,38 Z" fill="#fef3c7" stroke="#181216" stroke-width="5"/>
+      <ellipse cx="0" cy="96" rx="34" ry="44" fill="#fffbeb"/>
+      <path d="M48,128 Q98,116 94,68" fill="none" stroke="#fef3c7" stroke-width="18" stroke-linecap="round"/>
+      <path d="M48,128 Q98,116 94,68" fill="none" stroke="#181216" stroke-width="5" stroke-linecap="round"/>
+    
+      <!-- Ears -->
+      <polygon points="-58,-28 -72,-92 -14,-56" fill="#fef3c7" stroke="#181216" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="-53,-36 -62,-76 -24,-52" fill="#92400e"/>
+      <polygon points="58,-28 72,-92 14,-56" fill="#fef3c7" stroke="#181216" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="53,-36 62,-76 24,-52" fill="#92400e"/>
+      <!-- Head -->
+      <ellipse cx="0" cy="-6" rx="68" ry="56" fill="#fef3c7" stroke="#181216" stroke-width="5"/>
+      <!-- Forehead stripes -->
+      <path d="M-12,-60 L-8,-40 M0,-62 L0,-36 M12,-60 L8,-40" stroke="#78350f" stroke-width="6" stroke-linecap="round"/>
+      <!-- Cheek blush -->
+      <ellipse cx="-44" cy="12" rx="10" ry="6" fill="#fda4af" opacity="0.65"/>
+      <ellipse cx="44" cy="12" rx="10" ry="6" fill="#fda4af" opacity="0.65"/>
+      <!-- Whiskers -->
+      <path d="M-54,4 L-84,-2 M-54,14 L-86,16 M54,4 L84,-2 M54,14 L86,16" stroke="#181216" stroke-width="3.5" stroke-linecap="round"/>
+      
+      <ellipse cx="-26" cy="-8" rx="15" ry="13" fill="#ddd6fe" stroke="#181216" stroke-width="4"/>
+      <ellipse cx="26" cy="-8" rx="15" ry="13" fill="#ddd6fe" stroke="#181216" stroke-width="4"/>
+      <circle cx="-26" cy="-8" r="7" fill="#7c3aed"/>
+      <circle cx="26" cy="-8" r="7" fill="#7c3aed"/>
+      <circle cx="-29" cy="-11" r="3" fill="#fff"/>
+      <circle cx="23" cy="-11" r="3" fill="#fff"/>
+    
+      <!-- Nose & Mouth -->
+      <polygon points="-8,4 8,4 0,13" fill="#be123c" stroke="#181216" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M-12,14 Q-6,22 0,14 Q6,22 12,14" fill="none" stroke="#181216" stroke-width="4" stroke-linecap="round"/>
+      
+        <!-- Turban -->
+        <ellipse cx="0" cy="-64" rx="64" ry="30" fill="#f59e0b" stroke="#181216" stroke-width="5"/>
+        <circle cx="0" cy="-66" r="14" fill="#38bdf8" stroke="#181216" stroke-width="4"/>
+      
+      
+        <!-- Crystal ball -->
+        <circle cx="0" cy="125" r="56" fill="#a78bfa" stroke="#181216" stroke-width="5"/>
+        <circle cx="-16" cy="105" r="16" fill="#ede9fe" opacity="0.7"/>
+        <rect x="-42" y="172" width="84" height="22" rx="8" fill="#d97706" stroke="#181216" stroke-width="4"/>
+      
+    </g>
+</svg>

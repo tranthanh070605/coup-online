@@ -7,6 +7,8 @@ const GAME_TYPES = {
   COUP: 'coup',
   WEREWOLF: 'werewolf',
   SECRET_HITLER: 'secret-hitler',
+  LOVE_LETTER: 'love-letter',
+  EXPLODING_KITTENS: 'exploding-kittens',
 };
 
 function createRoomManager(onStateChange = () => {}, timersOverride = {}, options = {}) {

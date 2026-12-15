@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+<defs>
+      <linearGradient id="bg-cat_potato" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0%" stop-color="#eab308"/>
+        <stop offset="100%" stop-color="#854d0e"/>
+      </linearGradient>
+    </defs>
+    <rect width="360" height="480" fill="url(#bg-cat_potato)"/>
+    <circle cx="40" cy="30" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="96" cy="30" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="152" cy="30" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="208" cy="30" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="264" cy="30" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="320" cy="30" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="68" cy="86" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="124" cy="86" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="180" cy="86" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="236" cy="86" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="292" cy="86" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="348" cy="86" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="40" cy="142" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="96" cy="142" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="152" cy="142" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="208" cy="142" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="264" cy="142" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="320" cy="142" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="68" cy="198" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="124" cy="198" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="180" cy="198" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="236" cy="198" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="292" cy="198" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="348" cy="198" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="40" cy="254" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="96" cy="254" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="152" cy="254" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="208" cy="254" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="264" cy="254" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="320" cy="254" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="68" cy="310" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="124" cy="310" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="180" cy="310" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="236" cy="310" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="292" cy="310" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="348" cy="310" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="40" cy="366" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="96" cy="366" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="152" cy="366" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="208" cy="366" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="264" cy="366" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="320" cy="366" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="68" cy="422" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="124" cy="422" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="180" cy="422" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="236" cy="422" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="292" cy="422" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="348" cy="422" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="40.00000000000002" cy="478" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="96.00000000000003" cy="478" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="152.00000000000003" cy="478" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="208.00000000000003" cy="478" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="264" cy="478" r="8" fill="rgba(254,249,195,0.22)"/>
+    <circle cx="320" cy="478" r="8" fill="rgba(254,249,195,0.22)"/>
+  
+    <!-- Sprout leaves -->
+    <path d="M180,120 Q155,70 120,85 Q150,120 180,120 Z" fill="#22c55e" stroke="#181216" stroke-width="4"/>
+    <path d="M180,120 Q205,65 245,82 Q215,120 180,120 Z" fill="#16a34a" stroke="#181216" stroke-width="4"/>
+    <!-- Lumpy potato cat -->
+    <g transform="translate(180,265)">
+      <polygon points="-64,-78 -72,-135 -20,-96" fill="#d97706" stroke="#181216" stroke-width="5"/>
+      <polygon points="64,-78 72,-135 20,-96" fill="#d97706" stroke="#181216" stroke-width="5"/>
+      <path d="M-85,-45 Q-105,35 -75,115 Q0,145 78,112 Q105,30 82,-45 Q45,-105 0,-102 Q-50,-105 -85,-45 Z" fill="#d97706" stroke="#181216" stroke-width="6"/>
+      <ellipse cx="-48" cy="45" rx="10" ry="7" fill="#92400e"/>
+      <ellipse cx="52" cy="70" rx="12" ry="8" fill="#92400e"/>
+      <circle cx="-28" cy="-25" r="14" fill="#fff" stroke="#181216" stroke-width="4"/>
+      <circle cx="28" cy="-25" r="14" fill="#fff" stroke="#181216" stroke-width="4"/>
+      <circle cx="-25" cy="-23" r="6" fill="#181216"/>
+      <circle cx="25" cy="-23" r="6" fill="#181216"/>
+      <polygon points="-8,-6 8,-6 0,4" fill="#fb7185" stroke="#181216" stroke-width="3"/>
+      <path d="M-12,10 Q0,20 12,10" fill="none" stroke="#181216" stroke-width="4" stroke-linecap="round"/>
+    </g>
+</svg>

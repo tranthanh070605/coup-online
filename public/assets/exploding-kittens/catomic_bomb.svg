@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+<defs>
+      <linearGradient id="bg-catomic_bomb" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0%" stop-color="#dc2626"/>
+        <stop offset="100%" stop-color="#7f1d1d"/>
+      </linearGradient>
+    </defs>
+    <rect width="360" height="480" fill="url(#bg-catomic_bomb)"/>
+    <polygon points="180,220 520.0,220.0 509.9,302.3" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 474.4,390.0 424.6,456.2" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 350.0,514.4 273.7,546.8" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 180.0,560.0 97.7,549.9" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 10.0,514.4 -56.2,464.6" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 -114.4,390.0 -146.8,313.7" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 -160.0,220.0 -149.9,137.7" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 -114.4,50.0 -64.6,-16.2" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 10.0,-74.4 86.3,-106.8" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 180.0,-120.0 262.3,-109.9" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 350.0,-74.4 416.2,-24.6" fill="rgba(254,240,138,0.22)"/>
+    <polygon points="180,220 474.4,50.0 506.8,126.3" fill="rgba(254,240,138,0.22)"/>
+  
+    <!-- Cat-ear mushroom cloud -->
+    <path d="M135,430 L150,245 L210,245 L225,430 Z" fill="#fb923c" stroke="#181216" stroke-width="5"/>
+    <ellipse cx="180" cy="185" rx="125" ry="85" fill="#fde047" stroke="#181216" stroke-width="6"/>
+    <polygon points="82,135 72,48 140,108" fill="#fde047" stroke="#181216" stroke-width="6"/>
+    <polygon points="278,135 288,48 220,108" fill="#fde047" stroke="#181216" stroke-width="6"/>
+    <circle cx="135" cy="180" r="16" fill="#181216"/>
+    <circle cx="225" cy="180" r="16" fill="#181216"/>
+    <ellipse cx="180" cy="212" rx="18" ry="12" fill="#dc2626" stroke="#181216" stroke-width="4"/>
+</svg>

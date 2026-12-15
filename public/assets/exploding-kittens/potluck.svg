@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+<defs>
+      <linearGradient id="bg-potluck" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0%" stop-color="#f97316"/>
+        <stop offset="100%" stop-color="#7c2d12"/>
+      </linearGradient>
+    </defs>
+    <rect width="360" height="480" fill="url(#bg-potluck)"/>
+    <polygon points="180,220 520.0,220.0 509.9,302.3" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 474.4,390.0 424.6,456.2" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 350.0,514.4 273.7,546.8" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 180.0,560.0 97.7,549.9" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 10.0,514.4 -56.2,464.6" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 -114.4,390.0 -146.8,313.7" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 -160.0,220.0 -149.9,137.7" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 -114.4,50.0 -64.6,-16.2" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 10.0,-74.4 86.3,-106.8" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 180.0,-120.0 262.3,-109.9" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 350.0,-74.4 416.2,-24.6" fill="rgba(254,215,170,0.2)"/>
+    <polygon points="180,220 474.4,50.0 506.8,126.3" fill="rgba(254,215,170,0.2)"/>
+  
+    <!-- Banquet cloche & cards -->
+    <ellipse cx="180" cy="380" rx="125" ry="32" fill="#cbd5e1" stroke="#181216" stroke-width="5"/>
+    
+    <g transform="translate(135,340) rotate(-18)">
+      <rect x="-28" y="-38" width="56" height="76" rx="8" fill="#fef08a" stroke="#181216" stroke-width="4"/>
+      <rect x="-20" y="-30" width="40" height="60" rx="5" fill="#f59e0b" opacity="0.8"/>
+      <circle cx="0" cy="0" r="11" fill="#fff" stroke="#181216" stroke-width="3"/>
+    </g>
+  
+    
+    <g transform="translate(180,330) rotate(4)">
+      <rect x="-28" y="-38" width="56" height="76" rx="8" fill="#bbf7d0" stroke="#181216" stroke-width="4"/>
+      <rect x="-20" y="-30" width="40" height="60" rx="5" fill="#22c55e" opacity="0.8"/>
+      <circle cx="0" cy="0" r="11" fill="#fff" stroke="#181216" stroke-width="3"/>
+    </g>
+  
+    
+    <g transform="translate(225,342) rotate(20)">
+      <rect x="-28" y="-38" width="56" height="76" rx="8" fill="#fbcfe8" stroke="#181216" stroke-width="4"/>
+      <rect x="-20" y="-30" width="40" height="60" rx="5" fill="#ec4899" opacity="0.8"/>
+      <circle cx="0" cy="0" r="11" fill="#fff" stroke="#181216" stroke-width="3"/>
+    </g>
+  
+    
+    <g transform="translate(180,190) scale(0.88)">
+      
+      <path d="M-54,38 Q-68,120 -46,144 Q0,154 46,144 Q68,120 54,38 Z" fill="#f8fafc" stroke="#181216" stroke-width="5"/>
+      <ellipse cx="0" cy="96" rx="34" ry="44" fill="#ffffff"/>
+      <path d="M48,128 Q98,116 94,68" fill="none" stroke="#f8fafc" stroke-width="18" stroke-linecap="round"/>
+      <path d="M48,128 Q98,116 94,68" fill="none" stroke="#181216" stroke-width="5" stroke-linecap="round"/>
+    
+      <!-- Ears -->
+      <polygon points="-58,-28 -72,-92 -14,-56" fill="#f8fafc" stroke="#181216" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="-53,-36 -62,-76 -24,-52" fill="#fbcfe8"/>
+      <polygon points="58,-28 72,-92 14,-56" fill="#f8fafc" stroke="#181216" stroke-width="5" stroke-linejoin="round"/>
+      <polygon points="53,-36 62,-76 24,-52" fill="#fbcfe8"/>
+      <!-- Head -->
+      <ellipse cx="0" cy="-6" rx="68" ry="56" fill="#f8fafc" stroke="#181216" stroke-width="5"/>
+      <!-- Forehead stripes -->
+      <path d="M-12,-60 L-8,-40 M0,-62 L0,-36 M12,-60 L8,-40" stroke="#cbd5e1" stroke-width="6" stroke-linecap="round"/>
+      <!-- Cheek blush -->
+      <ellipse cx="-44" cy="12" rx="10" ry="6" fill="#fda4af" opacity="0.65"/>
+      <ellipse cx="44" cy="12" rx="10" ry="6" fill="#fda4af" opacity="0.65"/>
+      <!-- Whiskers -->
+      <path d="M-54,4 L-84,-2 M-54,14 L-86,16 M54,4 L84,-2 M54,14 L86,16" stroke="#181216" stroke-width="3.5" stroke-linecap="round"/>
+      
+      <path d="M-38,-8 Q-26,-24 -14,-8" fill="none" stroke="#181216" stroke-width="5.5" stroke-linecap="round"/>
+      <path d="M14,-8 Q26,-24 38,-8" fill="none" stroke="#181216" stroke-width="5.5" stroke-linecap="round"/>
+    
+      <!-- Nose & Mouth -->
+      <polygon points="-8,4 8,4 0,13" fill="#f43f5e" stroke="#181216" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M-12,14 Q-6,22 0,14 Q6,22 12,14" fill="none" stroke="#181216" stroke-width="4" stroke-linecap="round"/>
+      <path d="M-45,-50 Q-55,-110 0,-115 Q55,-110 45,-50 Z" fill="#fff" stroke="#181216" stroke-width="5"/>
+      
+    </g>
+</svg>

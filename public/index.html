@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup, Ma Sói, Secret Hitler &amp; Love Letter</title>
+  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter &amp; Mèo Nổ</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
   <link rel="stylesheet" href="/games/secretHitler.css" />
   <link rel="stylesheet" href="/games/werewolf.css" />
   <link rel="stylesheet" href="/games/loveLetter.css" />
+  <link rel="stylesheet" href="/games/explodingKittens.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -18,7 +19,7 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup • Ma Sói • Secret Hitler • Love Letter</h1>
+      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ</h1>
       <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
@@ -191,6 +192,33 @@
               <button type="button" class="seg-btn" data-lltimer="60">60 giây</button>
               <button type="button" class="seg-btn" data-lltimer="90">90 giây</button>
               <button type="button" class="seg-btn" data-lltimer="120">120 giây</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-config-exploding-kittens" class="hidden">
+          <div class="config-block">
+            <div class="config-label">
+              <span>Đề xuất trộn Bản Mở Rộng (2–10 người)</span>
+              <button type="button" id="ek-btn-toggle-table" class="btn btn-xs btn-ghost">📊 Bảng đề xuất 2–10 người</button>
+            </div>
+            <div id="ek-rec-banner" class="ek-rec-banner"></div>
+            <div id="ek-rec-table" class="ek-rec-table hidden"></div>
+            <div id="ek-health-bar" class="ek-health-bar optimal"></div>
+
+            <div class="seg-group" id="ek-mode-group" style="margin-bottom:8px">
+              <button type="button" class="seg-btn" data-ekmode="recommended">✨ Tự động theo đề xuất</button>
+              <button type="button" class="seg-btn" data-ekmode="custom">🎛️ Tự chọn 7 bản mở rộng</button>
+            </div>
+            <div id="ek-exp-grid" class="ek-exp-grid"></div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Thời gian mỗi lượt</span></div>
+            <div class="seg-group" id="ek-cfg-timer-group">
+              <button type="button" class="seg-btn" data-ektimer="45">45 giây</button>
+              <button type="button" class="seg-btn" data-ektimer="60">60 giây</button>
+              <button type="button" class="seg-btn" data-ektimer="90">90 giây</button>
             </div>
           </div>
         </div>
@@ -498,6 +526,82 @@
     </div>
   </main>
 
+  <!-- GAME VIEW (Mèo Nổ — Exploding Kittens + 7 Expansions) -->
+  <main id="view-exploding-kittens" class="view">
+    <header class="topbar game-topbar ek-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="ek-room-code">-----</span>
+        <span class="stat-pill ek-pill-dir" id="ek-dir-pill">↻ Chiều thuận</span>
+        <span class="stat-pill ek-pill-turns" id="ek-turns-pill">⚡ Lượt: ×1</span>
+      </div>
+      <div class="topbar-right">
+        <span id="ek-timer-text" class="timer-pill">60.0s</span>
+        <button type="button" id="btn-ek-toggle-deck" class="btn btn-sm btn-secondary">🃏 Bách khoa bài</button>
+        <button type="button" id="btn-ek-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
+          💬 Chat <span id="ek-chat-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-ek-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
+          📜 Nhật ký <span id="ek-log-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-ek-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
+      </div>
+    </header>
+
+    <div class="timer-track">
+      <div id="ek-timer-bar" class="timer-bar"></div>
+    </div>
+
+    <div id="ek-stage-shell" class="ek-stage-shell">
+      <section id="ek-fp-panel" class="panel hidden">
+        <h3 id="ek-fp-title">🎲 Chọn người đi đầu</h3>
+        <p id="ek-fp-desc" class="hint"></p>
+        <div id="ek-fp-controls"></div>
+      </section>
+
+      <section id="ek-arena" class="ek-table-arena" aria-label="Bàn tròn Mèo Nổ">
+        <div class="ek-table-felt" aria-hidden="true"></div>
+        <div id="ek-seats-layer" class="ek-seats-layer"></div>
+
+        <section id="ek-center-hub" class="ek-center-hub" data-fx-anchor="center">
+          <div id="ek-draw-anchor" class="ek-pile-box" data-fx-anchor="deck">
+            <div class="ek-deck-img-wrap">
+              <img src="/assets/exploding-kittens/card-back.jpg" alt="Chồng rút" />
+              <span id="ek-draw-count" class="ek-pile-count">0</span>
+            </div>
+            <span class="hint">Chồng rút</span>
+          </div>
+          <div id="ek-discard-anchor" class="ek-pile-box"></div>
+          <div id="ek-mat-strip" class="ek-mat-strip hidden"></div>
+          <div id="ek-center-actions" class="ek-center-actions"></div>
+        </section>
+      </section>
+
+      <div id="ek-public-peek" class="ek-resolve-panel hidden"></div>
+      <div id="ek-nope-banner" class="ek-nope-banner hidden"></div>
+      <div id="ek-private-notices"></div>
+      <div id="ek-resolve-panel" class="ek-resolve-panel hidden"></div>
+      <div id="ek-gameover-panel" class="ek-resolve-panel hidden"></div>
+
+      <section id="ek-self-dock" class="ek-self-dock">
+        <div class="ek-self-header">
+          <div class="self-identity">
+            <strong id="ek-self-name">Bạn</strong>
+            <span id="ek-self-badges" class="ek-seat-meta"></span>
+          </div>
+          <span id="ek-turn-banner" class="hint">Đang chờ lượt...</span>
+        </div>
+        <div id="ek-now-bar" class="ek-chip-row hidden"></div>
+        <div id="ek-stash-row" class="hidden"></div>
+        <div id="ek-hand-row" class="ek-hand-row"></div>
+        <div id="ek-action-bar" class="ek-action-bar hidden"></div>
+      </section>
+
+      <div id="ek-fx-layer" class="fx-layer" aria-hidden="true"></div>
+    </div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -602,6 +706,20 @@
           <li><strong>[6] Cảnh Sát Trưởng (×1):</strong> Nếu đã ở trong chồng bỏ khi bạn bị loại → nhận +1 ❤️.</li>
           <li><strong>[7] Thái Hậu (×1):</strong> So bài với 1 người khác; số <strong>cao hơn</strong> bị loại.</li>
           <li><strong>[9] Giám Mục (×1):</strong> Đoán số (≠ 1) → đúng nhận +1 ❤️, mục tiêu chọn giữ hoặc đổi bài.</li>
+        </ul>
+      </div>
+
+      <div id="rules-content-exploding-kittens" class="rules-content hidden">
+        <p><strong>Tổng quan (2–10 người):</strong> Mỗi người nhận <strong>7 lá + 1 Gỡ Bom</strong>. Tới lượt có thể đánh bao nhiêu lá tùy thích (hoặc ghép Combo 2/3/5 lá), rồi <strong>Rút 1 lá để kết thúc lượt</strong>. Rút trúng Mèo Nổ mà không có Gỡ Bom sẽ phát nổ! Ở Lobby có hệ thống <strong>đề xuất số bản mở rộng</strong> tự động theo số người.</p>
+        <h4>📜 7 Bản Mở Rộng Tích Hợp</h4>
+        <ul>
+          <li><strong>🌀 1. Imploding Kittens:</strong> Thêm Mèo Nổ Sập (lật ngửa khi rút lần đầu; lần 2 nổ ngay không gỡ được!), Đảo Chiều, Rút Từ Đáy, Tấn Công Chỉ Định, Đổi Tương Lai, Mèo Hoang.</li>
+          <li><strong>🍑 2. Streaking Kittens:</strong> Mèo Thả Rong (giữ lén 1 Mèo Nổ trên tay), Bom Nguyên Tử, Siêu Bỏ Qua, Đổi Đỉnh–Đáy, Đánh Dấu, Lời Nguyền Mù Bài, Thu Gom Rác, Tiên Tri 5 lá.</li>
+          <li><strong>🐶 3. Barking Kittens:</strong> Mèo Sủa (khớp đôi cướp nửa tay &amp; trả lại), Tháp Quyền Lực (4 lá kho báu chắn cướp), Tự Hủy ×3, Ta Lấy Cái Này, Chôn Vùi, Chia Sẻ Tương Lai, Tiệc Chung, Đổi Tương Lai NGAY.</li>
+          <li><strong>🧟 4. Zombie Kittens:</strong> Người nổ biến thành Xác Sống (giữ bài, đánh NOPE/Thấu Thị/NOW ngoài lượt), được hồi sinh khi ai đó dùng lá Mèo Xác Sống gỡ bom; thêm Đội Quân Xác Sống, Hiến Tế, Đào Mộ, Đào Sâu Hơn.</li>
+          <li><strong>😇 5. Good vs. Evil:</strong> Thảm Thiện–Ác chứa Mèo Chúa (Gỡ Bom/NOPE/biến hình vạn năng) &amp; Mèo Quỷ (nổ!), Armageddon đấu trí 2 ô, Khuấy Đảo Địa Ngục, Hé Lộ Tương Lai.</li>
+          <li><strong>⏱️ 6. Timebomb Kittens:</strong> Bom Hẹn Giờ đếm ngược 3 lượt, Chuyền Bom Nóng, Kìm Cắt Dây phá bom, Kích Nổ Sớm rút ngắn -2 lượt của đối thủ.</li>
+          <li><strong>🥊 7. Attacking &amp; Defending:</strong> Tát Cộng Dồn, Khóa Bài (Annoy), Cấm Xáo Bài (hủy Xáo Bài &amp; rút đáy), Móc Túi Chớp Nhoáng (đánh đơn cướp bài).</li>
         </ul>
       </div>
     </div>
@@ -727,6 +845,44 @@
     <div id="ll-deck-grid" class="ll-deck-grid"></div>
   </aside>
 
+  <!-- EXPLODING KITTENS DRAWERS -->
+  <aside id="ek-chat-drawer" class="chat-drawer hidden" aria-label="Khung chat Mèo Nổ">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Thảo luận Bàn Mèo Nổ</h3>
+        <p class="hint">Trao đổi, hù dọa và câu NOPE!</p>
+      </div>
+      <button type="button" id="btn-ek-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="ek-chat-messages" class="chat-messages"></div>
+    <form id="ek-chat-form" class="chat-form">
+      <input id="ek-chat-input" type="text" maxlength="300" placeholder="Nhập tin nhắn..." autocomplete="off" />
+      <button type="submit" id="ek-chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
+
+  <aside id="ek-log-drawer" class="chat-drawer hidden" aria-label="Nhật ký Mèo Nổ">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký Mèo Nổ</h3>
+        <p class="hint">Theo dõi lá đã đánh, NOPE, gỡ bom &amp; nổ tung.</p>
+      </div>
+      <button type="button" id="btn-ek-close-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="ek-log-list" class="log-list"></ul>
+  </aside>
+
+  <aside id="ek-deck-drawer" class="chat-drawer hidden" aria-label="Bách khoa lá bài Mèo Nổ">
+    <div class="notes-header">
+      <div>
+        <h3>🃏 Bách khoa &amp; Đếm bài</h3>
+        <p id="ek-deck-summary-note" class="hint">Các lá đang hoạt động trong ván này.</p>
+      </div>
+      <button type="button" id="btn-ek-close-deck" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="ek-deck-grid" class="ek-deck-grid"></div>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -751,10 +907,12 @@
   <script src="/games/secretHitlerFx.js"></script>
   <script src="/games/werewolfFx.js"></script>
   <script src="/games/loveLetterFx.js"></script>
+  <script src="/games/explodingKittensFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolf.js"></script>
   <script src="/games/secretHitler.js"></script>
   <script src="/games/loveLetter.js"></script>
+  <script src="/games/explodingKittens.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>

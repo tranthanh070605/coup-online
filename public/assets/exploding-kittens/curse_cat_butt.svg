@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+<defs>
+      <linearGradient id="bg-curse_cat_butt" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0%" stop-color="#84cc16"/>
+        <stop offset="100%" stop-color="#365314"/>
+      </linearGradient>
+    </defs>
+    <rect width="360" height="480" fill="url(#bg-curse_cat_butt)"/>
+    <polygon points="180,220 520.0,220.0 509.9,302.3" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 474.4,390.0 424.6,456.2" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 350.0,514.4 273.7,546.8" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 180.0,560.0 97.7,549.9" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 10.0,514.4 -56.2,464.6" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 -114.4,390.0 -146.8,313.7" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 -160.0,220.0 -149.9,137.7" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 -114.4,50.0 -64.6,-16.2" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 10.0,-74.4 86.3,-106.8" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 180.0,-120.0 262.3,-109.9" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 350.0,-74.4 416.2,-24.6" fill="rgba(236,252,203,0.18)"/>
+    <polygon points="180,220 474.4,50.0 506.8,126.3" fill="rgba(236,252,203,0.18)"/>
+  
+    <!-- Stink curse cloud -->
+    <path d="M80,260 Q45,210 95,180 Q115,120 185,135 Q245,110 270,170 Q320,200 280,265 Q245,320 180,305 Q115,325 80,260 Z" fill="#a855f7" opacity="0.72" stroke="#181216" stroke-width="5"/>
+    <!-- Cat rear silhouette + tail -->
+    <ellipse cx="180" cy="240" rx="68" ry="62" fill="#fb923c" stroke="#181216" stroke-width="5"/>
+    <path d="M180,182 Q215,90 250,115" fill="none" stroke="#fb923c" stroke-width="20" stroke-linecap="round"/>
+    <path d="M180,182 Q215,90 250,115" fill="none" stroke="#181216" stroke-width="5" stroke-linecap="round"/>
+    <path d="M168,236 L192,254 M192,236 L168,254" stroke="#181216" stroke-width="5" stroke-linecap="round"/>
+</svg>
