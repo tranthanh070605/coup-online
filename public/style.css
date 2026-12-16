@@ -778,6 +778,55 @@ input[type="text"]:focus {
   margin-bottom: 6px;
 }
 
+/* Video Guide Modal & Button */
+.btn-video-guide.has-video {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.16);
+  color: #bae6fd;
+}
+
+.video-guide-note {
+  margin: 8px 0 6px;
+  font-size: 0.84rem;
+  color: #cbd5e1;
+}
+
+.video-guide-frame-wrap {
+  width: 100%;
+  margin: 10px auto;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #020617;
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.5);
+}
+
+.video-guide-frame-wrap.is-wide {
+  aspect-ratio: 16 / 9;
+}
+
+.video-guide-frame-wrap.is-short {
+  max-width: 315px;
+  aspect-ratio: 9 / 16;
+  max-height: 62vh;
+}
+
+#video-guide-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.video-guide-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* Private Notes Drawer: anchored at bottom on mobile / bottom-right on desktop so top reaction banner stays unobstructed */
 .notes-drawer {
   position: fixed;

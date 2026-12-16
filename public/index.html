@@ -50,6 +50,7 @@
         <button id="btn-copy-code" class="btn btn-xs btn-ghost">Sao chép mã</button>
       </div>
       <div class="topbar-right">
+        <button type="button" id="btn-open-video-lobby" class="btn btn-xs btn-ghost btn-video-guide" data-open-video-guide>🎬 Video hướng dẫn chơi</button>
         <button type="button" id="btn-open-rules-lobby" class="btn btn-xs btn-ghost" data-open-rules>📖 Luật</button>
         <button id="btn-leave-lobby" class="btn btn-xs btn-danger-outline">Rời phòng</button>
       </div>
@@ -688,6 +689,7 @@
         </button>
         <button type="button" id="btn-ll-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
         <button type="button" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" id="btn-ll-open-video" class="btn btn-sm btn-ghost btn-video-guide has-video" data-open-video-guide>🎬 Video</button>
         <button type="button" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
       </div>
     </header>
@@ -897,6 +899,7 @@
         </button>
         <button type="button" id="btn-cn-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
         <button type="button" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" id="btn-cn-open-video" class="btn btn-sm btn-ghost btn-video-guide has-video" data-open-video-guide>🎬 Video</button>
         <button type="button" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
       </div>
     </header>
@@ -1121,6 +1124,30 @@
           <li><strong>2. Điệp viên mở thẻ:</strong> Được mở tối đa <code>số + 1</code> ô (hoặc vô hạn nếu số là <code>0/∞</code>). Mở đúng màu đội mình → được đoán tiếp (hoặc tự bấm <em>Kết thúc lượt</em> sau ít nhất 1 ô); trúng Dân thường/đối thủ → mất lượt; trúng <strong>💀 Sát thủ</strong> → thua ngay lập tức!</li>
           <li><strong>3. Học &amp; Ôn tập:</strong> Bấm <strong>🔊</strong> trên thẻ bất kỳ để nghe phát âm tiếng Anh chuẩn, và xem <strong>📚 Bảng 25 từ vựng kèm ví dụ</strong> ở cuối mỗi ván!</li>
         </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIDEO GUIDE MODAL -->
+  <div id="modal-video-guide" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3>🎬 Video hướng dẫn chơi</h3>
+        <button type="button" id="btn-close-video-guide" class="btn btn-xs btn-ghost">Đóng</button>
+      </div>
+      <div class="seg-group seg-group-auto rules-tabs" id="video-guide-tabs"></div>
+      <p id="video-guide-note" class="video-guide-note hint hidden"></p>
+      <div id="video-guide-frame-wrap" class="video-guide-frame-wrap is-wide">
+        <iframe
+          id="video-guide-iframe"
+          title="Video hướng dẫn chơi"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowfullscreen
+        ></iframe>
+      </div>
+      <div class="video-guide-footer">
+        <span class="hint">Nếu video không phát trực tiếp, hãy mở thẳng trên YouTube:</span>
+        <a id="video-guide-external" class="btn btn-xs btn-secondary" href="#" target="_blank" rel="noopener noreferrer">↗️ Mở trên YouTube</a>
       </div>
     </div>
   </div>
@@ -1356,6 +1383,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/games/registry.js"></script>
+  <script src="/games/videoGuide.js"></script>
   <script src="/games/firstPlayerUi.js"></script>
   <script src="/games/roundTable.js"></script>
   <script src="/games/tableFx.js"></script>

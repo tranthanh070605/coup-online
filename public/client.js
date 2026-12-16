@@ -130,6 +130,9 @@
         if (d) d.classList.add('hidden');
       });
     }
+    if (activeViewId === 'view-home' && window.videoHuongDanChoi) {
+      window.videoHuongDanChoi.close();
+    }
   }
 
   // Initialize every registered game plugin
@@ -277,6 +280,25 @@
     }
   });
 
+  // ---- Video Huong Dan Choi ----
+  if (window.videoHuongDanChoi) {
+    window.videoHuongDanChoi.mount({
+      modalEl: document.getElementById('modal-video-guide'),
+      tabsEl: document.getElementById('video-guide-tabs'),
+      noteEl: document.getElementById('video-guide-note'),
+      frameWrapEl: document.getElementById('video-guide-frame-wrap'),
+      iframeEl: document.getElementById('video-guide-iframe'),
+      externalLinkEl: document.getElementById('video-guide-external'),
+      closeBtnEl: document.getElementById('btn-close-video-guide'),
+      getCurrentGameType: () => (state && state.gameType) || null,
+    });
+    document.querySelectorAll('[data-open-video-guide]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.videoHuongDanChoi.open(state && state.gameType);
+      });
+    });
+  }
+
   // ---- Private Notes (Client-only localStorage) ----
   function getNotesStorageKey(roomCode) {
     return `${NOTES_PREFIX}${roomCode}`;
@@ -405,6 +427,11 @@
       el.lobbyMinHint.textContent = 'Đã đủ người để bắt đầu!';
     }
     el.lobbyHostBadge.textContent = isHost ? 'Bạn là chủ phòng' : 'Chờ chủ phòng bắt đầu';
+
+    const btnLobbyVideo = document.getElementById('btn-open-video-lobby');
+    if (btnLobbyVideo && window.videoHuongDanChoi) {
+      btnLobbyVideo.classList.toggle('has-video', window.videoHuongDanChoi.has(gameType));
+    }
 
     // Game selector buttons (generated from availableGames / GameRegistry)
     const gamesMeta =
