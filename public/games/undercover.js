@@ -44,6 +44,7 @@
   let draftGuessText = '';
   let lastContextSig = '';
   let lastGameSignature = '';
+  let justStartedFromLobby = false;
 
   const el = {
     // Lobby
@@ -119,6 +120,7 @@
           return p ? p.name : 'Người chơi';
         },
       });
+      fxController.setEnabled(fxController.loadPreference());
     }
     return fxController;
   }
@@ -502,12 +504,17 @@
       draftClueText = '';
       draftGuessText = '';
       lastContextSig = '';
+      justStartedFromLobby = false;
       historyOpen = false;
       if (el.historyDrawer) el.historyDrawer.classList.add('hidden');
       if (fxController) {
         fxController.reset();
       }
       return;
+    }
+
+    if (prevPhase === 'LOBBY' && nextState.phase !== 'LOBBY') {
+      justStartedFromLobby = true;
     }
 
     if (prevPhase === 'LOBBY' || `${nextState.code}:${nextState.round}:${nextState.pkRound}` !== lastGameSignature) {
@@ -528,11 +535,6 @@
 
     if (nextState.phase === 'UC_VOTING' && nextState.myInfo?.myVote) {
       selectedVoteTargetId = nextState.myInfo.myVote;
-    }
-
-    const fx = ensureFxController();
-    if (fx && Array.isArray(nextState.fxEvents)) {
-      fx.sync(nextState.fxEvents);
     }
   }
 
@@ -1157,6 +1159,13 @@
     renderDock(state);
     if (historyOpen) {
       renderHistoryDrawer(state);
+    }
+
+    const fx = ensureFxController();
+    if (fx && Array.isArray(state.fxEvents)) {
+      const replayAll = justStartedFromLobby;
+      justStartedFromLobby = false;
+      fx.enqueue(state.fxEvents, { replayAll });
     }
   }
 

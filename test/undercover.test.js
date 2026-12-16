@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const {
   UC_TOPICS,
   getTopicMetadata,
@@ -559,4 +562,179 @@ test('10. Voluntary anytime Detective guess: blocked for Civilian/Spy, exact mat
   assert.equal(det.alive, false);
   assert.equal(room.phase, UC_PHASES.UC_CLUE_TURN);
   assert.equal(room.uc.round, 2);
+});
+
+test('11. Frontend client integration: transitions cleanly from #view-lobby to #view-undercover across all phases and back', (t) => {
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) set.delete(c);
+          else set.add(c);
+        } else if (force) {
+          set.add(c);
+        } else {
+          set.delete(c);
+        }
+      },
+      contains: (c) => set.has(c),
+    };
+  }
+
+  function makeEl(id, tag = 'div', cls = []) {
+    return {
+      id,
+      tagName: tag.toUpperCase(),
+      className: cls.join(' '),
+      classList: makeClassList(cls),
+      style: {},
+      dataset: {},
+      children: [],
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      disabled: false,
+      scrollHeight: 100,
+      scrollTop: 0,
+      clientHeight: 100,
+      clientWidth: 400,
+      addEventListener: () => {},
+      appendChild: (c) => c,
+      remove: () => {},
+      focus: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }),
+    };
+  }
+
+  const rootDir = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'public', 'index.html'), 'utf8');
+  const elements = new Map();
+  for (const m of html.matchAll(/id="([^"]+)"/g)) {
+    const id = m[1];
+    const isView = id.startsWith('view-');
+    elements.set(id, makeEl(id, isView ? 'main' : 'div', isView ? ['view'] : []));
+  }
+
+  const socketHandlers = {};
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval,
+    Date,
+    Math,
+    Array,
+    Object,
+    Set,
+    Map,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Promise,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    document: {
+      getElementById: (id) => elements.get(id) || null,
+      querySelectorAll: (sel) =>
+        sel === 'main.view' ? [...elements.values()].filter((e) => e.tagName === 'MAIN') : [],
+      createElement: (tag) => makeEl('', tag),
+      createElementNS: (_ns, tag) => makeEl('', tag),
+      addEventListener: () => {},
+    },
+    io: () => ({
+      on: (ev, fn) => {
+        socketHandlers[ev] = fn;
+      },
+      emit: () => {},
+    }),
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+
+  for (const rel of [
+    'public/games/registry.js',
+    'public/games/roundTable.js',
+    'public/games/tableFx.js',
+    'public/games/undercoverFx.js',
+    'public/games/undercover.js',
+    'public/client.js',
+  ]) {
+    vm.runInContext(fs.readFileSync(path.join(rootDir, rel), 'utf8'), sandbox, { filename: rel });
+  }
+
+  const getActiveViews = () =>
+    [...elements.values()].filter((e) => e.tagName === 'MAIN' && e.classList.contains('active')).map((e) => e.id);
+
+  const { mgr, room, players } = setupUndercoverRoom(t, ['An', 'Binh', 'Chi', 'Dung'], {
+    config: { clueMode: 'sequential', spies: 1, detectives: 1 },
+  });
+
+  const hostId = players[0].id;
+  const emitStateToHost = () => {
+    socketHandlers['game:state'](mgr.sanitizeStateForPlayer(room, hostId));
+  };
+
+  // LOBBY
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-lobby']);
+
+  // UC_WORD_REVEAL
+  assert.equal(mgr.startGame(room, hostId).ok, true);
+  assert.equal(room.phase, UC_PHASES.UC_WORD_REVEAL);
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-undercover']);
+  assert.equal(elements.get('view-lobby').classList.contains('active'), false);
+
+  // UC_CLUE_TURN
+  assert.equal(mgr.handleGameEvent(room, hostId, 'uc:skipReveal', {}).ok, true);
+  assert.equal(room.phase, UC_PHASES.UC_CLUE_TURN);
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-undercover']);
+
+  // Submit clues for all 4 speakers -> UC_VOTING
+  for (let i = 0; i < 4; i += 1) {
+    const speakerId = room.uc.clueOrder[room.uc.clueTurnIndex];
+    assert.equal(mgr.handleGameEvent(room, speakerId, 'uc:submitClue', { text: `gợi ý ${i + 1}` }).ok, true);
+  }
+  assert.equal(room.phase, UC_PHASES.UC_VOTING);
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-undercover']);
+
+  // Vote out Detective -> UC_DETECTIVE_GUESS
+  const byRole = getPlayersByRole(room);
+  const det = byRole.DETECTIVE[0];
+  const civ = byRole.CIVILIAN[0];
+  for (const p of players) {
+    const targetId = p.id === det.id ? civ.id : det.id;
+    assert.equal(mgr.handleGameEvent(room, p.id, 'uc:vote', { targetId, lock: true }).ok, true);
+  }
+  assert.equal(room.phase, UC_PHASES.UC_DETECTIVE_GUESS);
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-undercover']);
+
+  // Near-guess -> UC_DETECTIVE_JUDGE
+  assert.equal(mgr.handleGameEvent(room, det.id, 'uc:detectiveGuess', { guess: 'từ gần nghĩa' }).ok, true);
+  assert.equal(room.phase, UC_PHASES.UC_DETECTIVE_JUDGE);
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-undercover']);
+
+  // Approve guess -> GAME_OVER
+  const judgeId = room.uc.detectiveJudge.judgePlayerId;
+  assert.equal(mgr.handleGameEvent(room, judgeId, 'uc:detectiveJudge', { approve: true }).ok, true);
+  assert.equal(room.phase, UC_PHASES.GAME_OVER);
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-undercover']);
+
+  // Restart -> LOBBY (clears FX timers cleanly)
+  assert.equal(mgr.restartToLobby(room, hostId).ok, true);
+  assert.equal(room.phase, 'LOBBY');
+  emitStateToHost();
+  assert.deepEqual(getActiveViews(), ['view-lobby']);
 });
