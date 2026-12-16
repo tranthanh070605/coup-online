@@ -237,7 +237,7 @@ test('4. mount/syncLobby/open/selectCard/close show for 4 artwork games and hide
   catalog.selectCard('PRINCESS', { openMobileDetail: true });
   assert.equal(bodyEl.classList.contains('mobile-detail-open'), true);
   assert.ok(detailEl.innerHTML.includes('Công Chúa'));
-  assert.ok(detailEl.innerHTML.includes('/assets/love-letter/princess.png'));
+  assert.ok(detailEl.innerHTML.includes('/assets/love-letter/princess.webp'));
 
   // Close resets modal & mobile detail flag
   catalog.close();

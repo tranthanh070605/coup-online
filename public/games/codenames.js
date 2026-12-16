@@ -10,10 +10,10 @@
   };
 
   const CARD_ART_MAP = {
-    RED: '/assets/codenames/red-agent-1.jpg',
-    BLUE: '/assets/codenames/blue-agent-1.jpg',
-    NEUTRAL: '/assets/codenames/bystander-1.jpg',
-    ASSASSIN: '/assets/codenames/assassin.jpg',
+    RED: '/assets/codenames/red-agent-1.webp',
+    BLUE: '/assets/codenames/blue-agent-1.webp',
+    NEUTRAL: '/assets/codenames/bystander-1.webp',
+    ASSASSIN: '/assets/codenames/assassin.webp',
   };
 
   const COLOR_LABEL_MAP = {
@@ -292,8 +292,8 @@
       };
 
       el.lobbyTeams.innerHTML =
-        renderTeamBox('RED', '🔴 Đội Đỏ', '/assets/codenames/red-agent-3.jpg') +
-        renderTeamBox('BLUE', '🔵 Đội Xanh', '/assets/codenames/blue-agent-3.jpg');
+        renderTeamBox('RED', '🔴 Đội Đỏ', '/assets/codenames/red-agent-3.webp') +
+        renderTeamBox('BLUE', '🔵 Đội Xanh', '/assets/codenames/blue-agent-3.webp');
     }
   }
 
@@ -318,7 +318,7 @@
       const members = (state.players || []).filter((p) => p.team === team);
       const isTurn = state.currentTeam === team && state.phase !== 'GAME_OVER';
       const title = team === 'RED' ? '🔴 Đội Đỏ' : '🔵 Đội Xanh';
-      const avatar = team === 'RED' ? '/assets/codenames/red-agent-3.jpg' : '/assets/codenames/blue-agent-3.jpg';
+      const avatar = team === 'RED' ? '/assets/codenames/red-agent-3.webp' : '/assets/codenames/blue-agent-3.webp';
       const cardsHtml = members
         .map((p) => {
           const isSpy = p.role === 'SPYMASTER';
@@ -633,10 +633,10 @@
     const winTeam = state.winnerTeam;
     const heroArt =
       state.winReason === 'ASSASSIN'
-        ? '/assets/codenames/assassin.jpg'
+        ? '/assets/codenames/assassin.webp'
         : winTeam === 'RED'
-          ? '/assets/codenames/red-agent-2.jpg'
-          : '/assets/codenames/blue-agent-2.jpg';
+          ? '/assets/codenames/red-agent-2.webp'
+          : '/assets/codenames/blue-agent-2.webp';
 
     const reasonText =
       state.winReason === 'ASSASSIN'

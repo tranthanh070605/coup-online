@@ -597,7 +597,7 @@ test('11. Frontend client integration: transitions Lobby -> Codenames board with
   // LOBBY
   emitStateTo(hostId);
   assert.deepEqual(getActiveViews(), ['view-lobby']);
-  assert.ok(elements.get('cn-lobby-teams').innerHTML.includes('red-agent-3.jpg'));
+  assert.ok(elements.get('cn-lobby-teams').innerHTML.includes('red-agent-3.webp'));
 
   // Start Game -> CN_CLUE
   assert.equal(mgr.startGame(room, hostId).ok, true);

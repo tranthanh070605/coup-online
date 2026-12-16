@@ -121,11 +121,11 @@
     return ROLES[roleId] ? ROLES[roleId].name : roleId;
   }
 
-  const CARD_BACK_SRC = '/assets/coup/card-back.jpg';
+  const CARD_BACK_SRC = '/assets/coup/card-back.webp';
 
   function roleImgSrc(roleId) {
     return roleId && ROLES[roleId]
-      ? `/assets/coup/${String(roleId).toLowerCase()}.jpg`
+      ? `/assets/coup/${String(roleId).toLowerCase()}.webp`
       : CARD_BACK_SRC;
   }
 

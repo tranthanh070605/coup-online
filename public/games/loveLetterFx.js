@@ -7,10 +7,10 @@
 
   function miniCardHtml(cardId = null, value = null) {
     if (!cardId) {
-      return '<img class="fx-ll-img" src="/assets/love-letter/card-back.png" alt="" />';
+      return '<img class="fx-ll-img" src="/assets/love-letter/card-back.webp" alt="" />';
     }
     const valBadge = value !== null && value !== undefined ? `<span class="fx-ll-val">${value}</span>` : '';
-    return `<img class="fx-ll-img" src="/assets/love-letter/${String(cardId).toLowerCase()}.png" alt="" />${valBadge}`;
+    return `<img class="fx-ll-img" src="/assets/love-letter/${String(cardId).toLowerCase()}.webp" alt="" />${valBadge}`;
   }
 
   const LL_EFFECT_HANDLERS = {

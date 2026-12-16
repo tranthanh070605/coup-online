@@ -114,7 +114,7 @@
   };
 
   function imgSrc(cardId) {
-    return `/assets/love-letter/${String(cardId).toLowerCase()}.png`;
+    return `/assets/love-letter/${String(cardId).toLowerCase()}.webp`;
   }
 
   function renderCardHtml(card, opts = {}) {
@@ -442,7 +442,7 @@
       if (!opp.connected) badges.push('<span class="ll-badge">Offline</span>');
 
       const handBacksHtml = Array.from({ length: opp.handCount || 0 })
-        .map(() => '<img class="ll-mini-back" src="/assets/love-letter/card-back.png" alt="Bài úp" />')
+        .map(() => '<img class="ll-mini-back" src="/assets/love-letter/card-back.webp" alt="Bài úp" />')
         .join('');
 
       const discardsHtml = (opp.discards || [])

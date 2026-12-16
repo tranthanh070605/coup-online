@@ -25,10 +25,10 @@ const CN_CARD_TYPES = {
 };
 
 const CN_CARD_ART = {
-  RED: ['red-agent-1.jpg', 'red-agent-2.jpg', 'red-agent-3.jpg'],
-  BLUE: ['blue-agent-1.jpg', 'blue-agent-2.jpg', 'blue-agent-3.jpg'],
-  NEUTRAL: ['bystander-1.jpg', 'bystander-2.jpg'],
-  ASSASSIN: ['assassin.jpg'],
+  RED: ['red-agent-1.webp', 'red-agent-2.webp', 'red-agent-3.webp'],
+  BLUE: ['blue-agent-1.webp', 'blue-agent-2.webp', 'blue-agent-3.webp'],
+  NEUTRAL: ['bystander-1.webp', 'bystander-2.webp'],
+  ASSASSIN: ['assassin.webp'],
 };
 
 const CN_LANGUAGE_MODES = {

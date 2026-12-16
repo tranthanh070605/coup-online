@@ -19,7 +19,7 @@
       .trim();
   }
 
-  const EK_AI_JPG_IDS = new Set([
+  const EK_AI_WEBP_IDS = new Set([
     'exploding_kitten',
     'cat_taco',
     'cat_melon',
@@ -37,12 +37,12 @@
 
   function ekImage(id) {
     const slug = String(id).toLowerCase();
-    const ext = EK_AI_JPG_IDS.has(slug) ? 'jpg' : 'svg';
+    const ext = EK_AI_WEBP_IDS.has(slug) ? 'webp' : 'svg';
     return `/assets/exploding-kittens/${slug}.${ext}`;
   }
 
   function llImage(id) {
-    return `/assets/love-letter/${String(id).toLowerCase()}.png`;
+    return `/assets/love-letter/${String(id).toLowerCase()}.webp`;
   }
 
   function formatCountLabel(count) {
@@ -69,7 +69,7 @@
         group: 'classic',
         groupLabel: 'Cơ bản',
         copies: 3,
-        image: '/assets/coup/duke.jpg',
+        image: '/assets/coup/duke.webp',
         shortDesc: 'Thu thuế +3 xu; Chặn Viện trợ (+2 xu).',
         effect:
           '• Hành động (Thu thuế): Nhận ngay 3 xu từ ngân hàng (có thể bị Thách thức).\n• Phản đòn: Chặn người khác dùng Viện trợ (+2 xu).\n• Chế độ Phe phái: Khi Tham nhũng (lấy hết Quỹ dự trữ), bạn khai "KHÔNG có Công tước" — nếu bị bắt bài có Công tước thật, phải tự lật Công tước.',
@@ -82,7 +82,7 @@
         group: 'classic',
         groupLabel: 'Cơ bản',
         copies: 3,
-        image: '/assets/coup/assassin.jpg',
+        image: '/assets/coup/assassin.webp',
         shortDesc: 'Trả 3 xu để ám sát 1 lá bài của đối thủ.',
         effect:
           '• Hành động (Ám sát): Trả 3 xu để chọn 1 đối thủ mất 1 lá ảnh hưởng.\n• Nếu bị Bá tước (Contessa) chặn thành công → mất luôn 3 xu.\n• Nếu bị Thách thức và bạn nói dối → được hoàn lại 3 xu (nhưng mất 1 lá).',
@@ -95,7 +95,7 @@
         group: 'classic',
         groupLabel: 'Cơ bản',
         copies: 3,
-        image: '/assets/coup/captain.jpg',
+        image: '/assets/coup/captain.webp',
         shortDesc: 'Cướp tối đa 2 xu của đối thủ; Chặn Cướp xu.',
         effect:
           '• Hành động (Cướp xu): Lấy tối đa 2 xu từ 1 người chơi khác (có ≥ 1 xu).\n• Phản đòn: Chặn hành động Cướp xu nhắm vào mình.',
@@ -108,7 +108,7 @@
         group: 'classic',
         groupLabel: 'Cơ bản',
         copies: 3,
-        image: '/assets/coup/ambassador.jpg',
+        image: '/assets/coup/ambassador.webp',
         shortDesc: 'Rút 2 lá từ chồng bài để đổi bài; Chặn Cướp xu.',
         effect:
           '• Hành động (Đổi bài): Rút 2 lá từ chồng bài chung, chọn giữ lại đúng số lá úp hiện có và trả phần dư về chồng bài rồi xáo lại.\n• Phản đòn: Chặn hành động Cướp xu nhắm vào mình.',
@@ -121,7 +121,7 @@
         group: 'classic',
         groupLabel: 'Cơ bản',
         copies: 3,
-        image: '/assets/coup/contessa.jpg',
+        image: '/assets/coup/contessa.webp',
         shortDesc: 'Chặn Ám sát nhắm vào bản thân.',
         effect:
           '• Phản đòn duy nhất: Khi bị người khác Ám sát, bạn có thể tuyên bố có Bá tước để vô hiệu hóa đòn Ám sát (kẻ Ám sát vẫn mất 3 xu).\n• Không có hành động chủ động trong lượt của mình.',
@@ -134,7 +134,7 @@
         group: 'expansion',
         groupLabel: 'Mở rộng 6 NV',
         copies: 3,
-        image: '/assets/coup/inquisitor.jpg',
+        image: '/assets/coup/inquisitor.webp',
         shortDesc: 'Đổi 1 lá hoặc Kiểm tra bài đối thủ; Chặn Cướp xu.',
         effect:
           '• Hành động 1 (Đổi bài): Rút 1 lá từ chồng bài, chọn giữ số lá úp hiện có và trả lại lá dư.\n• Hành động 2 (Kiểm tra): Soi bí mật 1 lá úp của đối thủ rồi chọn: GIỮ nguyên, ÉP họ đổi lá mới từ chồng bài, hoặc TRÁO lá đó với 1 lá của bạn.\n• Phản đòn: Chặn hành động Cướp xu.',
@@ -575,11 +575,11 @@
       group: 'agents',
       groupLabel: 'Điệp viên 2 đội',
       copies: '8 hoặc 9 thẻ',
-      image: '/assets/codenames/red-agent-1.jpg',
+      image: '/assets/codenames/red-agent-1.webp',
       variants: [
-        { label: 'Điệp viên Đỏ #1', image: '/assets/codenames/red-agent-1.jpg' },
-        { label: 'Điệp viên Đỏ #2', image: '/assets/codenames/red-agent-2.jpg' },
-        { label: 'Điệp viên Đỏ #3', image: '/assets/codenames/red-agent-3.jpg' },
+        { label: 'Điệp viên Đỏ #1', image: '/assets/codenames/red-agent-1.webp' },
+        { label: 'Điệp viên Đỏ #2', image: '/assets/codenames/red-agent-2.webp' },
+        { label: 'Điệp viên Đỏ #3', image: '/assets/codenames/red-agent-3.webp' },
       ],
       shortDesc: 'Mục tiêu cần tìm của Đội Đỏ (9 thẻ nếu đi trước, 8 thẻ nếu đi sau).',
       effect:
@@ -593,11 +593,11 @@
       group: 'agents',
       groupLabel: 'Điệp viên 2 đội',
       copies: '8 hoặc 9 thẻ',
-      image: '/assets/codenames/blue-agent-1.jpg',
+      image: '/assets/codenames/blue-agent-1.webp',
       variants: [
-        { label: 'Điệp viên Xanh #1', image: '/assets/codenames/blue-agent-1.jpg' },
-        { label: 'Điệp viên Xanh #2', image: '/assets/codenames/blue-agent-2.jpg' },
-        { label: 'Điệp viên Xanh #3', image: '/assets/codenames/blue-agent-3.jpg' },
+        { label: 'Điệp viên Xanh #1', image: '/assets/codenames/blue-agent-1.webp' },
+        { label: 'Điệp viên Xanh #2', image: '/assets/codenames/blue-agent-2.webp' },
+        { label: 'Điệp viên Xanh #3', image: '/assets/codenames/blue-agent-3.webp' },
       ],
       shortDesc: 'Mục tiêu cần tìm của Đội Xanh (9 thẻ nếu đi trước, 8 thẻ nếu đi sau).',
       effect:
@@ -611,10 +611,10 @@
       group: 'hazards',
       groupLabel: 'Dân thường & Sát thủ',
       copies: '7 thẻ',
-      image: '/assets/codenames/bystander-1.jpg',
+      image: '/assets/codenames/bystander-1.webp',
       variants: [
-        { label: 'Dân thường #1', image: '/assets/codenames/bystander-1.jpg' },
-        { label: 'Dân thường #2', image: '/assets/codenames/bystander-2.jpg' },
+        { label: 'Dân thường #1', image: '/assets/codenames/bystander-1.webp' },
+        { label: 'Dân thường #2', image: '/assets/codenames/bystander-2.webp' },
       ],
       shortDesc: 'Ô vô thưởng vô phạt — lật trúng sẽ mất lượt ngay lập tức.',
       effect:
@@ -628,8 +628,8 @@
       group: 'hazards',
       groupLabel: 'Dân thường & Sát thủ',
       copies: '1 thẻ',
-      image: '/assets/codenames/assassin.jpg',
-      variants: [{ label: 'Sát thủ', image: '/assets/codenames/assassin.jpg' }],
+      image: '/assets/codenames/assassin.webp',
+      variants: [{ label: 'Sát thủ', image: '/assets/codenames/assassin.webp' }],
       shortDesc: 'Ô cấm tuyệt đối — lật trúng là THUA NGAY LẬP TỨC!',
       effect:
         '• Chỉ có duy nhất 1 thẻ Sát thủ ẩn trong 25 ô từ vựng.\n• Bất kỳ đội nào lật trúng Sát thủ sẽ THUA NGAY LẬP TỨC, bất kể đội đó đang dẫn trước bao nhiêu thẻ!',

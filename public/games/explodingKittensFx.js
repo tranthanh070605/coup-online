@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const AI_JPG_IDS = new Set([
+  const AI_WEBP_IDS = new Set([
     'card-back',
     'exploding_kitten',
     'cat_taco',
@@ -19,9 +19,9 @@
   ]);
 
   function ekCardArtUrl(cardId) {
-    if (!cardId || cardId === 'CARD_BACK') return '/assets/exploding-kittens/card-back.jpg';
+    if (!cardId || cardId === 'CARD_BACK') return '/assets/exploding-kittens/card-back.webp';
     const slug = String(cardId).toLowerCase();
-    const ext = AI_JPG_IDS.has(slug) ? 'jpg' : 'svg';
+    const ext = AI_WEBP_IDS.has(slug) ? 'webp' : 'svg';
     return `/assets/exploding-kittens/${slug}.${ext}`;
   }
 

@@ -15,7 +15,7 @@
     NO_DUKE: 'Không Công tước',
   };
 
-  const CARD_BACK_HTML = '<img class="fx-coup-card-img" src="/assets/coup/card-back.jpg" alt="" />';
+  const CARD_BACK_HTML = '<img class="fx-coup-card-img" src="/assets/coup/card-back.webp" alt="" />';
 
   const COUP_EFFECT_HANDLERS = {
     DEAL_CARDS: (ev, fx) => {

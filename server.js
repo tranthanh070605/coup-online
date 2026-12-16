@@ -5,6 +5,7 @@ const path = require('path');
 const express = require('express');
 const { Server } = require('socket.io');
 const { createRoomManager } = require('./game/roomManager');
+const { createServerGuard, extractClientIp } = require('./game/serverGuard');
 const { PHASES } = require('./game/rules');
 
 function generateRoomCode(existingRooms) {
@@ -21,18 +22,46 @@ function generateRoomCode(existingRooms) {
 
 function createAppServer(options = {}) {
   const app = express();
+  app.set('trust proxy', 1);
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {
     cors: { origin: '*' },
+    maxHttpBufferSize: 64 * 1024,
   });
+
+  const guard = createServerGuard(options.limits || {});
+  const rooms = new Map();
+  const socketMeta = new Map(); // socket.id -> { roomCode, playerId }
 
   app.use(express.static(path.join(__dirname, 'public')));
   app.get('/health', (_req, res) => {
-    res.json({ ok: true });
+    let totalPlayers = 0;
+    let connectedPlayers = 0;
+    let activeGames = 0;
+    for (const room of rooms.values()) {
+      totalPlayers += room.players.length;
+      for (const p of room.players) {
+        if (p.connected) connectedPlayers += 1;
+      }
+      if (room.phase !== PHASES.LOBBY) activeGames += 1;
+    }
+    const mem = process.memoryUsage();
+    res.json({
+      ok: true,
+      uptimeSec: Math.floor(process.uptime()),
+      rooms: rooms.size,
+      activeGames,
+      maxRooms: guard.limits.maxRooms,
+      players: totalPlayers,
+      connectedPlayers,
+      sockets: io.engine.clientsCount,
+      memoryMB: {
+        rss: Number((mem.rss / 1024 / 1024).toFixed(1)),
+        heapUsed: Number((mem.heapUsed / 1024 / 1024).toFixed(1)),
+        heapTotal: Number((mem.heapTotal / 1024 / 1024).toFixed(1)),
+      },
+    });
   });
-
-  const rooms = new Map();
-  const socketMeta = new Map(); // socket.id -> { roomCode, playerId }
 
   function broadcastRoom(room) {
     if (!room) return;
@@ -67,7 +96,20 @@ function createAppServer(options = {}) {
     socketMeta.set(socket.id, { roomCode, playerId });
   }
 
-  function runRoomAction(socket, cb, fn) {
+  function guardSocketAction(socket, eventName, cb) {
+    if (!guard.allowEvent(socket.id)) {
+      safeAck(cb, { ok: false, error: 'Thao tác quá nhanh. Vui lòng chậm lại một chút.' });
+      return false;
+    }
+    if (guard.isChatEvent(eventName) && !guard.allowChat(socket.id)) {
+      safeAck(cb, { ok: false, error: 'Bạn gửi tin nhắn quá nhanh. Vui lòng chờ vài giây.' });
+      return false;
+    }
+    return true;
+  }
+
+  function runRoomAction(socket, cb, fn, eventName = '') {
+    if (!guardSocketAction(socket, eventName, cb)) return;
     const ctx = getContext(socket);
     if (!ctx) {
       safeAck(cb, { ok: false, error: 'Phiên kết nối không còn hợp lệ. Vui lòng vào lại phòng.' });
@@ -80,8 +122,31 @@ function createAppServer(options = {}) {
     safeAck(cb, result || { ok: true });
   }
 
+  io.use((socket, next) => {
+    const ip = extractClientIp(socket);
+    if (!guard.canConnect(ip)) {
+      return next(new Error('Quá nhiều kết nối từ cùng một mạng. Vui lòng đóng bớt tab và thử lại.'));
+    }
+    return next();
+  });
+
   io.on('connection', (socket) => {
+    const clientIp = extractClientIp(socket);
+    if (!guard.registerConnection(socket.id, clientIp)) {
+      socket.disconnect(true);
+      return;
+    }
+
     socket.on('room:create', (payload = {}, cb) => {
+      if (!guardSocketAction(socket, 'room:create', cb)) return;
+      if (rooms.size >= guard.limits.maxRooms) {
+        safeAck(cb, { ok: false, error: 'Server hiện đã đạt giới hạn phòng. Vui lòng thử lại sau ít phút.' });
+        return;
+      }
+      if (!guard.allowRoomCreate(clientIp)) {
+        safeAck(cb, { ok: false, error: 'Bạn tạo phòng quá nhanh. Vui lòng chờ một phút rồi thử lại.' });
+        return;
+      }
       const code = generateRoomCode(rooms);
       const room = engine.createRoom(code);
       const result = engine.addPlayer(room, payload.name, socket.id);
@@ -101,6 +166,7 @@ function createAppServer(options = {}) {
     });
 
     socket.on('room:join', (payload = {}, cb) => {
+      if (!guardSocketAction(socket, 'room:join', cb)) return;
       const code = String(payload.roomCode || '').trim().toUpperCase();
       if (!code) {
         safeAck(cb, { ok: false, error: 'Vui lòng nhập mã phòng.' });
@@ -127,6 +193,7 @@ function createAppServer(options = {}) {
     });
 
     socket.on('room:reconnect', (payload = {}, cb) => {
+      if (!guardSocketAction(socket, 'room:reconnect', cb)) return;
       const code = String(payload.roomCode || '').trim().toUpperCase();
       const room = rooms.get(code);
       if (!room) {
@@ -149,6 +216,7 @@ function createAppServer(options = {}) {
     });
 
     socket.on('room:leave', (_payload = {}, cb) => {
+      if (!guardSocketAction(socket, 'room:leave', cb)) return;
       const ctx = getContext(socket);
       if (!ctx) {
         safeAck(cb, { ok: true });
@@ -175,6 +243,7 @@ function createAppServer(options = {}) {
     });
 
     socket.on('lobby:kick', (payload = {}, cb) => {
+      if (!guardSocketAction(socket, 'lobby:kick', cb)) return;
       const ctx = getContext(socket);
       if (!ctx) {
         safeAck(cb, { ok: false, error: 'Chưa vào phòng.' });
@@ -198,40 +267,66 @@ function createAppServer(options = {}) {
     });
 
     socket.on('lobby:selectGame', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) =>
-        engine.selectGame(room, playerId, payload.gameType),
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.selectGame(room, playerId, payload.gameType),
+        'lobby:selectGame',
       );
     });
 
     socket.on('lobby:updateConfig', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) => engine.updateConfig(room, playerId, payload));
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.updateConfig(room, playerId, payload),
+        'lobby:updateConfig',
+      );
     });
 
     socket.on('game:start', (_payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) => engine.startGame(room, playerId));
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.startGame(room, playerId),
+        'game:start',
+      );
     });
 
     socket.on('game:restart', (_payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) => engine.restartToLobby(room, playerId));
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.restartToLobby(room, playerId),
+        'game:restart',
+      );
     });
 
     // Universal event channel for any registered or future board game
     socket.on('game:event', (payload = {}, cb) => {
-      runRoomAction(socket, cb, (room, playerId) =>
-        engine.handleGameEvent(room, playerId, payload.event, payload.payload || {}),
+      const innerEvent = payload && typeof payload.event === 'string' ? payload.event : 'game:event';
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.handleGameEvent(room, playerId, payload.event, payload.payload || {}),
+        innerEvent,
       );
     });
 
     // Auto-bind all game-specific events declared by registered plugins
     for (const eventName of engine.getRegisteredEvents()) {
       socket.on(eventName, (payload = {}, cb) => {
-        runRoomAction(socket, cb, (room, playerId) =>
-          engine.handleGameEvent(room, playerId, eventName, payload),
+        runRoomAction(
+          socket,
+          cb,
+          (room, playerId) => engine.handleGameEvent(room, playerId, eventName, payload),
+          eventName,
         );
       });
     }
 
     socket.on('disconnect', () => {
+      guard.releaseConnection(socket.id);
       const meta = socketMeta.get(socket.id);
       if (!meta) return;
       socketMeta.delete(socket.id);
@@ -244,10 +339,11 @@ function createAppServer(options = {}) {
     });
   });
 
-  // Periodic cleanup of completely abandoned rooms (all disconnected)
+  // Periodic cleanup of completely abandoned rooms (all disconnected) and expired rate windows
   const emptyTimestamps = new Map();
   const cleanupInterval = setInterval(() => {
     const now = Date.now();
+    guard.prune(now);
     for (const [code, room] of rooms.entries()) {
       const anyConnected = room.players.some((p) => p.connected);
       if (anyConnected) {
