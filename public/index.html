@@ -50,6 +50,7 @@
         <button id="btn-copy-code" class="btn btn-xs btn-ghost">Sao chép mã</button>
       </div>
       <div class="topbar-right">
+        <button type="button" id="btn-open-cards-lobby" class="btn btn-xs btn-ghost btn-card-catalog hidden" data-open-card-catalog>🃏 Xem lá bài</button>
         <button type="button" id="btn-open-video-lobby" class="btn btn-xs btn-ghost btn-video-guide" data-open-video-guide>🎬 Video hướng dẫn chơi</button>
         <button type="button" id="btn-open-rules-lobby" class="btn btn-xs btn-ghost" data-open-rules>📖 Luật</button>
         <button id="btn-leave-lobby" class="btn btn-xs btn-danger-outline">Rời phòng</button>
@@ -80,6 +81,8 @@
             <button type="button" class="seg-btn" data-gametype="love-letter">💌 Love Letter (2–8 người)</button>
           </div>
         </div>
+
+        <div id="lobby-card-preview-strip" class="card-preview-strip hidden" role="button" tabindex="0" aria-label="Xem trước các lá bài và tác dụng"></div>
 
         <div id="lobby-config-coup">
           <div class="config-block">
@@ -439,6 +442,7 @@
         </button>
         <button type="button" id="btn-coup-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
         <button id="btn-toggle-notes" class="btn btn-sm btn-secondary">📝 Ghi chú</button>
+        <button type="button" id="btn-coup-open-cards" class="btn btn-sm btn-ghost btn-card-catalog" data-open-card-catalog>🃏 Lá bài</button>
         <button type="button" id="btn-open-rules" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
       </div>
     </header>
@@ -1152,6 +1156,34 @@
     </div>
   </div>
 
+  <!-- CARD CATALOG MODAL -->
+  <div id="modal-card-catalog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="card-catalog-title">
+    <div class="modal-card modal-card-xl card-catalog-modal">
+      <div class="modal-header card-catalog-header">
+        <div>
+          <h3 id="card-catalog-title">🃏 Thư viện lá bài</h3>
+          <p id="card-catalog-subtitle" class="hint"></p>
+        </div>
+        <button type="button" id="btn-close-card-catalog" class="btn btn-xs btn-ghost">Đóng</button>
+      </div>
+      <div class="seg-group seg-group-auto rules-tabs" id="card-catalog-tabs"></div>
+      <div class="card-catalog-toolbar">
+        <div id="card-catalog-filters" class="card-catalog-filters"></div>
+        <div class="card-catalog-controls">
+          <button type="button" id="card-catalog-only-active" class="btn btn-xs btn-ghost card-only-active-btn hidden"></button>
+          <div id="card-catalog-search-wrap" class="card-catalog-search-wrap hidden">
+            <input type="search" id="card-catalog-search" class="card-catalog-search" placeholder="🔍 Tìm tên hoặc tác dụng..." autocomplete="off" />
+          </div>
+          <span id="card-catalog-count" class="hint card-catalog-count"></span>
+        </div>
+      </div>
+      <div id="card-catalog-body" class="card-catalog-body">
+        <div id="card-catalog-grid" class="card-catalog-grid"></div>
+        <aside id="card-catalog-detail" class="card-catalog-detail"></aside>
+      </div>
+    </div>
+  </div>
+
   <!-- CHAT DRAWER (Werewolf multi-channel chat) -->
   <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Khung chat">
     <div class="notes-header">
@@ -1384,6 +1416,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/games/registry.js"></script>
   <script src="/games/videoGuide.js"></script>
+  <script src="/games/cardCatalog.js"></script>
   <script src="/games/firstPlayerUi.js"></script>
   <script src="/games/roundTable.js"></script>
   <script src="/games/tableFx.js"></script>

@@ -1,0 +1,246 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { CardCatalog, cardCatalog } = require('../public/games/cardCatalog');
+const { LL_CARDS } = require('../game/loveLetter/rules');
+const { EK_CARDS } = require('../game/explodingKittens/rules');
+
+function makeClassList(initial = []) {
+  const set = new Set(initial);
+  return {
+    add: (...cls) => cls.forEach((c) => set.add(c)),
+    remove: (...cls) => cls.forEach((c) => set.delete(c)),
+    toggle: (c, force) => {
+      if (force === undefined) {
+        if (set.has(c)) set.delete(c);
+        else set.add(c);
+      } else if (force) set.add(c);
+      else set.delete(c);
+    },
+    contains: (c) => set.has(c),
+  };
+}
+
+function makeFakeElement() {
+  const listeners = {};
+  return {
+    classList: makeClassList(),
+    dataset: {},
+    innerHTML: '',
+    textContent: '',
+    value: '',
+    addEventListener: (ev, fn) => {
+      listeners[ev] = fn;
+    },
+    querySelectorAll: () => [],
+    trigger: (ev, eventObj = {}) => {
+      if (listeners[ev]) listeners[ev](eventObj);
+    },
+  };
+}
+
+test('1. Default CardCatalog registers only the 4 artwork games with complete card rosters', () => {
+  assert.equal(cardCatalog.has('coup'), true);
+  assert.equal(cardCatalog.has('love-letter'), true);
+  assert.equal(cardCatalog.has('exploding-kittens'), true);
+  assert.equal(cardCatalog.has('codenames'), true);
+
+  assert.equal(cardCatalog.has('werewolf'), false);
+  assert.equal(cardCatalog.has('secret-hitler'), false);
+  assert.equal(cardCatalog.has('undercover'), false);
+  assert.equal(cardCatalog.list().length, 4);
+
+  const coup = cardCatalog.get('coup');
+  const ll = cardCatalog.get('love-letter');
+  const ek = cardCatalog.get('exploding-kittens');
+  const cn = cardCatalog.get('codenames');
+
+  assert.equal(coup.cards.length, 6);
+  assert.equal(ll.cards.length, 17);
+  assert.equal(ek.cards.length, 54);
+  assert.equal(cn.cards.length, 4);
+
+  const cnVariantCount = cn.cards.reduce((sum, c) => sum + (c.variants ? c.variants.length : 0), 0);
+  assert.equal(cnVariantCount, 9);
+
+  // Cross-check IDs match backend rules exactly
+  const llCatalogIds = new Set(ll.cards.map((c) => c.id));
+  for (const id of Object.keys(LL_CARDS)) {
+    assert.ok(llCatalogIds.has(id), `Missing Love Letter card in catalog: ${id}`);
+  }
+  const ekCatalogIds = new Set(ek.cards.map((c) => c.id));
+  for (const id of Object.keys(EK_CARDS)) {
+    assert.ok(ekCatalogIds.has(id), `Missing Exploding Kittens card in catalog: ${id}`);
+  }
+});
+
+test('2. Every card image and variant image in all 4 catalogs exists on disk (>0 bytes)', () => {
+  const publicDir = path.join(__dirname, '..', 'public');
+  const checkedPaths = new Set();
+
+  for (const catalog of cardCatalog.list()) {
+    for (const card of catalog.cards) {
+      const imgs = [card.image, ...(card.variants || []).map((v) => v.image)];
+      for (const relUrl of imgs) {
+        assert.ok(relUrl.startsWith('/assets/'), `Unexpected image path: ${relUrl}`);
+        const fullPath = path.join(publicDir, relUrl.replace(/^\//, ''));
+        assert.ok(fs.existsSync(fullPath), `Missing card asset on disk: ${relUrl}`);
+        const stat = fs.statSync(fullPath);
+        assert.ok(stat.size > 0, `Empty card asset on disk: ${relUrl}`);
+        checkedPaths.add(relUrl);
+      }
+    }
+  }
+
+  // 6 (coup) + 17 (love-letter) + 54 (ek) + 9 (codenames) = 86 distinct artwork files
+  assert.equal(checkedPaths.size, 86);
+});
+
+test('3. getCards filters by room config (Coup, Love Letter, Exploding Kittens) and Vietnamese search', () => {
+  // Coup 5 vs 6 role mode
+  const coup5 = cardCatalog.getCards('coup', {
+    state: { gameType: 'coup', config: { roleMode: 5, copiesPerRole: 3 } },
+  });
+  assert.equal(coup5.allCardsCount, 6);
+  assert.equal(coup5.activeCount, 5);
+  assert.equal(coup5.hasInactive, true);
+  assert.equal(coup5.cards.find((c) => c.id === 'INQUISITOR').isActive, false);
+
+  const coup6 = cardCatalog.getCards('coup', {
+    state: { gameType: 'coup', config: { roleMode: 6, copiesPerRole: 4 } },
+  });
+  assert.equal(coup6.activeCount, 6);
+  assert.equal(coup6.hasInactive, false);
+  assert.equal(coup6.cards.find((c) => c.id === 'DUKE').displayCopies, '×4 lá');
+
+  // Love Letter 16 vs 32 cards
+  const ll16 = cardCatalog.getCards('love-letter', {
+    state: {
+      gameType: 'love-letter',
+      players: [{ id: '1' }, { id: '2' }],
+      lobbyConfigs: { 'love-letter': { deckMode: 'AUTO', effectiveDeckSize: 16 } },
+    },
+  });
+  assert.equal(ll16.activeCount, 8);
+  assert.equal(ll16.cards.find((c) => c.id === 'GUARD').displayCopies, '×5 lá');
+  assert.equal(ll16.cards.find((c) => c.id === 'BISHOP').isActive, false);
+
+  const ll32 = cardCatalog.getCards('love-letter', {
+    state: {
+      gameType: 'love-letter',
+      players: [{ id: '1' }, { id: '2' }, { id: '3' }, { id: '4' }, { id: '5' }],
+      lobbyConfigs: { 'love-letter': { deckMode: 'AUTO', effectiveDeckSize: 32 } },
+    },
+  });
+  assert.equal(ll32.activeCount, 17);
+  assert.equal(ll32.cards.find((c) => c.id === 'GUARD').displayCopies, '×8 lá');
+  assert.equal(ll32.cards.find((c) => c.id === 'BISHOP').isActive, true);
+
+  // Exploding Kittens core + imploding = 13 + 6 = 19 active cards
+  const ekImplodingOnly = cardCatalog.getCards('exploding-kittens', {
+    state: {
+      gameType: 'exploding-kittens',
+      lobbyConfigs: { 'exploding-kittens': { expansions: ['imploding'] } },
+    },
+    onlyActive: true,
+  });
+  assert.equal(ekImplodingOnly.activeCount, 19);
+  assert.equal(ekImplodingOnly.cards.length, 19);
+
+  // Accent-insensitive Vietnamese search
+  const ekSearch = cardCatalog.getCards('exploding-kittens', { query: 'meo no' });
+  assert.ok(ekSearch.cards.some((c) => c.id === 'EXPLODING_KITTEN'));
+  assert.ok(ekSearch.cards.some((c) => c.id === 'IMPLODING_KITTEN'));
+
+  const llSearch = cardCatalog.getCards('love-letter', { query: 'linh canh' });
+  assert.ok(llSearch.cards.some((c) => c.id === 'GUARD'));
+
+  const bishopSearch = cardCatalog.getCards('love-letter', { query: 'giam muc' });
+  assert.ok(bishopSearch.cards.some((c) => c.id === 'BISHOP'));
+});
+
+test('4. mount/syncLobby/open/selectCard/close show for 4 artwork games and hide for other 3 games', () => {
+  const modalEl = makeFakeElement();
+  modalEl.classList.add('hidden');
+  const titleEl = makeFakeElement();
+  const subtitleEl = makeFakeElement();
+  const tabsEl = makeFakeElement();
+  const filtersEl = makeFakeElement();
+  const searchWrapEl = makeFakeElement();
+  const searchInputEl = makeFakeElement();
+  const onlyActiveBtnEl = makeFakeElement();
+  const countEl = makeFakeElement();
+  const bodyEl = makeFakeElement();
+  const gridEl = makeFakeElement();
+  const detailEl = makeFakeElement();
+  const closeBtnEl = makeFakeElement();
+  const lobbyBtnEl = makeFakeElement();
+  lobbyBtnEl.classList.add('hidden');
+  const lobbyStripEl = makeFakeElement();
+  lobbyStripEl.classList.add('hidden');
+
+  let currentState = { gameType: 'love-letter', players: [{ id: '1' }, { id: '2' }] };
+
+  const catalog = new CardCatalog(cardCatalog.list());
+  catalog.mount({
+    modalEl,
+    titleEl,
+    subtitleEl,
+    tabsEl,
+    filtersEl,
+    searchWrapEl,
+    searchInputEl,
+    onlyActiveBtnEl,
+    countEl,
+    bodyEl,
+    gridEl,
+    detailEl,
+    closeBtnEl,
+    lobbyBtnEl,
+    lobbyStripEl,
+    getState: () => currentState,
+  });
+
+  // Hide for non-card games
+  for (const nonCardGame of ['werewolf', 'secret-hitler', 'undercover']) {
+    currentState = { gameType: nonCardGame, players: [] };
+    assert.equal(catalog.syncLobby(currentState), false);
+    assert.equal(lobbyBtnEl.classList.contains('hidden'), true);
+    assert.equal(lobbyStripEl.classList.contains('hidden'), true);
+  }
+
+  // Show for Love Letter and render preview thumbnails
+  currentState = {
+    gameType: 'love-letter',
+    players: [{ id: '1' }, { id: '2' }],
+    lobbyConfigs: { 'love-letter': { deckMode: 'AUTO', effectiveDeckSize: 16 } },
+  };
+  assert.equal(catalog.syncLobby(currentState), true);
+  assert.equal(lobbyBtnEl.classList.contains('hidden'), false);
+  assert.equal(lobbyStripEl.classList.contains('hidden'), false);
+  assert.ok(lobbyStripEl.innerHTML.includes('card-preview-thumb'));
+  assert.ok(lobbyStripEl.innerHTML.includes('8/17 lá đang dùng'));
+
+  // Open modal for Love Letter
+  assert.equal(catalog.open('love-letter'), true);
+  assert.equal(modalEl.classList.contains('hidden'), false);
+  assert.ok(titleEl.textContent.includes('Love Letter'));
+  assert.equal(tabsEl.innerHTML.match(/data-catalog-game="/g).length, 4);
+  assert.equal(gridEl.innerHTML.match(/data-catalog-card="/g).length, 17);
+  assert.ok(detailEl.innerHTML.includes('Sát Thủ'));
+
+  // Select Princess on mobile opens detail view
+  catalog.selectCard('PRINCESS', { openMobileDetail: true });
+  assert.equal(bodyEl.classList.contains('mobile-detail-open'), true);
+  assert.ok(detailEl.innerHTML.includes('Công Chúa'));
+  assert.ok(detailEl.innerHTML.includes('/assets/love-letter/princess.png'));
+
+  // Close resets modal & mobile detail flag
+  catalog.close();
+  assert.equal(modalEl.classList.contains('hidden'), true);
+  assert.equal(bodyEl.classList.contains('mobile-detail-open'), false);
+});

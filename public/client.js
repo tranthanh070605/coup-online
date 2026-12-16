@@ -130,8 +130,9 @@
         if (d) d.classList.add('hidden');
       });
     }
-    if (activeViewId === 'view-home' && window.videoHuongDanChoi) {
-      window.videoHuongDanChoi.close();
+    if (activeViewId === 'view-home') {
+      if (window.videoHuongDanChoi) window.videoHuongDanChoi.close();
+      if (window.cardCatalog) window.cardCatalog.close();
     }
   }
 
@@ -295,6 +296,33 @@
     document.querySelectorAll('[data-open-video-guide]').forEach((btn) => {
       btn.addEventListener('click', () => {
         window.videoHuongDanChoi.open(state && state.gameType);
+      });
+    });
+  }
+
+  // ---- Card Catalog (4 games with card artwork) ----
+  if (window.cardCatalog) {
+    window.cardCatalog.mount({
+      modalEl: document.getElementById('modal-card-catalog'),
+      titleEl: document.getElementById('card-catalog-title'),
+      subtitleEl: document.getElementById('card-catalog-subtitle'),
+      tabsEl: document.getElementById('card-catalog-tabs'),
+      filtersEl: document.getElementById('card-catalog-filters'),
+      searchWrapEl: document.getElementById('card-catalog-search-wrap'),
+      searchInputEl: document.getElementById('card-catalog-search'),
+      onlyActiveBtnEl: document.getElementById('card-catalog-only-active'),
+      countEl: document.getElementById('card-catalog-count'),
+      bodyEl: document.getElementById('card-catalog-body'),
+      gridEl: document.getElementById('card-catalog-grid'),
+      detailEl: document.getElementById('card-catalog-detail'),
+      closeBtnEl: document.getElementById('btn-close-card-catalog'),
+      lobbyBtnEl: document.getElementById('btn-open-cards-lobby'),
+      lobbyStripEl: document.getElementById('lobby-card-preview-strip'),
+      getState: () => state,
+    });
+    document.querySelectorAll('[data-open-card-catalog]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.cardCatalog.open(state && state.gameType);
       });
     });
   }
@@ -501,6 +529,10 @@
         el.btnStartGame.disabled = !status.canStart;
         el.btnStartGame.textContent = status.label;
       }
+    }
+
+    if (window.cardCatalog) {
+      window.cardCatalog.syncLobby(state);
     }
   }
 
