@@ -17,6 +17,15 @@ function starPoints(cx, cy, outerR, innerR, points = 6) {
   return pts.join(' ');
 }
 
+function escapeXml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 function wrapCardSvg({
   id,
   bgTop,
@@ -53,8 +62,8 @@ function wrapCardSvg({
   <circle cx="330" cy="450" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
   <!-- Top banner -->
   <rect x="34" y="34" width="292" height="48" rx="10" fill="${ribbonBg}" stroke="#f59e0b" stroke-width="2.2"/>
-  <text x="180" y="65" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="900" font-size="22" letter-spacing="1.2" fill="${ribbonFg}">${bannerText}</text>
-  ${badgeText ? `<rect x="250" y="90" width="84" height="28" rx="14" fill="${badgeBg}" stroke="#1f1108" stroke-width="2"/><text x="292" y="109" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="13" fill="#fff">${badgeText}</text>` : ''}
+  <text x="180" y="65" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="900" font-size="22" letter-spacing="1.2" fill="${ribbonFg}">${escapeXml(bannerText)}</text>
+  ${badgeText ? `<rect x="250" y="90" width="84" height="28" rx="14" fill="${badgeBg}" stroke="#1f1108" stroke-width="2"/><text x="292" y="109" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="13" fill="#fff">${escapeXml(badgeText)}</text>` : ''}
   <!-- Artwork stage -->
   <g transform="translate(180,256)">
     <circle cx="0" cy="-6" r="118" fill="rgba(255,248,231,0.16)" stroke="rgba(42,21,8,0.32)" stroke-width="2.5"/>
@@ -62,7 +71,7 @@ function wrapCardSvg({
   </g>
   <!-- Bottom subtitle ribbon -->
   <rect x="34" y="400" width="292" height="42" rx="10" fill="rgba(30,15,6,0.86)" stroke="#d97706" stroke-width="1.8"/>
-  <text x="180" y="426" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fef3c7">${subText}</text>
+  <text x="180" y="426" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fef3c7">${escapeXml(subText)}</text>
 </svg>`;
 }
 

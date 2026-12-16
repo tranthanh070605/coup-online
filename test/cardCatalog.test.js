@@ -268,3 +268,32 @@ test('4. mount/syncLobby/open/selectCard/close show for 4 artwork games and hide
   assert.equal(modalEl.classList.contains('hidden'), true);
   assert.equal(bodyEl.classList.contains('mobile-detail-open'), false);
 });
+
+test('5. Every SVG card asset under public/assets is well-formed XML (no unescaped ampersands)', () => {
+  const assetsDir = path.join(__dirname, '..', 'public', 'assets');
+  const svgFiles = [];
+
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(fullPath);
+      else if (entry.name.endsWith('.svg')) svgFiles.push(fullPath);
+    }
+  }
+
+  walk(assetsDir);
+  assert.ok(svgFiles.length > 0, 'Expected SVG files under public/assets');
+
+  for (const file of svgFiles) {
+    const relPath = path.relative(path.join(__dirname, '..'), file);
+    const content = fs.readFileSync(file, 'utf8');
+    const stripped = content.replace(/<!--[\s\S]*?-->/g, '').trim();
+    assert.ok(stripped.startsWith('<svg'), `SVG does not start with <svg: ${relPath}`);
+    assert.ok(stripped.endsWith('</svg>'), `SVG does not end with </svg>: ${relPath}`);
+    assert.doesNotMatch(
+      stripped,
+      /&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/,
+      `Unescaped ampersand in SVG XML: ${relPath}`
+    );
+  }
+});

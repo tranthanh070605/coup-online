@@ -35,5 +35,5 @@
   </g>
   <!-- Bottom subtitle ribbon -->
   <rect x="34" y="400" width="292" height="42" rx="10" fill="rgba(30,15,6,0.86)" stroke="#d97706" stroke-width="1.8"/>
-  <text x="180" y="426" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fef3c7">Tiêu diệt Tội phạm & Kẻ phản bội</text>
+  <text x="180" y="426" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fef3c7">Tiêu diệt Tội phạm &amp; Kẻ phản bội</text>
 </svg>
