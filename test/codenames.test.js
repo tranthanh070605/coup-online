@@ -1,0 +1,634 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const {
+  CN_TOPICS,
+  CN_LEVELS,
+  normalizeText,
+  getTopicMetadata,
+  getTotalWordCount,
+  getCandidateWords,
+  pickBoardWords,
+} = require('../game/codenames/words');
+const {
+  CN_LIMITS,
+  CN_TEAMS,
+  CN_ROLES,
+  CN_CARD_TYPES,
+  CN_CARD_ART,
+  CN_PHASES,
+  determineStartingTeam,
+  validateClueWord,
+} = require('../game/codenames/rules');
+const { createRoomManager } = require('../game/roomManager');
+
+const FAST_CN_TIMERS = {
+  CN_CLUE: 60000,
+  CN_GUESS: 60000,
+};
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function setupCodenamesRoom(t, names, options = {}) {
+  const timersOverride = options.useDefaultTimers
+    ? {}
+    : { codenames: { ...FAST_CN_TIMERS, ...(options.timers || {}) } };
+  const mgr = createRoomManager(() => {}, timersOverride);
+  const room = mgr.createRoom('CN01');
+  t.after(() => mgr.destroyRoom(room));
+
+  const players = names.map((name, idx) => {
+    const res = mgr.addPlayer(room, name, `sock-${idx}`);
+    assert.equal(res.ok, true);
+    return res.player;
+  });
+
+  const sel = mgr.selectGame(room, players[0].id, 'codenames');
+  assert.equal(sel.ok, true);
+
+  if (options.config) {
+    const upd = mgr.updateConfig(room, players[0].id, options.config);
+    assert.equal(upd.ok, true, upd.error);
+  }
+
+  return { mgr, room, players };
+}
+
+function getTeamSpymasterAndOperative(room, team) {
+  const spyId = room.players.find(
+    (p) => room.cn.teamsById[p.id] === team && room.cn.rolesById[p.id] === CN_ROLES.SPYMASTER,
+  )?.id;
+  const opId = room.players.find(
+    (p) => room.cn.teamsById[p.id] === team && room.cn.rolesById[p.id] === CN_ROLES.OPERATIVE,
+  )?.id;
+  return { spyId, opId };
+}
+
+test('1. Assets: all 9 character illustrations exist (>0 bytes) and board cards carry valid artUrl', () => {
+  const assetDir = path.join(__dirname, '..', 'public', 'assets', 'codenames');
+  const allFiles = [
+    ...CN_CARD_ART.RED,
+    ...CN_CARD_ART.BLUE,
+    ...CN_CARD_ART.NEUTRAL,
+    ...CN_CARD_ART.ASSASSIN,
+  ];
+  assert.equal(allFiles.length, 9);
+  for (const fname of allFiles) {
+    const full = path.join(assetDir, fname);
+    assert.equal(fs.existsSync(full), true, `Missing asset: ${fname}`);
+    const stat = fs.statSync(full);
+    assert.ok(stat.size > 10000, `Asset ${fname} unexpectedly small: ${stat.size}`);
+  }
+
+  // Check board assignment artUrls
+  const tDummy = { after: () => {} };
+  const { mgr, room, players } = setupCodenamesRoom(tDummy, ['An', 'Binh', 'Chi', 'Dung']);
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+  assert.equal(room.cn.board.length, 25);
+  for (const card of room.cn.board) {
+    assert.ok(card.artUrl.startsWith('/assets/codenames/'));
+    const diskPath = path.join(__dirname, '..', 'public', card.artUrl);
+    assert.equal(fs.existsSync(diskPath), true);
+  }
+  mgr.destroyRoom(room);
+});
+
+test('2. Word bank: 10 topics, >= 520 unique words, 0 EN/VI duplicates, all levels >= 100, no repeat across games', () => {
+  assert.equal(CN_TOPICS.length, 10);
+  assert.equal(CN_LEVELS.length, 4);
+  const total = getTotalWordCount();
+  assert.ok(total >= 520, `Expected >= 520 words, got ${total}`);
+
+  const meta = getTopicMetadata();
+  for (const t of meta) {
+    assert.ok(t.count >= 50, `Topic ${t.id} has only ${t.count} words`);
+  }
+
+  const all = getCandidateWords(['all'], 'all');
+  const enSeen = new Set();
+  const viSeen = new Set();
+  const lvlCounts = { A1: 0, A2: 0, B1: 0 };
+
+  for (const w of all) {
+    assert.ok(w.en && w.ipa && w.pos && w.vi && w.level && w.example, `Incomplete word: ${JSON.stringify(w)}`);
+    const ek = w.en.toLowerCase();
+    const vk = w.vi.toLowerCase();
+    assert.equal(enSeen.has(ek), false, `Duplicate EN: ${w.en}`);
+    assert.equal(viSeen.has(vk), false, `Duplicate VI: ${w.vi}`);
+    enSeen.add(ek);
+    viSeen.add(vk);
+    lvlCounts[w.level] += 1;
+  }
+
+  assert.ok(lvlCounts.A1 >= 100);
+  assert.ok(lvlCounts.A2 >= 100);
+  assert.ok(lvlCounts.B1 >= 100);
+
+  // No repeat across 10 consecutive boards (250 words)
+  const used = new Set();
+  const seenPicked = new Set();
+  for (let i = 0; i < 10; i += 1) {
+    const boardWords = pickBoardWords(['all'], 'all', used, 25);
+    assert.equal(boardWords.length, 25);
+    for (const w of boardWords) {
+      assert.equal(seenPicked.has(w.key), false, `Repeated word across boards: ${w.key}`);
+      seenPicked.add(w.key);
+    }
+  }
+});
+
+test('3. Rules 4-8 players: enforces min/max, odd player balance (3v2, 4v3), and seat/spymaster switching', () => {
+  assert.equal(CN_LIMITS.MIN, 4);
+  assert.equal(CN_LIMITS.MAX, 8);
+
+  // 3 players rejected
+  const { mgr, room, players } = setupCodenamesRoom(
+    { after: () => {} },
+    ['P1', 'P2', 'P3'],
+  );
+  let startRes = mgr.startGame(room, players[0].id);
+  assert.equal(startRes.ok, false);
+
+  // Add 4th & 5th players (5p -> 3v2)
+  const p4 = mgr.addPlayer(room, 'P4', 's4').player;
+  const p5 = mgr.addPlayer(room, 'P5', 's5').player;
+  const lobbyCfg = mgr.sanitizeStateForPlayer(room, players[0].id).lobbyConfigs.codenames;
+  assert.equal(lobbyCfg.validation.ok, true);
+  assert.equal(lobbyCfg.validation.redCount, 3);
+  assert.equal(lobbyCfg.validation.blueCount, 2);
+
+  // Bigger team starts first with 9 words
+  assert.equal(determineStartingTeam(3, 2), CN_TEAMS.RED);
+  assert.equal(determineStartingTeam(3, 4), CN_TEAMS.BLUE);
+
+  // Self pick seat & spymaster transfer
+  assert.equal(
+    mgr.handleGameEvent(room, p4.id, 'cn:pickSeat', { team: 'BLUE', role: 'SPYMASTER' }).ok,
+    true,
+  );
+  assert.equal(room.cnConfig.assignments[p4.id].team, 'BLUE');
+  assert.equal(room.cnConfig.assignments[p4.id].role, 'SPYMASTER');
+
+  // Host randomize teams preserves valid balance
+  assert.equal(mgr.handleGameEvent(room, players[0].id, 'cn:randomizeTeams', {}).ok, true);
+  startRes = mgr.startGame(room, players[0].id);
+  assert.equal(startRes.ok, true);
+  assert.equal(room.cn.board.filter((c) => c.color === room.cn.startingTeam).length, 9);
+  assert.equal(
+    room.cn.board.filter((c) => c.color !== room.cn.startingTeam && c.color !== 'NEUTRAL' && c.color !== 'ASSASSIN').length,
+    8,
+  );
+  assert.equal(room.cn.board.filter((c) => c.color === 'NEUTRAL').length, 7);
+  assert.equal(room.cn.board.filter((c) => c.color === 'ASSASSIN').length, 1);
+
+  // 7 players -> 4v3
+  mgr.destroyRoom(room);
+  const s7 = setupCodenamesRoom({ after: () => {} }, ['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  const cfg7 = mgr.sanitizeStateForPlayer(s7.room, s7.players[0].id).lobbyConfigs.codenames;
+  assert.equal(cfg7.validation.redCount, 4);
+  assert.equal(cfg7.validation.blueCount, 3);
+  assert.equal(mgr.startGame(s7.room, s7.players[0].id).ok, true);
+  assert.equal(s7.room.cn.startingTeam, CN_TEAMS.RED);
+  assert.equal(s7.room.cn.remaining.RED, 9);
+  assert.equal(s7.room.cn.remaining.BLUE, 8);
+
+  // 9th player cannot start codenames
+  mgr.destroyRoom(s7.room);
+  const s9 = setupCodenamesRoom({ after: () => {} }, ['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  assert.equal(mgr.startGame(s9.room, s9.players[0].id).ok, false);
+  mgr.destroyRoom(s9.room);
+});
+
+test('4. Language modes (bilingual, mixed 13/12, vi) & meaningAssist (show, peek, off privacy)', () => {
+  // Mixed + meaningAssist=off
+  const { mgr, room, players } = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+    { config: { languageMode: 'mixed', meaningAssist: 'off' } },
+  );
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+
+  const enCount = room.cn.board.filter((c) => c.displayLang === 'en').length;
+  const viCount = room.cn.board.filter((c) => c.displayLang === 'vi').length;
+  assert.equal(enCount, 13);
+  assert.equal(viCount, 12);
+
+  const { spyId, opId } = getTeamSpymasterAndOperative(room, room.cn.currentTeam);
+  const opView = mgr.sanitizeStateForPlayer(room, opId);
+  const spyView = mgr.sanitizeStateForPlayer(room, spyId);
+
+  // Operative sees vi=null on unrevealed EN cards when meaningAssist='off', Spymaster still sees vi
+  const unrevealedEnForOp = opView.board.filter((c) => c.displayLang === 'en' && !c.revealed);
+  assert.ok(unrevealedEnForOp.every((c) => c.vi === null && c.example === null));
+  assert.ok(spyView.board.every((c) => typeof c.vi === 'string' && c.vi.length > 0));
+
+  mgr.destroyRoom(room);
+
+  // VI mode
+  const sVi = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+    { config: { languageMode: 'vi', meaningAssist: 'show' } },
+  );
+  assert.equal(mgr.startGame(sVi.room, sVi.players[0].id).ok, true);
+  assert.equal(sVi.room.cn.board.every((c) => c.displayLang === 'vi'), true);
+  mgr.destroyRoom(sVi.room);
+});
+
+test('5. Security & privacy: Operative hides unrevealed color/artUrl; Spymaster sees all; Spymaster chat locked during play', () => {
+  const { mgr, room, players } = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+  );
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+
+  const red = getTeamSpymasterAndOperative(room, CN_TEAMS.RED);
+  const blue = getTeamSpymasterAndOperative(room, CN_TEAMS.BLUE);
+
+  const opState = mgr.sanitizeStateForPlayer(room, red.opId);
+  assert.equal(opState.board.every((c) => c.color === null && c.artUrl === null), true);
+
+  const spyState = mgr.sanitizeStateForPlayer(room, red.spyId);
+  assert.equal(spyState.board.every((c) => c.color !== null && c.artUrl !== null), true);
+
+  // Spymaster chat & reactions blocked during active game (only clue+count allowed)
+  const spyChat = mgr.handleGameEvent(room, red.spyId, 'cn:chat', { channel: 'all', text: 'Gợi ý ngầm!' });
+  assert.equal(spyChat.ok, false);
+  const spyReact = mgr.handleGameEvent(room, red.spyId, 'cn:react', { targetId: red.opId, reaction: 'NICE' });
+  assert.equal(spyReact.ok, false);
+
+  // Giving a clue posts structured clue+number entry into chat.all
+  const activeSpy = room.cn.currentTeam === CN_TEAMS.RED ? red.spyId : blue.spyId;
+  assert.equal(mgr.handleGameEvent(room, activeSpy, 'cn:giveClue', { word: 'VoiceClue', count: 2 }).ok, true);
+  assert.equal(room.cn.chat.all.some((m) => m.isClue && m.clueWord === 'VoiceClue' && m.clueCount === 2), true);
+
+  // Operative team chat isolated per team
+  assert.equal(mgr.handleGameEvent(room, red.opId, 'cn:chat', { channel: 'team', text: 'Bàn đỏ thôi' }).ok, true);
+  assert.equal(mgr.handleGameEvent(room, blue.opId, 'cn:chat', { channel: 'team', text: 'Bàn xanh thôi' }).ok, true);
+
+  const redView = mgr.sanitizeStateForPlayer(room, red.opId);
+  const blueView = mgr.sanitizeStateForPlayer(room, blue.opId);
+  assert.equal(redView.chat.team.length, 1);
+  assert.equal(redView.chat.team[0].text, 'Bàn đỏ thôi');
+  assert.equal(blueView.chat.team.length, 1);
+  assert.equal(blueView.chat.team[0].text, 'Bàn xanh thôi');
+
+  mgr.destroyRoom(room);
+});
+
+test('6. Clue anti-cheat validation: blocks exact, prefix/suffix, and Vietnamese with/without diacritics', () => {
+  const board = [
+    { index: 0, en: 'Apple', vi: 'Quả táo', revealed: false },
+    { index: 1, en: 'Sun', vi: 'Mặt trời', revealed: false },
+    { index: 2, en: 'Dog', vi: 'Con chó', revealed: false },
+    { index: 3, en: 'Book', vi: 'Cuốn sách', revealed: true },
+  ];
+
+  assert.equal(normalizeText('Quả Táo'), 'qua tao');
+  assert.equal(validateClueWord('Apple', board).ok, false);
+  assert.equal(validateClueWord('apples', board).ok, false);
+  assert.equal(validateClueWord('Sunshine', board).ok, false);
+  assert.equal(validateClueWord('tao', board).ok, false);
+  assert.equal(validateClueWord('Táo', board).ok, false);
+  assert.equal(validateClueWord('Mặt trời', board).ok, false);
+
+  // Revealed card words are allowed again, and Vietnamese classifier 'Con vật' is allowed
+  assert.equal(validateClueWord('Book', board).ok, true);
+  assert.equal(validateClueWord('Con vật', board).ok, true);
+  assert.equal(validateClueWord('Fruit', board).ok, true);
+  assert.equal(validateClueWord('Quá nhiều từ ở đây luôn', board).ok, false);
+});
+
+test('7. Standard turn loop: clue count=2 -> mark -> 2 hits + 1 bonus hit auto-advances turn; endTurn requires >=1 reveal', () => {
+  const { mgr, room, players } = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+  );
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+
+  const startTeam = room.cn.currentTeam;
+  const otherTeam = startTeam === CN_TEAMS.RED ? CN_TEAMS.BLUE : CN_TEAMS.RED;
+  const { spyId, opId } = getTeamSpymasterAndOperative(room, startTeam);
+
+  // Operative cannot give clue
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:giveClue', { word: 'TestClue', count: 2 }).ok, false);
+
+  // Spymaster gives clue count=2 (allows up to 3 guesses)
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'TestClue', count: 2 }).ok, true);
+  assert.equal(room.phase, CN_PHASES.CN_GUESS);
+  assert.equal(room.cn.currentClue.guessesAllowed, 3);
+
+  // Cannot end turn before revealing 1 card
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:endTurn', {}).ok, false);
+
+  const ownCards = room.cn.board.filter((c) => c.color === startTeam);
+  // Mark card then reveal 1
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:markCard', { cardIndex: ownCards[0].index }).ok, true);
+  assert.deepEqual(room.cn.board[ownCards[0].index].marks, [opId]);
+
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: ownCards[0].index }).ok, true);
+  assert.equal(room.cn.board[ownCards[0].index].revealed, true);
+  assert.equal(room.cn.remaining[startTeam], 8);
+  assert.equal(room.phase, CN_PHASES.CN_GUESS);
+
+  // Reveal 2nd and 3rd (bonus) -> auto advances turn to otherTeam
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: ownCards[1].index }).ok, true);
+  assert.equal(room.cn.currentTeam, startTeam);
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: ownCards[2].index }).ok, true);
+  assert.equal(room.cn.currentTeam, otherTeam);
+  assert.equal(room.phase, CN_PHASES.CN_CLUE);
+
+  // Next team gives INFINITY clue, reveals 1 card, and voluntarily ends turn
+  const nextPlayers = getTeamSpymasterAndOperative(room, otherTeam);
+  assert.equal(
+    mgr.handleGameEvent(room, nextPlayers.spyId, 'cn:giveClue', { word: 'AlphaClue', count: 'INFINITY' }).ok,
+    true,
+  );
+  assert.equal(room.cn.currentClue.guessesAllowed, null);
+  const oppOwnCard = room.cn.board.find((c) => c.color === otherTeam && !c.revealed);
+  assert.equal(mgr.handleGameEvent(room, nextPlayers.opId, 'cn:revealCard', { cardIndex: oppOwnCard.index }).ok, true);
+  assert.equal(mgr.handleGameEvent(room, nextPlayers.opId, 'cn:endTurn', {}).ok, true);
+  assert.equal(room.cn.currentTeam, startTeam);
+  assert.equal(room.phase, CN_PHASES.CN_CLUE);
+
+  mgr.destroyRoom(room);
+});
+
+test('8. Neutral card ends turn; Opponent card helps opponent & can win; Assassin loses immediately', () => {
+  const { mgr, room, players } = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+  );
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+
+  let team = room.cn.currentTeam;
+  let other = team === CN_TEAMS.RED ? CN_TEAMS.BLUE : CN_TEAMS.RED;
+  let { spyId, opId } = getTeamSpymasterAndOperative(room, team);
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'Alpha', count: 2 }).ok, true);
+
+  // Neutral card switches turn
+  const neutral = room.cn.board.find((c) => c.color === CN_CARD_TYPES.NEUTRAL);
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: neutral.index }).ok, true);
+  assert.equal(room.cn.currentTeam, other);
+  assert.equal(room.phase, CN_PHASES.CN_CLUE);
+
+  // Opponent card decrements opponent remaining and switches turn
+  ({ spyId, opId } = getTeamSpymasterAndOperative(room, other));
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'Beta', count: 2 }).ok, true);
+  const oppCard = room.cn.board.find((c) => c.color === team && !c.revealed);
+  const prevRem = room.cn.remaining[team];
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: oppCard.index }).ok, true);
+  assert.equal(room.cn.remaining[team], prevRem - 1);
+  assert.equal(room.cn.currentTeam, team);
+
+  // Assassin immediately ends game in favor of other team
+  ({ spyId, opId } = getTeamSpymasterAndOperative(room, team));
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'Gamma', count: 1 }).ok, true);
+  const assassin = room.cn.board.find((c) => c.color === CN_CARD_TYPES.ASSASSIN);
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: assassin.index }).ok, true);
+  assert.equal(room.phase, CN_PHASES.GAME_OVER);
+  assert.equal(room.cn.winnerTeam, other);
+  assert.equal(room.cn.winReason, 'ASSASSIN');
+
+  // Spymaster chat unlocks at GAME_OVER
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:chat', { channel: 'all', text: 'GG hay quá!' }).ok, true);
+
+  mgr.destroyRoom(room);
+});
+
+test('9. Timeouts (CN_CLUE & CN_GUESS) advance turn cleanly, and timer=0 sets timerEndsAt=null', async (t) => {
+  const { mgr, room, players } = setupCodenamesRoom(
+    t,
+    ['An', 'Binh', 'Chi', 'Dung'],
+    { timers: { CN_CLUE: 35, CN_GUESS: 35 } },
+  );
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+  const firstTeam = room.cn.currentTeam;
+  const secondTeam = firstTeam === CN_TEAMS.RED ? CN_TEAMS.BLUE : CN_TEAMS.RED;
+
+  await delay(65);
+  assert.equal(room.cn.currentTeam, secondTeam);
+  assert.equal(room.phase, CN_PHASES.CN_CLUE);
+
+  const { spyId } = getTeamSpymasterAndOperative(room, secondTeam);
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'Quick', count: 1 }).ok, true);
+  assert.equal(room.phase, CN_PHASES.CN_GUESS);
+
+  await delay(65);
+  assert.equal(room.cn.currentTeam, firstTeam);
+  assert.equal(room.phase, CN_PHASES.CN_CLUE);
+
+  // Unlimited timer (0) -> timerEndsAt = null
+  const sInf = setupCodenamesRoom(
+    t,
+    ['An', 'Binh', 'Chi', 'Dung'],
+    {
+      timers: {},
+      useDefaultTimers: true,
+      config: { clueTimerSec: 0, guessTimerSec: 0 },
+    },
+  );
+  assert.equal(sInf.mgr.startGame(sInf.room, sInf.players[0].id).ok, true);
+  assert.equal(sInf.room.cn.timerEndsAt, null);
+});
+
+test('10. Reactions (2s cooldown), monotonic FX seq across restart & RoomManager game switching', () => {
+  const { mgr, room, players } = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+  );
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+
+  const { spyId, opId } = getTeamSpymasterAndOperative(room, room.cn.currentTeam);
+
+  // Spymaster reaction blocked during active play; Operative reaction enforces self & 2s cooldown
+  assert.equal(
+    mgr.handleGameEvent(room, spyId, 'cn:react', { targetId: opId, reaction: 'NICE' }).ok,
+    false,
+  );
+  assert.equal(
+    mgr.handleGameEvent(room, opId, 'cn:react', { targetId: opId, reaction: 'NICE' }).ok,
+    false,
+  );
+  assert.equal(
+    mgr.handleGameEvent(room, opId, 'cn:react', { targetId: spyId, reaction: 'NICE' }).ok,
+    true,
+  );
+  assert.equal(
+    mgr.handleGameEvent(room, opId, 'cn:react', { targetId: spyId, reaction: 'THINK' }).ok,
+    false,
+  );
+
+  const firstMatchMaxSeq = room.cn.fxEvents[room.cn.fxEvents.length - 1].seq;
+
+  // Finish via assassin, restart to lobby, switch to coup and back to codenames, start again
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'Zeta', count: 1 }).ok, true);
+  const assassin = room.cn.board.find((c) => c.color === CN_CARD_TYPES.ASSASSIN);
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: assassin.index }).ok, true);
+  assert.equal(mgr.restartToLobby(room, players[0].id).ok, true);
+  assert.equal(room.phase, 'LOBBY');
+
+  assert.equal(mgr.selectGame(room, players[0].id, 'coup').ok, true);
+  assert.equal(mgr.selectGame(room, players[0].id, 'codenames').ok, true);
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+  assert.ok(room.cn.fxEvents[0].seq > firstMatchMaxSeq);
+
+  mgr.destroyRoom(room);
+});
+
+test('11. Frontend client integration: transitions Lobby -> Codenames board with artwork -> Game Over vocab review -> Lobby', (t) => {
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) set.delete(c);
+          else set.add(c);
+        } else if (force) set.add(c);
+        else set.delete(c);
+      },
+      contains: (c) => set.has(c),
+    };
+  }
+
+  function makeEl(id, tag = 'div', cls = []) {
+    return {
+      id,
+      tagName: tag.toUpperCase(),
+      className: cls.join(' '),
+      classList: makeClassList(cls),
+      style: {},
+      dataset: {},
+      children: [],
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      disabled: false,
+      scrollHeight: 100,
+      scrollTop: 0,
+      clientHeight: 100,
+      clientWidth: 400,
+      addEventListener: () => {},
+      appendChild: (c) => c,
+      remove: () => {},
+      focus: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }),
+    };
+  }
+
+  const rootDir = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'public', 'index.html'), 'utf8');
+  const elements = new Map();
+  for (const m of html.matchAll(/id="([^"]+)"/g)) {
+    const id = m[1];
+    const isView = id.startsWith('view-');
+    elements.set(id, makeEl(id, isView ? 'main' : 'div', isView ? ['view'] : []));
+  }
+
+  const socketHandlers = {};
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval,
+    Date,
+    Math,
+    Array,
+    Object,
+    Set,
+    Map,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Promise,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    document: {
+      getElementById: (id) => elements.get(id) || null,
+      querySelectorAll: (sel) =>
+        sel === 'main.view' ? [...elements.values()].filter((e) => e.tagName === 'MAIN') : [],
+      createElement: (tag) => makeEl('', tag),
+      createElementNS: (_ns, tag) => makeEl('', tag),
+      addEventListener: () => {},
+    },
+    io: () => ({
+      on: (ev, fn) => {
+        socketHandlers[ev] = fn;
+      },
+      emit: () => {},
+    }),
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+
+  for (const rel of [
+    'public/games/registry.js',
+    'public/games/roundTable.js',
+    'public/games/tableFx.js',
+    'public/games/codenamesFx.js',
+    'public/games/codenames.js',
+    'public/client.js',
+  ]) {
+    vm.runInContext(fs.readFileSync(path.join(rootDir, rel), 'utf8'), sandbox, { filename: rel });
+  }
+
+  const getActiveViews = () =>
+    [...elements.values()].filter((e) => e.tagName === 'MAIN' && e.classList.contains('active')).map((e) => e.id);
+
+  const { mgr, room, players } = setupCodenamesRoom(t, ['An', 'Binh', 'Chi', 'Dung']);
+  const hostId = players[0].id;
+  const emitStateTo = (pid) => {
+    socketHandlers['game:state'](mgr.sanitizeStateForPlayer(room, pid));
+  };
+
+  // LOBBY
+  emitStateTo(hostId);
+  assert.deepEqual(getActiveViews(), ['view-lobby']);
+  assert.ok(elements.get('cn-lobby-teams').innerHTML.includes('red-agent-3.jpg'));
+
+  // Start Game -> CN_CLUE
+  assert.equal(mgr.startGame(room, hostId).ok, true);
+  const { spyId, opId } = getTeamSpymasterAndOperative(room, room.cn.currentTeam);
+  emitStateTo(opId);
+  assert.deepEqual(getActiveViews(), ['view-codenames']);
+  assert.equal(elements.get('cn-board-grid').innerHTML.match(/data-card-index="/g).length, 25);
+
+  // Give clue & reveal 1 card -> rendered with character card artwork (.cn-card-art)
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'SmartHint', count: 1 }).ok, true);
+  const ownCard = room.cn.board.find((c) => c.color === room.cn.currentTeam);
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: ownCard.index }).ok, true);
+  emitStateTo(opId);
+  assert.ok(elements.get('cn-board-grid').innerHTML.includes('cn-card-art'));
+  const rosterHtml = elements.get('cn-roster-red').innerHTML + elements.get('cn-roster-blue').innerHTML;
+  assert.ok(rosterHtml.includes('SmartHint'));
+
+  // Hit Assassin -> GAME_OVER vocab review
+  const curTeam = room.cn.currentTeam;
+  const cur = getTeamSpymasterAndOperative(room, curTeam);
+  if (room.phase === CN_PHASES.CN_CLUE) {
+    assert.equal(mgr.handleGameEvent(room, cur.spyId, 'cn:giveClue', { word: 'Risky', count: 1 }).ok, true);
+  }
+  const assassin = room.cn.board.find((c) => c.color === CN_CARD_TYPES.ASSASSIN);
+  assert.equal(mgr.handleGameEvent(room, cur.opId, 'cn:revealCard', { cardIndex: assassin.index }).ok, true);
+  emitStateTo(hostId);
+  assert.equal(elements.get('cn-gameover-panel').classList.contains('hidden'), false);
+  assert.ok(elements.get('cn-gameover-panel').innerHTML.includes('Ôn tập 25 từ vựng ván này'));
+
+  // Restart -> LOBBY
+  assert.equal(mgr.restartToLobby(room, hostId).ok, true);
+  emitStateTo(hostId);
+  assert.deepEqual(getActiveViews(), ['view-lobby']);
+});

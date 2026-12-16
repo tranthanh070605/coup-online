@@ -124,6 +124,12 @@
       const ucHistoryDrawer = document.getElementById('uc-history-drawer');
       if (ucHistoryDrawer) ucHistoryDrawer.classList.add('hidden');
     }
+    if (activeViewId !== 'view-codenames') {
+      ['cn-chat-drawer', 'cn-log-drawer', 'cn-vocab-drawer'].forEach((id) => {
+        const d = document.getElementById(id);
+        if (d) d.classList.add('hidden');
+      });
+    }
   }
 
   // Initialize every registered game plugin

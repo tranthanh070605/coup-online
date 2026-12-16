@@ -10,6 +10,7 @@ const GAME_TYPES = {
   LOVE_LETTER: 'love-letter',
   EXPLODING_KITTENS: 'exploding-kittens',
   UNDERCOVER: 'undercover',
+  CODENAMES: 'codenames',
 };
 
 function createRoomManager(onStateChange = () => {}, timersOverride = {}, options = {}) {

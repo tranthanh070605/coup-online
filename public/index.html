@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ &amp; Ai Là Gián Điệp</title>
+  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ, Ai Là Gián Điệp &amp; Codenames</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/games/loveLetter.css" />
   <link rel="stylesheet" href="/games/explodingKittens.css" />
   <link rel="stylesheet" href="/games/undercover.css" />
+  <link rel="stylesheet" href="/games/codenames.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -20,7 +21,7 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp</h1>
+      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp • Codenames</h1>
       <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
@@ -343,6 +344,77 @@
               <button type="button" class="seg-btn active" data-ucreveal="true">👁️ Hiện vai trò (Giữ bí mật từ khóa)</button>
               <button type="button" class="seg-btn" data-ucreveal="false">🔒 Ẩn vai trò tới hết ván</button>
             </div>
+          </div>
+        </div>
+
+        <div id="lobby-config-codenames" class="hidden">
+          <div class="config-block">
+            <div class="config-label"><span>🌐 Chế độ hiển thị Song ngữ Anh–Việt</span></div>
+            <div class="seg-group" id="cn-cfg-langmode-group">
+              <button type="button" class="seg-btn active" data-cnlang="bilingual">🇬🇧 Tiếng Anh + Nghĩa Việt</button>
+              <button type="button" class="seg-btn" data-cnlang="mixed">🔀 Trộn 50/50 Anh &amp; Việt</button>
+              <button type="button" class="seg-btn" data-cnlang="vi">🇻🇳 Toàn Tiếng Việt (Lật ra Anh)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>🎓 Hỗ trợ nghĩa Tiếng Việt trên thẻ Tiếng Anh</span></div>
+            <div class="seg-group" id="cn-cfg-assist-group">
+              <button type="button" class="seg-btn active" data-cnassist="show">📖 Hiện sẵn dưới thẻ</button>
+              <button type="button" class="seg-btn" data-cnassist="peek">👁️ Bấm để xem (Gợi ý học)</button>
+              <button type="button" class="seg-btn" data-cnassist="off">🔥 Tắt nghĩa (Lật mới hiện)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>📊 Trình độ từ vựng (Top 1000 thông dụng)</span></div>
+            <div class="seg-group" id="cn-cfg-level-group">
+              <button type="button" class="seg-btn active" data-cnlevel="all">✨ Tất cả Top 1000</button>
+              <button type="button" class="seg-btn" data-cnlevel="A1">🌱 A1 Cơ bản</button>
+              <button type="button" class="seg-btn" data-cnlevel="A2">🌿 A2 Thông dụng</button>
+              <button type="button" class="seg-btn" data-cnlevel="B1">🌳 B1 Mở rộng</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label">
+              <span>📚 Chủ đề từ vựng</span>
+              <span class="config-summary" id="cn-cfg-topics-summary">Tổng hợp (546 từ)</span>
+            </div>
+            <div class="cn-topic-toolbar">
+              <button type="button" id="cn-btn-topics-all" class="btn btn-xs btn-secondary">✨ Chọn Tổng hợp (Tất cả)</button>
+              <span class="hint">Hệ thống tự random 25 từ không trùng ván trước.</span>
+            </div>
+            <div id="cn-cfg-topics-grid" class="cn-topic-grid"></div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>⏱️ Thời gian Đội trưởng gợi ý</span></div>
+            <div class="seg-group" id="cn-cfg-cluetimer-group">
+              <button type="button" class="seg-btn" data-cncluetimer="60">60 giây</button>
+              <button type="button" class="seg-btn active" data-cncluetimer="90">90 giây</button>
+              <button type="button" class="seg-btn" data-cncluetimer="120">120 giây</button>
+              <button type="button" class="seg-btn" data-cncluetimer="0">∞ Không giới hạn</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>⏱️ Thời gian Điệp viên thảo luận &amp; mở ô</span></div>
+            <div class="seg-group" id="cn-cfg-guesstimer-group">
+              <button type="button" class="seg-btn" data-cnguesstimer="60">60 giây</button>
+              <button type="button" class="seg-btn active" data-cnguesstimer="90">90 giây</button>
+              <button type="button" class="seg-btn" data-cnguesstimer="120">120 giây</button>
+              <button type="button" class="seg-btn" data-cnguesstimer="0">∞ Không giới hạn</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label">
+              <span>🎭 Chia 2 Đội &amp; Đội trưởng (4–8 người)</span>
+              <button type="button" id="cn-btn-randomize-teams" class="btn btn-xs btn-secondary">🔀 Chia ngẫu nhiên</button>
+            </div>
+            <p id="cn-cfg-balance-note" class="config-note">Mỗi đội cần ít nhất 1 Đội trưởng + 1 Điệp viên.</p>
+            <div id="cn-lobby-teams" class="cn-lobby-teams"></div>
           </div>
         </div>
 
@@ -807,6 +879,82 @@
     </div>
   </main>
 
+  <!-- GAME VIEW (Codenames Anh–Việt) -->
+  <main id="view-codenames" class="view">
+    <header class="topbar game-topbar cn-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="cn-room-code">-----</span>
+        <span class="stat-pill" id="cn-mode-pill">🔤 Song ngữ</span>
+      </div>
+      <div class="topbar-right">
+        <span id="cn-timer-pill" class="timer-pill">90.0s</span>
+        <button type="button" id="btn-cn-toggle-vocab" class="btn btn-sm btn-secondary">📚 Từ vựng</button>
+        <button type="button" id="btn-cn-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
+          💬 Chat <span id="cn-chat-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-cn-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
+          📜 Nhật ký <span id="cn-log-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-cn-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
+      </div>
+    </header>
+
+    <div class="timer-track">
+      <div id="cn-timer-bar" class="timer-bar"></div>
+    </div>
+
+    <div id="cn-stage-shell" class="cn-stage-shell">
+      <section class="cn-score-banner">
+        <div id="cn-score-red-card" class="cn-score-side red">
+          <img class="cn-team-avatar" src="/assets/codenames/red-agent-3.jpg" alt="Đội Đỏ" />
+          <div class="cn-score-num" id="cn-red-remaining">9</div>
+          <div class="cn-score-meta">
+            <strong>🔴 ĐỘI ĐỎ</strong>
+            <span id="cn-red-meta">Còn 9 thẻ</span>
+          </div>
+        </div>
+        <div class="cn-score-center">
+          <div id="cn-turn-badge" class="cn-turn-badge red">Lượt 1 • Đội Đỏ</div>
+          <span id="cn-turn-sub" class="hint">Đội trưởng đang suy nghĩ...</span>
+        </div>
+        <div id="cn-score-blue-card" class="cn-score-side blue">
+          <div class="cn-score-meta">
+            <strong>🔵 ĐỘI XANH</strong>
+            <span id="cn-blue-meta">Còn 8 thẻ</span>
+          </div>
+          <div class="cn-score-num" id="cn-blue-remaining">8</div>
+          <img class="cn-team-avatar" src="/assets/codenames/blue-agent-3.jpg" alt="Đội Xanh" />
+        </div>
+      </section>
+
+      <section class="cn-clue-banner">
+        <div id="cn-clue-banner-content" class="cn-clue-display">
+          <span class="hint">Chờ Đội trưởng ra gợi ý...</span>
+        </div>
+        <div class="cn-learn-toolbar">
+          <button type="button" id="cn-btn-toggle-meaning" class="btn btn-xs btn-secondary">👁️ Nghĩa Việt: Hiện</button>
+          <button type="button" id="cn-btn-spymaster-peek" class="btn btn-xs btn-ghost hidden">🕶️ Xem góc nhìn Điệp viên</button>
+        </div>
+      </section>
+
+      <section class="cn-main-layout">
+        <aside id="cn-roster-red" class="cn-roster-col red"></aside>
+
+        <div class="cn-board-wrap">
+          <div id="cn-board-grid" class="cn-board-grid" aria-label="Bảng 25 từ Codenames"></div>
+          <div id="cn-action-dock" class="cn-action-dock"></div>
+          <div id="cn-gameover-panel" class="cn-gameover-panel hidden"></div>
+        </div>
+
+        <aside id="cn-roster-blue" class="cn-roster-col blue"></aside>
+      </section>
+
+      <div id="cn-fx-layer" class="fx-layer" aria-hidden="true"></div>
+    </div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -951,6 +1099,28 @@
         </ul>
         <h4>⚔️ Hòa Phiếu PK</h4>
         <p>Nếu bỏ phiếu có <strong>2, 3 người trở lên hòa phiếu cao nhất</strong>, tất cả người hòa sẽ vào <strong>Vòng PK</strong> để ghi thêm 1 từ khóa mới, rồi cả bàn bỏ phiếu lại chỉ trong nhóm hòa cho tới khi loại được đúng 1 người!</p>
+      </div>
+
+      <div id="rules-content-codenames" class="rules-content hidden">
+        <p><strong>Tổng quan (4–8 người • Học tiếng Anh Top 1000):</strong> Hệ thống bốc ngẫu nhiên <strong>25 từ</strong> từ kho 546 từ thông dụng Anh–Việt xếp thành bảng <code>5×5</code>. Có 3 chế độ ở Lobby: <strong>Song ngữ Anh–Việt</strong>, <strong>Trộn 50/50 Anh &amp; Việt</strong>, và <strong>Toàn tiếng Việt</strong>.</p>
+        <div class="cn-rules-art-grid">
+          <div class="cn-rules-art-card"><img src="/assets/codenames/red-agent-1.jpg" alt="Điệp viên Đỏ" /><span>🔴 Điệp viên Đỏ (8–9)</span></div>
+          <div class="cn-rules-art-card"><img src="/assets/codenames/blue-agent-1.jpg" alt="Điệp viên Xanh" /><span>🔵 Điệp viên Xanh (8–9)</span></div>
+          <div class="cn-rules-art-card"><img src="/assets/codenames/bystander-1.jpg" alt="Dân thường" /><span>⚪ Dân thường (7)</span></div>
+          <div class="cn-rules-art-card"><img src="/assets/codenames/assassin.jpg" alt="Sát thủ" /><span>💀 Sát thủ (1 • Thua ngay!)</span></div>
+        </div>
+        <h4>⚖️ Cân bằng cho 4–8 người</h4>
+        <ul>
+          <li><strong>4, 6, 8 người (2v2, 3v3, 4v4):</strong> Ngẫu nhiên đội đi trước tìm <strong>9 từ</strong>, đội đi sau tìm <strong>8 từ</strong>.</li>
+          <li><strong>5 hoặc 7 người (3v2, 4v3):</strong> Đội đông hơn đi trước (phải tìm <strong>9 từ</strong>), đội ít hơn đi sau (chỉ cần tìm <strong>8 từ</strong>).</li>
+          <li><strong>Đánh dấu nháp chống bấm nhầm:</strong> Bấm vào thẻ để gắn cờ nháp cho đồng đội thấy, rồi bấm nút <strong>🔓 Lật</strong> để xác nhận mở thẻ.</li>
+        </ul>
+        <h4>📜 Cách chơi mỗi lượt</h4>
+        <ul>
+          <li><strong>1. Đội trưởng (Spymaster) ra gợi ý:</strong> Chỉ Đội trưởng nhìn thấy bản đồ màu bí mật của 25 ô (và bị khóa chat trong ván). Đội trưởng nhập <strong>1 từ/cụm gợi ý (không trùng từ đang úp) + 1 con số (1–9 hoặc 0/∞)</strong>.</li>
+          <li><strong>2. Điệp viên mở thẻ:</strong> Được mở tối đa <code>số + 1</code> ô (hoặc vô hạn nếu số là <code>0/∞</code>). Mở đúng màu đội mình → được đoán tiếp (hoặc tự bấm <em>Kết thúc lượt</em> sau ít nhất 1 ô); trúng Dân thường/đối thủ → mất lượt; trúng <strong>💀 Sát thủ</strong> → thua ngay lập tức!</li>
+          <li><strong>3. Học &amp; Ôn tập:</strong> Bấm <strong>🔊</strong> trên thẻ bất kỳ để nghe phát âm tiếng Anh chuẩn, và xem <strong>📚 Bảng 25 từ vựng kèm ví dụ</strong> ở cuối mỗi ván!</li>
+        </ul>
       </div>
     </div>
   </div>
@@ -1126,6 +1296,49 @@
     <div id="uc-history-list"></div>
   </aside>
 
+  <!-- CODENAMES DRAWERS -->
+  <aside id="cn-chat-drawer" class="chat-drawer hidden" aria-label="Khung chat Codenames">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Thảo luận Codenames</h3>
+        <p class="hint">Đội trưởng bị khóa chat trong ván để tránh lộ đáp án.</p>
+      </div>
+      <button type="button" id="btn-cn-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div class="seg-group chat-tabs" id="cn-chat-tabs">
+      <button type="button" class="seg-btn active" data-cnchannel="all">🌐 Chung</button>
+      <button type="button" class="seg-btn" data-cnchannel="team">🛡️ Đội mình</button>
+    </div>
+    <div id="cn-chat-messages" class="chat-messages"></div>
+    <div id="cn-chat-lock-note" class="chat-lock-note hidden"></div>
+    <form id="cn-chat-form" class="chat-form">
+      <input id="cn-chat-input" type="text" maxlength="250" placeholder="Nhập tin nhắn..." autocomplete="off" />
+      <button type="submit" id="cn-chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
+
+  <aside id="cn-log-drawer" class="chat-drawer hidden" aria-label="Nhật ký gợi ý Codenames">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Lịch sử Gợi ý &amp; Lật thẻ</h3>
+        <p class="hint">Theo dõi mọi gợi ý và thẻ đã mở trong ván.</p>
+      </div>
+      <button type="button" id="btn-cn-close-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="cn-log-list" class="log-list"></ul>
+  </aside>
+
+  <aside id="cn-vocab-drawer" class="chat-drawer hidden" aria-label="Từ vựng ván Codenames">
+    <div class="notes-header">
+      <div>
+        <h3>📚 Từ vựng ván này</h3>
+        <p id="cn-vocab-drawer-summary" class="hint">Bấm loa 🔊 để nghe phát âm tiếng Anh.</p>
+      </div>
+      <button type="button" id="btn-cn-close-vocab" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="cn-vocab-drawer-list" class="cn-vocab-grid"></div>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -1152,6 +1365,7 @@
   <script src="/games/loveLetterFx.js"></script>
   <script src="/games/explodingKittensFx.js"></script>
   <script src="/games/undercoverFx.js"></script>
+  <script src="/games/codenamesFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolfVoice.js"></script>
   <script src="/games/werewolf.js"></script>
@@ -1159,6 +1373,7 @@
   <script src="/games/loveLetter.js"></script>
   <script src="/games/explodingKittens.js"></script>
   <script src="/games/undercover.js"></script>
+  <script src="/games/codenames.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>
