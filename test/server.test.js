@@ -304,3 +304,19 @@ test('5. Live maxSocketsPerIp blocks excess connections and releases slot on dis
   await s2.close();
   await s3.close();
 });
+
+test('6. /assets serves 7-day cache header while /client.js stays uncached (max-age=0)', async (t) => {
+  const ctx = await startTestServer(t);
+
+  const assetRes = await fetch(`${ctx.baseUrl}/assets/coup/card-back.webp`);
+  assert.equal(assetRes.status, 200);
+  const assetCache = assetRes.headers.get('cache-control') || '';
+  assert.ok(assetCache.includes('max-age=604800'), `Unexpected /assets cache-control: ${assetCache}`);
+  await assetRes.arrayBuffer();
+
+  const jsRes = await fetch(`${ctx.baseUrl}/client.js`);
+  assert.equal(jsRes.status, 200);
+  const jsCache = jsRes.headers.get('cache-control') || '';
+  assert.ok(jsCache.includes('max-age=0'), `Unexpected /client.js cache-control: ${jsCache}`);
+  await jsRes.text();
+});

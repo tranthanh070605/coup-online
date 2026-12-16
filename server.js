@@ -33,6 +33,12 @@ function createAppServer(options = {}) {
   const rooms = new Map();
   const socketMeta = new Map(); // socket.id -> { roomCode, playerId }
 
+  app.use(
+    '/assets',
+    express.static(path.join(__dirname, 'public', 'assets'), {
+      maxAge: '7d',
+    }),
+  );
   app.use(express.static(path.join(__dirname, 'public')));
   app.get('/health', (_req, res) => {
     let totalPlayers = 0;
