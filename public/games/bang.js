@@ -262,7 +262,15 @@
           return p ? p.name : 'Người chơi';
         },
       });
-      fxController.bindToggleButton(el.btnToggleFx);
+      fxController.setEnabled(fxController.loadPreference());
+      if (el.btnToggleFx) {
+        el.btnToggleFx.textContent = fxController.isEnabled() ? '✨ Hiệu ứng: Bật' : '✨ Hiệu ứng: Tắt';
+        el.btnToggleFx.addEventListener('click', () => {
+          const next = !fxController.isEnabled();
+          fxController.setEnabled(next);
+          el.btnToggleFx.textContent = next ? '✨ Hiệu ứng: Bật' : '✨ Hiệu ứng: Tắt';
+        });
+      }
     }
 
     if (el.btnToggleChat) {

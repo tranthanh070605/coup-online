@@ -151,7 +151,11 @@
   };
   for (const plugin of window.GameRegistry.list()) {
     if (typeof plugin.init === 'function') {
-      plugin.init(pluginCtx);
+      try {
+        plugin.init(pluginCtx);
+      } catch (err) {
+        console.error(`[GameRegistry] Failed to initialize plugin "${plugin.id}":`, err);
+      }
     }
   }
 

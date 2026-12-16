@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { createRoomManager, GAME_TYPES } = require('../game/roomManager');
 const {
   BANG_PHASES,
@@ -608,4 +609,177 @@ test('12. Privacy sanitization, timeouts, seat reactions (cooldown), monotonic F
   assert.equal(room.phase, BANG_PHASES.LOBBY);
   assert.equal(mgr.startGame(room, p0).ok, true);
   assert.ok(room.bang._fxSeq > seqBefore);
+});
+
+test('13. Frontend full client boot: all index.html scripts initialize without crashing, Create/Join room & FX toggle work', (t) => {
+  const rootDir = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'public', 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((s) => !s.includes('/socket.io/'));
+
+  function makeEl(id = '', tag = 'div', classes = []) {
+    const cls = new Set(classes);
+    const listeners = {};
+    return {
+      id,
+      tagName: tag.toUpperCase(),
+      classList: {
+        add: (...c) => c.forEach((x) => cls.add(x)),
+        remove: (...c) => c.forEach((x) => cls.delete(x)),
+        toggle: (c, f) => {
+          if (f === undefined) {
+            if (cls.has(c)) cls.delete(c);
+            else cls.add(c);
+          } else if (f) {
+            cls.add(c);
+          } else {
+            cls.delete(c);
+          }
+        },
+        contains: (c) => cls.has(c),
+      },
+      style: { setProperty: () => {}, removeProperty: () => {} },
+      dataset: {},
+      children: [],
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      disabled: false,
+      scrollHeight: 100,
+      scrollTop: 0,
+      clientHeight: 100,
+      clientWidth: 400,
+      addEventListener: (ev, fn) => {
+        (listeners[ev] ||= []).push(fn);
+      },
+      _emit: (ev, e = {}) => {
+        for (const fn of listeners[ev] || []) {
+          fn(e);
+        }
+      },
+      appendChild: (c) => c,
+      remove: () => {},
+      focus: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }),
+      setAttribute: () => {},
+      removeAttribute: () => {},
+    };
+  }
+
+  const elements = new Map();
+  for (const m of html.matchAll(/id="([^"]+)"/g)) {
+    const id = m[1];
+    const isView = id.startsWith('view-');
+    elements.set(id, makeEl(id, isView ? 'main' : 'div', isView ? ['view'] : []));
+  }
+
+  const storage = new Map();
+  const bootErrors = [];
+  const socketHandlers = {};
+  const emitted = [];
+
+  const sandbox = {
+    console: {
+      log: () => {},
+      warn: () => {},
+      error: (...args) => bootErrors.push(args.map(String).join(' ')),
+    },
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
+    Date,
+    Math,
+    Array,
+    Object,
+    Set,
+    Map,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Promise,
+    RegExp,
+    URL,
+    Error,
+    navigator: { clipboard: { writeText: async () => {} } },
+    speechSynthesis: { getVoices: () => [], cancel: () => {}, speak: () => {}, addEventListener: () => {} },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => {
+        storage.set(k, String(v));
+      },
+      removeItem: (k) => {
+        storage.delete(k);
+      },
+    },
+    document: {
+      getElementById: (id) => elements.get(id) || null,
+      querySelector: () => null,
+      querySelectorAll: (sel) =>
+        sel === 'main.view' ? [...elements.values()].filter((e) => e.tagName === 'MAIN') : [],
+      createElement: (tag) => makeEl('', tag),
+      createElementNS: (_ns, tag) => makeEl('', tag),
+      addEventListener: () => {},
+      body: makeEl('body', 'body'),
+    },
+    io: () => ({
+      on: (ev, fn) => {
+        socketHandlers[ev] = fn;
+      },
+      emit: (ev, payload, cb) => {
+        emitted.push({ ev, payload });
+        if (cb) cb({ ok: true, roomCode: 'ABCDE', playerId: 'p1', playerToken: 't1' });
+      },
+    }),
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+
+  for (const rel of scripts) {
+    const filePath = path.join(rootDir, 'public', rel);
+    vm.runInContext(fs.readFileSync(filePath, 'utf8'), sandbox, { filename: rel });
+  }
+
+  assert.deepEqual(bootErrors, []);
+
+  elements.get('input-player-name').value = 'An';
+  elements.get('btn-create-room')._emit('click');
+  const createEv = emitted.find((e) => e.ev === 'room:create');
+  assert.ok(createEv);
+  assert.equal(createEv.payload.name, 'An');
+
+  elements.get('input-room-code').value = 'ABCDE';
+  elements.get('btn-join-room')._emit('click');
+  const joinEv = emitted.find((e) => e.ev === 'room:join');
+  assert.ok(joinEv);
+  assert.equal(joinEv.payload.name, 'An');
+  assert.equal(joinEv.payload.roomCode, 'ABCDE');
+
+  const fxBtn = elements.get('btn-bang-toggle-fx');
+  fxBtn._emit('click');
+  assert.equal(fxBtn.textContent, '✨ Hiệu ứng: Tắt');
+  assert.equal(storage.get('bang_fx_enabled'), '0');
+  fxBtn._emit('click');
+  assert.equal(fxBtn.textContent, '✨ Hiệu ứng: Bật');
+  assert.equal(storage.get('bang_fx_enabled'), '1');
+
+  const mgr = createRoomManager();
+  const room = mgr.createRoom('ABCDE');
+  t.after(() => mgr.destroyRoom(room));
+  const p1 = mgr.addPlayer(room, 'An', 's1').player;
+
+  for (const g of mgr.registry.list()) {
+    assert.equal(mgr.selectGame(room, p1.id, g.id).ok, true);
+    socketHandlers['game:state'](mgr.sanitizeStateForPlayer(room, p1.id));
+    const activeViews = [...elements.values()]
+      .filter((e) => e.tagName === 'MAIN' && e.classList.contains('active'))
+      .map((e) => e.id);
+    assert.deepEqual(activeViews, ['view-lobby']);
+  }
 });
