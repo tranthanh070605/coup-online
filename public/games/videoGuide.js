@@ -16,6 +16,13 @@
       url: 'https://youtu.be/Q6pdAId_L0I?si=XV_9d1_njUB7q0t_',
       note: 'Video hướng dẫn chi tiết cách chơi Love Letter.',
     },
+    {
+      gameId: 'bang',
+      title: 'BANG!',
+      icon: '🤠',
+      url: 'https://youtu.be/cQpejMz6Erw?si=1rOMjQVO3Q8lzPPI',
+      note: 'Video hướng dẫn Luật 4 Phe, Tầm Bắn & Thẻ Bài Cơ Bản của BANG! (khanhkhanhlele).',
+    },
   ];
 
   class VideoHuongDanChoi {
@@ -234,7 +241,7 @@
 
       const fallbackNotice =
         currentGameId && !matched
-          ? 'Game này nhóm bạn đã quen luật — bên dưới là video hướng dẫn Codenames & Love Letter:'
+          ? 'Game này nhóm bạn đã quen luật — bên dưới là video hướng dẫn Codenames, Love Letter & BANG!:'
           : '';
 
       this._activeGameId = targetId;

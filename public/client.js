@@ -130,6 +130,12 @@
         if (d) d.classList.add('hidden');
       });
     }
+    if (activeViewId !== 'view-bang') {
+      ['bang-chat-drawer', 'bang-log-drawer'].forEach((id) => {
+        const d = document.getElementById(id);
+        if (d) d.classList.add('hidden');
+      });
+    }
     if (activeViewId === 'view-home') {
       if (window.videoHuongDanChoi) window.videoHuongDanChoi.close();
       if (window.cardCatalog) window.cardCatalog.close();

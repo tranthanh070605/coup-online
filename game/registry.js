@@ -7,6 +7,7 @@ const { LoveLetterGame } = require('./games/loveLetter');
 const { ExplodingKittensGame } = require('./games/explodingKittens');
 const { UndercoverGame } = require('./games/undercover');
 const { CodenamesGame } = require('./games/codenames');
+const { BangGame } = require('./games/bang');
 
 /**
  * Tạo registry các board game có sẵn trong phòng.
@@ -29,6 +30,7 @@ function createGameRegistry(onStateChange = () => {}, timersOverride = {}, extra
   register(new ExplodingKittensGame(onStateChange, timersOverride.explodingKittens || {}));
   register(new UndercoverGame(onStateChange, timersOverride.undercover || {}));
   register(new CodenamesGame(onStateChange, timersOverride.codenames || {}));
+  register(new BangGame(onStateChange, timersOverride.bang || {}));
 
   for (const extra of extraGames) {
     register(extra);

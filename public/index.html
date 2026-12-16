@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ, Ai Là Gián Điệp &amp; Codenames</title>
+  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ, Ai Là Gián Điệp, Codenames &amp; BANG!</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/games/explodingKittens.css" />
   <link rel="stylesheet" href="/games/undercover.css" />
   <link rel="stylesheet" href="/games/codenames.css" />
+  <link rel="stylesheet" href="/games/bang.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -21,7 +22,7 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp • Codenames</h1>
+      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp • Codenames • BANG!</h1>
       <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
@@ -419,6 +420,35 @@
             </div>
             <p id="cn-cfg-balance-note" class="config-note">Mỗi đội cần ít nhất 1 Đội trưởng + 1 Điệp viên.</p>
             <div id="cn-lobby-teams" class="cn-lobby-teams"></div>
+          </div>
+        </div>
+
+        <div id="lobby-config-bang" class="hidden">
+          <div class="config-block">
+            <div class="config-label"><span>🤠 Chế độ luật chơi BANG!</span></div>
+            <div class="seg-group" id="bang-cfg-rulemode-group">
+              <button type="button" class="seg-btn active" data-bangrulemode="classic">🤠 Chuẩn (Truyền thống)</button>
+              <button type="button" class="seg-btn" data-bangrulemode="house">🔥 Luật Nhà (Cao Bồi Máu Lửa)</button>
+            </div>
+            <div id="bang-cfg-rule-summary" class="bg-lobby-summary"></div>
+            <div id="bang-cfg-roles-preview" class="bg-lobby-roles-preview"></div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>🎭 Nhân vật kỹ năng đặc biệt</span></div>
+            <div class="seg-group" id="bang-cfg-chars-group">
+              <button type="button" class="seg-btn active" data-bangchars="true">Bật 16 Nhân vật (Chọn 1/2 đầu ván)</button>
+              <button type="button" class="seg-btn" data-bangchars="false">Tắt (Cao bồi 4 máu làm quen)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>⏱️ Thời gian mỗi lượt</span></div>
+            <div class="seg-group" id="bang-cfg-timer-group">
+              <button type="button" class="seg-btn" data-bangtimer="45">45 giây</button>
+              <button type="button" class="seg-btn active" data-bangtimer="60">60 giây</button>
+              <button type="button" class="seg-btn" data-bangtimer="90">90 giây</button>
+            </div>
           </div>
         </div>
 
@@ -962,6 +992,69 @@
     </div>
   </main>
 
+  <!-- GAME VIEW (BANG!) -->
+  <main id="view-bang" class="view">
+    <header class="topbar game-topbar bg-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="bang-room-code">-----</span>
+        <span class="stat-pill bg-pill-mode" id="bang-mode-pill">🤠 Luật Chuẩn</span>
+        <span class="stat-pill bg-pill-deck" id="bang-deck-pill">🃏 Bộ bài: 80</span>
+      </div>
+      <div class="topbar-right">
+        <span id="bang-timer-text" class="timer-pill">60.0s</span>
+        <button type="button" id="btn-bang-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
+          💬 Chat <span id="bang-chat-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-bang-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
+          📜 Nhật ký <span id="bang-log-badge" class="chat-badge hidden">0</span>
+        </button>
+        <button type="button" id="btn-bang-toggle-fx" class="btn btn-sm btn-ghost">✨ Hiệu ứng: Bật</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-open-notes>📝 Ghi chú</button>
+        <button type="button" class="btn btn-sm btn-ghost btn-card-catalog" data-open-card-catalog>🃏 Lá bài</button>
+        <button type="button" class="btn btn-sm btn-ghost btn-video-guide has-video" data-open-video-guide>🎬 Video</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-open-rules>📖 Luật</button>
+      </div>
+    </header>
+
+    <div class="timer-track">
+      <div id="bang-timer-bar" class="timer-bar"></div>
+    </div>
+
+    <div id="bang-stage-shell" class="bg-stage-shell">
+      <section id="bang-arena" class="bg-table-arena" aria-label="Bàn tròn BANG!">
+        <div class="bg-table-felt" aria-hidden="true"></div>
+        <div id="bang-seats-layer" class="bg-seats-layer"></div>
+        <div id="bang-center-hub" class="bg-center-hub" data-fx-anchor="center">
+          <div class="bg-pile-box" data-fx-anchor="deck">
+            <div class="bg-pile-img-wrap">
+              <img src="/assets/bang/card-back.svg" alt="Bộ bài BANG!" />
+            </div>
+            <span class="bg-pile-count" id="bang-deck-count">80 lá</span>
+          </div>
+          <div class="bg-pile-box">
+            <div class="bg-pile-img-wrap">
+              <img id="bang-discard-img" src="/assets/bang/card-back.svg" alt="Chồng bỏ BANG!" />
+              <span id="bang-discard-badge" class="bg-suit-badge hidden"></span>
+            </div>
+            <span class="bg-pile-count">Chồng bỏ</span>
+          </div>
+          <div id="bang-center-status" class="bg-center-status"></div>
+        </div>
+      </section>
+
+      <section id="bang-panel" class="bg-panel hidden"></section>
+
+      <section id="bang-self-dock" class="bg-self-dock" data-fx-anchor="self">
+        <div id="bang-self-header" class="bg-self-header"></div>
+        <div id="bang-turn-banner" class="bg-turn-banner"></div>
+        <div id="bang-hand-row" class="bg-hand-row"></div>
+        <div id="bang-action-bar" class="bg-action-bar"></div>
+      </section>
+
+      <div id="bang-fx-layer" class="fx-layer" aria-hidden="true"></div>
+    </div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -1127,6 +1220,26 @@
           <li><strong>1. Đội trưởng (Spymaster) ra gợi ý:</strong> Chỉ Đội trưởng nhìn thấy bản đồ màu bí mật của 25 ô (và bị khóa chat trong ván). Đội trưởng nhập <strong>1 từ/cụm gợi ý (không trùng từ đang úp) + 1 con số (1–9 hoặc 0/∞)</strong>.</li>
           <li><strong>2. Điệp viên mở thẻ:</strong> Được mở tối đa <code>số + 1</code> ô (hoặc vô hạn nếu số là <code>0/∞</code>). Mở đúng màu đội mình → được đoán tiếp (hoặc tự bấm <em>Kết thúc lượt</em> sau ít nhất 1 ô); trúng Dân thường/đối thủ → mất lượt; trúng <strong>💀 Sát thủ</strong> → thua ngay lập tức!</li>
           <li><strong>3. Học &amp; Ôn tập:</strong> Bấm <strong>🔊</strong> trên thẻ bất kỳ để nghe phát âm tiếng Anh chuẩn, và xem <strong>📚 Bảng 25 từ vựng kèm ví dụ</strong> ở cuối mỗi ván!</li>
+        </ul>
+      </div>
+
+      <div id="rules-content-bang" class="rules-content hidden">
+        <p><strong>Tổng quan (4–7 người • Đấu súng Miền Tây):</strong> Mỗi người nhận bí mật 1 trong 4 vai trò. Chỉ <strong>⭐ Cảnh sát trưởng</strong> công khai vai trò, được <strong>+1 Máu tối đa</strong> và đi lượt đầu tiên.</p>
+        <h4>🎭 4 Phe &amp; Điều kiện thắng</h4>
+        <ul>
+          <li><strong>⭐ Cảnh sát trưởng &amp; 🛡️ Cảnh sát phó (4p: 1 CST • 5–6p: +1 Phó • 7p: +2 Phó):</strong> Thắng khi tiêu diệt hết Tội phạm và Kẻ phản bội. (Nếu Cảnh sát trưởng bắn nhầm Cảnh sát phó → mất sạch bài trên tay &amp; trang bị!).</li>
+          <li><strong>💀 Tội phạm (4–5p: 2 • 6–7p: 3):</strong> Thắng ngay khi Cảnh sát trưởng gục ngã (kể cả khi chỉ còn Kẻ phản bội sống chung nếu không phải 1v1 cuối). Ai hạ được Tội phạm thưởng rút <strong>+3 lá</strong>.</li>
+          <li><strong>🎭 Kẻ phản bội (1 người):</strong> Phải là <strong>người duy nhất còn sống cuối cùng</strong> (loại sạch Tội phạm &amp; Phó rồi mới hạ Cảnh sát trưởng sau cùng).</li>
+        </ul>
+        <h4>📏 Khoảng cách &amp; Tầm bắn</h4>
+        <ul>
+          <li>Ngồi bàn tròn, khoảng cách cơ bản là số bước ngắn nhất theo 2 chiều. <strong>Ngựa Mustang / Paul Regret</strong> tăng <code>+1</code> khoảng cách người khác nhìn bạn; <strong>Ống nhòm / Rose Doolan</strong> giảm <code>-1</code> khoảng cách bạn nhìn người khác (tối thiểu 1).</li>
+          <li>Súng mặc định tầm <code>1</code>; nâng tầm qua bài Xanh: <strong>Schofield (2)</strong>, <strong>Remington (3)</strong>, <strong>Rev. Carabine (4)</strong>, <strong>Winchester (5)</strong>, hoặc <strong>Volcanic (tầm 1, bắn ∞ BANG!/lượt)</strong>.</li>
+        </ul>
+        <h4>⚖️ So sánh 2 chế độ ở Lobby</h4>
+        <ul>
+          <li><strong>🤠 Chuẩn (Truyền thống):</strong> Đầu lượt rút <strong>2 lá</strong> • Tối đa <strong>1 BANG!/lượt</strong> • <strong>Bia</strong> vô hiệu khi chỉ còn 2 người • Hạ Tội phạm thưởng <strong>+3 lá</strong>.</li>
+          <li><strong>🔥 Luật Nhà (Cao Bồi Máu Lửa):</strong> Đầu lượt rút <strong>3 lá</strong> • Tối đa <strong>2 BANG!/lượt</strong> • <strong>Bia</strong> vẫn hồi &amp; cứu được khi còn 2 người • Hạ Tội phạm thưởng <strong>+3 lá &amp; +1 Máu</strong> • Thêm kỹ năng <strong>Đổi bài 2→1</strong> một lần mỗi lượt!</li>
         </ul>
       </div>
     </div>
@@ -1398,6 +1511,33 @@
     <div id="cn-vocab-drawer-list" class="cn-vocab-grid"></div>
   </aside>
 
+  <!-- BANG! DRAWERS -->
+  <aside id="bang-chat-drawer" class="chat-drawer hidden" aria-label="Khung chat BANG!">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Thảo luận Saloon (BANG!)</h3>
+        <p class="hint">Thương lượng, tố cáo hoặc đánh lạc hướng đối thủ!</p>
+      </div>
+      <button type="button" id="btn-bang-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="bang-chat-messages" class="chat-messages"></div>
+    <form id="bang-chat-form" class="chat-form">
+      <input id="bang-chat-input" type="text" maxlength="260" placeholder="Nhập tin nhắn..." autocomplete="off" />
+      <button type="submit" id="bang-chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
+
+  <aside id="bang-log-drawer" class="chat-drawer hidden" aria-label="Nhật ký BANG!">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký Đấu Súng</h3>
+        <p class="hint">Theo dõi mọi phát bắn, né đạn, phán xét &amp; hạ gục.</p>
+      </div>
+      <button type="button" id="btn-bang-close-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="bang-log-list" class="log-list"></ul>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -1427,6 +1567,7 @@
   <script src="/games/explodingKittensFx.js"></script>
   <script src="/games/undercoverFx.js"></script>
   <script src="/games/codenamesFx.js"></script>
+  <script src="/games/bangFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolfVoice.js"></script>
   <script src="/games/werewolf.js"></script>
@@ -1435,6 +1576,7 @@
   <script src="/games/explodingKittens.js"></script>
   <script src="/games/undercover.js"></script>
   <script src="/games/codenames.js"></script>
+  <script src="/games/bang.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>

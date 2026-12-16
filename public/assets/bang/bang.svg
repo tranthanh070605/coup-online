@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="bg-bang" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <radialGradient id="glow-bang" cx="50%" cy="44%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,244,214,0.34)"/>
+      <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="480" rx="22" fill="#9a3412"/>
+  <rect x="12" y="12" width="336" height="456" rx="16" fill="url(#bg-bang)" stroke="#2a1508" stroke-width="4"/>
+  <rect x="20" y="20" width="320" height="440" rx="12" fill="none" stroke="rgba(42,21,8,0.45)" stroke-width="2" stroke-dasharray="none"/>
+  <rect x="20" y="20" width="320" height="440" rx="12" fill="url(#glow-bang)"/>
+  <!-- Corner rivets -->
+  <circle cx="30" cy="30" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <circle cx="330" cy="30" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <circle cx="30" cy="450" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <circle cx="330" cy="450" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <!-- Top banner -->
+  <rect x="34" y="34" width="292" height="48" rx="10" fill="#2b1608" stroke="#f59e0b" stroke-width="2.2"/>
+  <text x="180" y="65" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="900" font-size="22" letter-spacing="1.2" fill="#fde68a">BANG!</text>
+  <rect x="250" y="90" width="84" height="28" rx="14" fill="#b45309" stroke="#1f1108" stroke-width="2"/><text x="292" y="109" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="13" fill="#fff">NÂU</text>
+  <!-- Artwork stage -->
+  <g transform="translate(180,256)">
+    <circle cx="0" cy="-6" r="118" fill="rgba(255,248,231,0.16)" stroke="rgba(42,21,8,0.32)" stroke-width="2.5"/>
+    
+      <polygon points="18.0,-106.0 34.7,-61.4 74.4,-87.7 61.7,-41.7 109.3,-39.7 72.0,-10.0 109.3,19.7 61.7,21.7 74.4,67.7 34.7,41.4 18.0,86.0 1.3,41.4 -38.4,67.7 -25.7,21.7 -73.3,19.7 -36.0,-10.0 -73.3,-39.7 -25.7,-41.7 -38.4,-87.7 1.3,-61.4" fill="#fde047" stroke="#dc2626" stroke-width="5"/>
+      <g transform="translate(-22,12)"><g transform="rotate(-18) scale(1.25)">
+    <path d="M-76,-14 L46,-14 L52,-4 L-32,-4 L-38,16 L-58,16 L-76,-14 Z" fill="#e2e8f0" stroke="#1c1917" stroke-width="3.5" stroke-linejoin="round"/>
+    <rect x="-26" y="-26" width="38" height="22" rx="4" fill="#94a3b8" stroke="#1c1917" stroke-width="3.5"/>
+    <circle cx="-7" cy="-15" r="5" fill="#334155"/>
+    <path d="M-58,14 Q-78,42 -68,68 L-40,68 Q-36,36 -40,14 Z" fill="#78350f" stroke="#1c1917" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M-36,4 Q-20,26 -4,14" fill="none" stroke="#1c1917" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="44" y="-17" width="8" height="7" fill="#475569" stroke="#1c1917" stroke-width="2"/>
+  </g></g>
+      <text x="48" y="-34" font-family="Impact, Arial, sans-serif" font-size="30" fill="#dc2626" stroke="#1c1917" stroke-width="1.5">POW!</text>
+    
+  </g>
+  <!-- Bottom subtitle ribbon -->
+  <rect x="34" y="400" width="292" height="42" rx="10" fill="rgba(30,15,6,0.86)" stroke="#d97706" stroke-width="1.8"/>
+  <text x="180" y="426" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fef3c7">Gây 1 sát thương trong tầm bắn</text>
+</svg>

@@ -8,6 +8,7 @@ const path = require('node:path');
 const { CardCatalog, cardCatalog } = require('../public/games/cardCatalog');
 const { LL_CARDS } = require('../game/loveLetter/rules');
 const { EK_CARDS } = require('../game/explodingKittens/rules');
+const { BANG_ROLES, BANG_CHARACTERS, BANG_CARDS } = require('../game/bang/rules');
 
 function makeClassList(initial = []) {
   const set = new Set(initial);
@@ -43,26 +44,29 @@ function makeFakeElement() {
   };
 }
 
-test('1. Default CardCatalog registers only the 4 artwork games with complete card rosters', () => {
+test('1. Default CardCatalog registers the 5 artwork games with complete card rosters', () => {
   assert.equal(cardCatalog.has('coup'), true);
   assert.equal(cardCatalog.has('love-letter'), true);
   assert.equal(cardCatalog.has('exploding-kittens'), true);
   assert.equal(cardCatalog.has('codenames'), true);
+  assert.equal(cardCatalog.has('bang'), true);
 
   assert.equal(cardCatalog.has('werewolf'), false);
   assert.equal(cardCatalog.has('secret-hitler'), false);
   assert.equal(cardCatalog.has('undercover'), false);
-  assert.equal(cardCatalog.list().length, 4);
+  assert.equal(cardCatalog.list().length, 5);
 
   const coup = cardCatalog.get('coup');
   const ll = cardCatalog.get('love-letter');
   const ek = cardCatalog.get('exploding-kittens');
   const cn = cardCatalog.get('codenames');
+  const bg = cardCatalog.get('bang');
 
   assert.equal(coup.cards.length, 6);
   assert.equal(ll.cards.length, 17);
   assert.equal(ek.cards.length, 54);
   assert.equal(cn.cards.length, 4);
+  assert.equal(bg.cards.length, 42);
 
   const cnVariantCount = cn.cards.reduce((sum, c) => sum + (c.variants ? c.variants.length : 0), 0);
   assert.equal(cnVariantCount, 9);
@@ -76,9 +80,17 @@ test('1. Default CardCatalog registers only the 4 artwork games with complete ca
   for (const id of Object.keys(EK_CARDS)) {
     assert.ok(ekCatalogIds.has(id), `Missing Exploding Kittens card in catalog: ${id}`);
   }
+  const bgCatalogIds = new Set(bg.cards.map((c) => c.id));
+  for (const id of [
+    ...Object.keys(BANG_ROLES),
+    ...Object.keys(BANG_CHARACTERS),
+    ...Object.keys(BANG_CARDS),
+  ]) {
+    assert.ok(bgCatalogIds.has(id), `Missing BANG! card in catalog: ${id}`);
+  }
 });
 
-test('2. Every card image and variant image in all 4 catalogs exists on disk (>0 bytes)', () => {
+test('2. Every card image and variant image in all 5 catalogs exists on disk (>0 bytes)', () => {
   const publicDir = path.join(__dirname, '..', 'public');
   const checkedPaths = new Set();
 
@@ -96,8 +108,8 @@ test('2. Every card image and variant image in all 4 catalogs exists on disk (>0
     }
   }
 
-  // 6 (coup) + 17 (love-letter) + 54 (ek) + 9 (codenames) = 86 distinct artwork files
-  assert.equal(checkedPaths.size, 86);
+  // 6 (coup) + 17 (love-letter) + 54 (ek) + 9 (codenames) + 42 (bang) = 128 distinct artwork files
+  assert.equal(checkedPaths.size, 128);
 });
 
 test('3. getCards filters by room config (Coup, Love Letter, Exploding Kittens) and Vietnamese search', () => {
@@ -161,6 +173,18 @@ test('3. getCards filters by room config (Coup, Love Letter, Exploding Kittens) 
 
   const bishopSearch = cardCatalog.getCards('love-letter', { query: 'giam muc' });
   assert.ok(bishopSearch.cards.some((c) => c.id === 'BISHOP'));
+
+  // BANG! useCharacters: false marks 16 characters inactive (26 active out of 42)
+  const bangNoChars = cardCatalog.getCards('bang', {
+    state: { gameType: 'bang', lobbyConfigs: { bang: { ruleMode: 'house', useCharacters: false } } },
+  });
+  assert.equal(bangNoChars.allCardsCount, 42);
+  assert.equal(bangNoChars.activeCount, 26);
+  assert.equal(bangNoChars.cards.find((c) => c.id === 'BART_CASSIDY').isActive, false);
+  assert.ok(bangNoChars.summary.includes('Luật Nhà'));
+
+  const bangSearch = cardCatalog.getCards('bang', { query: 'thung ruou' });
+  assert.ok(bangSearch.cards.some((c) => c.id === 'BARREL'));
 });
 
 test('4. mount/syncLobby/open/selectCard/close show for 4 artwork games and hide for other 3 games', () => {
@@ -229,7 +253,7 @@ test('4. mount/syncLobby/open/selectCard/close show for 4 artwork games and hide
   assert.equal(catalog.open('love-letter'), true);
   assert.equal(modalEl.classList.contains('hidden'), false);
   assert.ok(titleEl.textContent.includes('Love Letter'));
-  assert.equal(tabsEl.innerHTML.match(/data-catalog-game="/g).length, 4);
+  assert.equal(tabsEl.innerHTML.match(/data-catalog-game="/g).length, 5);
   assert.equal(gridEl.innerHTML.match(/data-catalog-card="/g).length, 17);
   assert.ok(detailEl.innerHTML.includes('Sát Thủ'));
 

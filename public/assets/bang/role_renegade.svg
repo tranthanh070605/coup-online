@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="bg-role_renegade" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#ede9fe"/>
+      <stop offset="100%" stop-color="#5b21b6"/>
+    </linearGradient>
+    <radialGradient id="glow-role_renegade" cx="50%" cy="44%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,244,214,0.34)"/>
+      <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="480" rx="22" fill="#3b0764"/>
+  <rect x="12" y="12" width="336" height="456" rx="16" fill="url(#bg-role_renegade)" stroke="#2a1508" stroke-width="4"/>
+  <rect x="20" y="20" width="320" height="440" rx="12" fill="none" stroke="rgba(42,21,8,0.45)" stroke-width="2" stroke-dasharray="none"/>
+  <rect x="20" y="20" width="320" height="440" rx="12" fill="url(#glow-role_renegade)"/>
+  <!-- Corner rivets -->
+  <circle cx="30" cy="30" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <circle cx="330" cy="30" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <circle cx="30" cy="450" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <circle cx="330" cy="450" r="4" fill="#d97706" stroke="#2a1508" stroke-width="1.8"/>
+  <!-- Top banner -->
+  <rect x="34" y="34" width="292" height="48" rx="10" fill="#2b1608" stroke="#f59e0b" stroke-width="2.2"/>
+  <text x="180" y="65" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="900" font-size="22" letter-spacing="1.2" fill="#fde68a">KẺ PHẢN BỘI</text>
+  <rect x="250" y="90" width="84" height="28" rx="14" fill="#6d28d9" stroke="#1f1108" stroke-width="2"/><text x="292" y="109" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="13" fill="#fff">ĐỘC TÔN</text>
+  <!-- Artwork stage -->
+  <g transform="translate(180,256)">
+    <circle cx="0" cy="-6" r="118" fill="rgba(255,248,231,0.16)" stroke="rgba(42,21,8,0.32)" stroke-width="2.5"/>
+    
+      <path d="M-76,96 L0,-86 L76,96 Z" fill="#1e1b4b" stroke="#0f172a" stroke-width="4.5"/>
+      <circle cx="0" cy="-22" r="42" fill="#0f172a" stroke="#a78bfa" stroke-width="3.5"/>
+      <path d="M-24,-24 L-8,-18 L-20,-14 Z M24,-24 L8,-18 L20,-14 Z" fill="#fbbf24"/>
+      <path d="M-42,-8 Q0,4 42,-8 L36,34 Q0,44 -36,34 Z" fill="#4c1d95" stroke="#0f172a" stroke-width="3.5"/>
+      <g transform="translate(0,-66) scale(0.92)">
+    <path d="M-44,12 L-30,-30 Q0,-40 30,-30 L44,12 Z" fill="#1e1b4b" stroke="#1c1917" stroke-width="4" stroke-linejoin="round"/>
+    <rect x="-42" y="2" width="84" height="10" rx="3" fill="#a855f7" stroke="#1c1917" stroke-width="2.5"/>
+    <path d="M-76,12 Q0,28 76,12 Q64,26 0,28 Q-64,26 -76,12 Z" fill="#1e1b4b" stroke="#1c1917" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+    
+  </g>
+  <!-- Bottom subtitle ribbon -->
+  <rect x="34" y="400" width="292" height="42" rx="10" fill="rgba(30,15,6,0.86)" stroke="#d97706" stroke-width="1.8"/>
+  <text x="180" y="426" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="15" fill="#fef3c7">Sống sót cuối cùng một mình</text>
+</svg>
