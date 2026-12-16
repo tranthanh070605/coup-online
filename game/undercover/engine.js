@@ -4,6 +4,7 @@ const {
   UC_LIMITS,
   UC_ROLES,
   UC_CLUE_MODES,
+  UC_DETECTIVE_MODES,
   UC_PHASES,
   UC_PHASE_DURATIONS_MS,
   UC_ALLOWED_CLUE_SECONDS,
@@ -177,6 +178,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       roleMode: cfg.roleMode,
       spies: cfg.spies,
       detectives: cfg.detectives,
+      detectiveMode: cfg.detectiveMode || UC_DETECTIVE_MODES.HINT,
       civilians: Math.max(0, room.players.length - cfg.spies - cfg.detectives),
       recommended: rec,
       clueMode: cfg.clueMode,
@@ -229,6 +231,10 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
 
     if (patch.clueMode === UC_CLUE_MODES.SEQUENTIAL || patch.clueMode === UC_CLUE_MODES.SIMULTANEOUS) {
       cfg.clueMode = patch.clueMode;
+    }
+
+    if (patch.detectiveMode === UC_DETECTIVE_MODES.HINT || patch.detectiveMode === UC_DETECTIVE_MODES.BLANK) {
+      cfg.detectiveMode = patch.detectiveMode;
     }
 
     if (patch.clueDurationSec !== undefined) {
@@ -295,6 +301,11 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
     for (let i = 0; i < validation.detectives; i += 1) rolePool.push(UC_ROLES.DETECTIVE.id);
     const shuffledRoles = shuffle(rolePool);
 
+    const detectiveMode =
+      cfg.detectiveMode === UC_DETECTIVE_MODES.BLANK ? UC_DETECTIVE_MODES.BLANK : UC_DETECTIVE_MODES.HINT;
+    const detectiveWord =
+      detectiveMode === UC_DETECTIVE_MODES.HINT ? (picked.detectiveWord || picked.topicName) : null;
+
     const rolesById = {};
     const wordsById = {};
     room.players.forEach((p, idx) => {
@@ -306,7 +317,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       } else if (role === UC_ROLES.SPY.id) {
         wordsById[p.id] = picked.spyWord;
       } else {
-        wordsById[p.id] = null;
+        wordsById[p.id] = detectiveWord;
       }
     });
 
@@ -316,6 +327,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       pkRound: 0,
       pkCandidateIds: [],
       clueMode: cfg.clueMode,
+      detectiveMode,
       clueDurationSec: cfg.clueDurationSec,
       voteDurationSec: cfg.voteDurationSec,
       revealRoleOnElim: Boolean(cfg.revealRoleOnElim),
@@ -324,6 +336,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       topicIcon: picked.topicIcon,
       civilianWord: picked.civilianWord,
       spyWord: picked.spyWord,
+      detectiveWord,
       rolesById,
       wordsById,
       readyIds: [],
@@ -355,9 +368,15 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
 
     room.phase = UC_PHASES.UC_WORD_REVEAL;
     const modeLabel = cfg.clueMode === UC_CLUE_MODES.SIMULTANEOUS ? 'Đồng thời cả bàn' : 'Lần lượt từng người';
+    const detModeNote =
+      validation.detectives > 0
+        ? detectiveMode === UC_DETECTIVE_MODES.HINT
+          ? ' • Thám tử: Trường từ vựng'
+          : ' • Thám tử: Từ khóa trắng'
+        : '';
     pushLog(
       room,
-      `Ván mới bắt đầu! Chủ đề: ${picked.topicIcon} ${picked.topicName} • Chế độ ghi: ${modeLabel} (${cfg.clueDurationSec}s).`,
+      `Ván mới bắt đầu! Chủ đề: ${picked.topicIcon} ${picked.topicName} • Chế độ ghi: ${modeLabel} (${cfg.clueDurationSec}s)${detModeNote}.`,
       'phase',
     );
     pushFx(room, 'UC_GAME_START', {
@@ -563,7 +582,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: false, error: 'Vui lòng nhập gợi ý của bạn.' };
     }
 
-    const secretWord = uc.wordsById[playerId];
+    const secretWord = uc.rolesById[playerId] !== UC_ROLES.DETECTIVE.id ? uc.wordsById[playerId] : null;
     if (secretWord && isWordLeakedInClue(text, secretWord)) {
       return { ok: false, error: 'Gợi ý chứa nguyên từ khóa của bạn! Hãy mô tả khéo hơn.' };
     }
@@ -799,7 +818,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: false, error: 'Chỉ Thám tử đang còn sống mới có thể đoán ngay.' };
     }
     if (uc.rolesById[playerId] !== UC_ROLES.DETECTIVE.id) {
-      return { ok: false, error: 'Chỉ Thám tử (Từ khóa trắng) mới có quyền đoán từ khóa.' };
+      return { ok: false, error: 'Chỉ Thám tử mới có quyền đoán từ khóa.' };
     }
 
     if (room.phase === UC_PHASES.UC_CLUE_TURN) {
@@ -1040,6 +1059,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       winningPlayerIds: uc.winningPlayerIds.slice(),
       civilianWord: uc.civilianWord,
       spyWord: uc.spyWord,
+      detectiveWord: uc.detectiveWord,
     });
   }
 
@@ -1064,7 +1084,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
     if (!text) return { ok: false, error: 'Tin nhắn trống.' };
 
     if (!isGameOver && targetChannel === 'table') {
-      const secretWord = uc.wordsById[playerId];
+      const secretWord = uc.rolesById[playerId] !== UC_ROLES.DETECTIVE.id ? uc.wordsById[playerId] : null;
       if (secretWord && isWordLeakedInClue(text, secretWord)) {
         return { ok: false, error: 'Không được nhắn nguyên từ khóa của bạn vào khung chat!' };
       }
@@ -1210,6 +1230,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
       pkRound: uc.pkRound,
       pkCandidateIds: uc.pkCandidateIds.slice(),
       clueMode: uc.clueMode,
+      detectiveMode: uc.detectiveMode,
       clueDurationSec: uc.clueDurationSec,
       voteDurationSec: uc.voteDurationSec,
       revealRoleOnElim: uc.revealRoleOnElim,
@@ -1251,6 +1272,7 @@ function createUndercoverEngine(onStateChange = () => {}, timersOverride = {}) {
         ? {
             civilianWord: uc.civilianWord,
             spyWord: uc.spyWord,
+            detectiveWord: uc.detectiveWord,
           }
         : null,
       players: playersView,

@@ -25,7 +25,7 @@ class UndercoverGame extends BaseGame {
       icon: '🕵️',
       minPlayers: UC_LIMITS.MIN,
       maxPlayers: UC_LIMITS.MAX,
-      description: 'Đoán từ khóa qua mô tả chat 45s cùng Gián điệp & Thám tử từ khóa trắng (3–10 người).',
+      description: 'Đoán từ khóa qua mô tả chat 45s cùng Gián điệp & Thám tử (2 chế độ: Trường từ vựng / Từ khóa trắng, 3–10 người).',
       events: UNDERCOVER_EVENTS,
     });
     this.engine = createUndercoverEngine(onStateChange, timersOverride);

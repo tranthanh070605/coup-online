@@ -295,7 +295,7 @@
 
           <div class="config-block">
             <div class="config-label">
-              <span>Phân vai (Dân thường • Gián điệp • Thám tử từ khóa trắng)</span>
+              <span>Phân vai (Dân thường • Gián điệp • Thám tử)</span>
               <span class="config-summary">Dân thường: <strong id="uc-cfg-civilians-val">2</strong></span>
             </div>
             <div class="seg-group" id="uc-cfg-rolemode-group">
@@ -317,7 +317,7 @@
               <div class="uc-stepper-card">
                 <div class="uc-stepper-info">
                   <strong>⬜ Thám tử</strong>
-                  <span>Nhận Từ khóa trắng (trống)</span>
+                  <span id="uc-cfg-det-stepper-desc">Nhận trường từ vựng gợi ý</span>
                 </div>
                 <div class="uc-stepper-ctrl">
                   <button type="button" id="uc-btn-detectives-minus" class="btn btn-xs btn-secondary">-</button>
@@ -327,6 +327,14 @@
               </div>
             </div>
             <p id="uc-cfg-role-validation" class="alert-warn hidden"></p>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ Thám tử (Mũ Trắng)</span></div>
+            <div class="seg-group" id="uc-cfg-detmode-group">
+              <button type="button" class="seg-btn active" data-ucdetmode="hint">🧭 Trường từ vựng gợi ý (Mặc định)</button>
+              <button type="button" class="seg-btn" data-ucdetmode="blank">⬜ Từ khóa trắng (Cổ điển)</button>
+            </div>
           </div>
 
           <div class="config-block">
@@ -939,7 +947,7 @@
         <ul>
           <li><strong>🧑 Dân thường:</strong> Nhận từ khóa A. Chỉ thấy từ khóa của mình (không thấy nhãn phe). Mô tả khéo để đồng đội nhận ra nhưng đừng quá lộ cho Thám tử đoán được!</li>
           <li><strong>🕵️ Gián điệp:</strong> Nhận từ khóa B gần nghĩa. Nghe mô tả của bàn để diễn theo như Dân thường; thắng khi số Gián điệp <code>&gt;=</code> số người còn lại.</li>
-          <li><strong>⬜ Thám tử (Từ khóa trắng):</strong> Thẻ trống hoàn toàn! Phải dựa vào gợi ý người khác để diễn (ở chế độ Lần lượt thứ tự nói random hoàn toàn, Thám tử vẫn có thể dính lượt đầu cho hài!). Thám tử có thể bấm <strong>🎯 Đoán ngay</strong> bất kỳ lúc nào (hoặc đoán khi bị vote loại / vào Top 2 với Gián điệp) để lật kèo: đoán đúng (tự khớp hoặc Dân thường xác nhận đúng nghĩa) → thắng ngay; đoán sai khi chủ động → bị loại ngay!</li>
+          <li><strong>⬜ Thám tử (Mũ Trắng):</strong> Luôn biết mình là Thám tử và có 2 chế độ ở Lobby: <strong>🧭 Trường từ vựng gợi ý</strong> (mặc định — nhận từ bao quát để dễ nhập cuộc, VD: <em>Món nước</em>) hoặc <strong>⬜ Từ khóa trắng</strong> (cổ điển — thẻ trống hoàn toàn). Ở chế độ Lần lượt thứ tự nói random hoàn toàn, Thám tử vẫn có thể dính lượt đầu cho hài! Thám tử có thể bấm <strong>🎯 Đoán ngay</strong> bất kỳ lúc nào (hoặc đoán khi bị vote loại / vào Top 2 với Gián điệp) để lật kèo: đoán đúng (tự khớp hoặc Dân thường xác nhận đúng nghĩa) → thắng ngay; đoán sai khi chủ động → bị loại ngay!</li>
         </ul>
         <h4>⚔️ Hòa Phiếu PK</h4>
         <p>Nếu bỏ phiếu có <strong>2, 3 người trở lên hòa phiếu cao nhất</strong>, tất cả người hòa sẽ vào <strong>Vòng PK</strong> để ghi thêm 1 từ khóa mới, rồi cả bàn bỏ phiếu lại chỉ trong nhóm hòa cho tới khi loại được đúng 1 người!</p>

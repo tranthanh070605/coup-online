@@ -27,13 +27,18 @@ const UC_ROLES = {
     name: 'Thám tử',
     icon: '⬜',
     team: 'DETECTIVE',
-    description: 'Nhận Từ khóa trắng (trống). Phải diễn khéo để không bị vote và đoán ra từ khóa Dân thường!',
+    description: 'Biết mình là Thám tử; nhận Trường từ vựng gợi ý hoặc Từ khóa trắng (tùy chế độ). Diễn khéo và đoán ra từ khóa Dân thường!',
   },
 };
 
 const UC_CLUE_MODES = {
   SEQUENTIAL: 'sequential',
   SIMULTANEOUS: 'simultaneous',
+};
+
+const UC_DETECTIVE_MODES = {
+  HINT: 'hint',
+  BLANK: 'blank',
 };
 
 const UC_PHASES = {
@@ -88,6 +93,7 @@ function createDefaultUCConfig() {
     roleMode: 'recommended',
     spies: rec.spies,
     detectives: rec.detectives,
+    detectiveMode: UC_DETECTIVE_MODES.HINT,
     clueMode: UC_CLUE_MODES.SEQUENTIAL,
     clueDurationSec: 45,
     voteDurationSec: 90,
@@ -188,6 +194,7 @@ module.exports = {
   UC_LIMITS,
   UC_ROLES,
   UC_CLUE_MODES,
+  UC_DETECTIVE_MODES,
   UC_PHASES,
   UC_PHASE_DURATIONS_MS,
   UC_ALLOWED_CLUE_SECONDS,

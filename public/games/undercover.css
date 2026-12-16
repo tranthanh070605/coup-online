@@ -238,7 +238,10 @@
 }
 
 .uc-word-box.is-detective .uc-word-secret {
-  color: #0f172a;
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.14);
+  padding: 1px 8px;
+  border-radius: 6px;
 }
 
 .uc-word-eye {
@@ -802,7 +805,7 @@
 /* Game over summary card */
 .uc-gameover-words {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   gap: 8px;
   margin: 8px 0;
 }

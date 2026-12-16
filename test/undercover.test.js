@@ -17,6 +17,7 @@ const {
   UC_LIMITS,
   UC_ROLES,
   UC_CLUE_MODES,
+  UC_DETECTIVE_MODES,
   UC_PHASES,
   UC_PHASE_DURATIONS_MS,
   getRecommendedRoleCounts,
@@ -87,7 +88,12 @@ test('1. Word bank: 12 topics, >= 550 unique pairs, no duplicates, no repeat acr
   const seen = new Set();
   for (const item of all) {
     assert.ok(item.wordA && item.wordB);
+    assert.ok(item.detectiveWord && item.detectiveWord.trim().length > 0, `Missing detectiveWord for ${item.wordA} vs ${item.wordB}`);
     assert.notEqual(normalizeVietnamese(item.wordA), normalizeVietnamese(item.wordB));
+    assert.notEqual(normalizeVietnamese(item.detectiveWord), normalizeVietnamese(item.wordA));
+    assert.notEqual(normalizeVietnamese(item.detectiveWord), normalizeVietnamese(item.wordB));
+    assert.equal(isWordLeakedInClue(item.detectiveWord, item.wordA), false, `detectiveWord "${item.detectiveWord}" leaked wordA "${item.wordA}"`);
+    assert.equal(isWordLeakedInClue(item.detectiveWord, item.wordB), false, `detectiveWord "${item.detectiveWord}" leaked wordB "${item.wordB}"`);
     assert.equal(seen.has(item.pairKey), false, `Duplicate pair detected: ${item.wordA} vs ${item.wordB}`);
     seen.add(item.pairKey);
   }
@@ -106,6 +112,7 @@ test('1. Word bank: 12 topics, >= 550 unique pairs, no duplicates, no repeat acr
   for (let i = 0; i < foodOnly.length; i += 1) {
     const p = pickWordPair(['food'], used);
     assert.ok(p);
+    assert.ok(p.detectiveWord);
     assert.equal(pickedKeys.has(p.pairKey), false);
     pickedKeys.add(p.pairKey);
     used.add(p.pairKey);
@@ -124,6 +131,7 @@ test('2. Rules, default 45s timers, recommendations (3-10p) & config validation'
   const def = createDefaultUCConfig();
   assert.equal(def.clueDurationSec, 45);
   assert.equal(def.clueMode, UC_CLUE_MODES.SEQUENTIAL);
+  assert.equal(def.detectiveMode, UC_DETECTIVE_MODES.HINT);
   assert.deepEqual(def.topics, ['all']);
 
   for (let n = 3; n <= 10; n += 1) {
@@ -146,7 +154,7 @@ test('2. Rules, default 45s timers, recommendations (3-10p) & config validation'
   assert.equal(evaluateDetectiveGuess('bạc xỉu', 'Cà phê sữa'), 'NEEDS_JUDGE');
 });
 
-test('3. Privacy: Civilians & Spies hide role, Detective gets blank card, simul hides clues, anti-leak & dead chat', (t) => {
+test('3. Privacy & Detective modes: hint (default) vs blank, simul hides clues, anti-leak & dead chat', (t) => {
   const { mgr, room, players } = setupUndercoverRoom(t, ['An', 'Binh', 'Chi', 'Dung', 'Em'], {
     config: { clueMode: 'simultaneous', spies: 1, detectives: 1 },
   });
@@ -154,6 +162,8 @@ test('3. Privacy: Civilians & Spies hide role, Detective gets blank card, simul 
   const startRes = mgr.startGame(room, players[0].id);
   assert.equal(startRes.ok, true);
   assert.equal(room.phase, UC_PHASES.UC_WORD_REVEAL);
+  assert.equal(room.uc.detectiveMode, UC_DETECTIVE_MODES.HINT);
+  assert.ok(room.uc.detectiveWord);
 
   const byRole = getPlayersByRole(room);
   assert.equal(byRole.CIVILIAN.length, 3);
@@ -172,9 +182,12 @@ test('3. Privacy: Civilians & Spies hide role, Detective gets blank card, simul 
   assert.equal(spyView.myInfo.isDetective, false);
   assert.equal(spyView.myInfo.myWord, room.uc.spyWord);
 
+  assert.equal(detView.detectiveMode, UC_DETECTIVE_MODES.HINT);
   assert.equal(detView.myInfo.myRole, UC_ROLES.DETECTIVE.id);
   assert.equal(detView.myInfo.isDetective, true);
-  assert.equal(detView.myInfo.myWord, null);
+  assert.equal(detView.myInfo.myWord, room.uc.detectiveWord);
+  assert.notEqual(detView.myInfo.myWord, room.uc.civilianWord);
+  assert.notEqual(detView.myInfo.myWord, room.uc.spyWord);
 
   assert.equal(civView.revealedWords, null);
 
@@ -190,6 +203,11 @@ test('3. Privacy: Civilians & Spies hide role, Detective gets blank card, simul 
   const leakChat = mgr.handleGameEvent(room, civId, 'uc:chat', { channel: 'table', text: room.uc.civilianWord });
   assert.equal(leakChat.ok, false);
 
+  // Detective CAN submit a clue or chat mentioning their broad semantic field without anti-leak false positive
+  const detId = byRole.DETECTIVE[0].id;
+  assert.equal(mgr.handleGameEvent(room, detId, 'uc:chat', { channel: 'table', text: room.uc.detectiveWord }).ok, true);
+  assert.equal(mgr.handleGameEvent(room, detId, 'uc:submitClue', { text: room.uc.detectiveWord }).ok, true);
+
   // Simultaneous clue stays hidden from other players before everyone submits
   assert.equal(mgr.handleGameEvent(room, civId, 'uc:submitClue', { text: 'rất quen thuộc' }).ok, true);
   const spyViewAfter = mgr.sanitizeStateForPlayer(room, byRole.SPY[0].id);
@@ -199,6 +217,20 @@ test('3. Privacy: Civilians & Spies hide role, Detective gets blank card, simul 
 
   // Alive player cannot post in dead chat
   assert.equal(mgr.handleGameEvent(room, civId, 'uc:chat', { channel: 'dead', text: 'test' }).ok, false);
+
+  // Switch to classic BLANK mode -> Detective knows role and receives null word
+  assert.equal(mgr.restartToLobby(room, players[0].id).ok, true);
+  assert.equal(mgr.updateConfig(room, players[0].id, { detectiveMode: UC_DETECTIVE_MODES.BLANK }).ok, true);
+  assert.equal(mgr.startGame(room, players[0].id).ok, true);
+  assert.equal(room.uc.detectiveMode, UC_DETECTIVE_MODES.BLANK);
+  assert.equal(room.uc.detectiveWord, null);
+
+  const blankDet = getPlayersByRole(room).DETECTIVE[0];
+  const blankDetView = mgr.sanitizeStateForPlayer(room, blankDet.id);
+  assert.equal(blankDetView.detectiveMode, UC_DETECTIVE_MODES.BLANK);
+  assert.equal(blankDetView.myInfo.myRole, UC_ROLES.DETECTIVE.id);
+  assert.equal(blankDetView.myInfo.isDetective, true);
+  assert.equal(blankDetView.myInfo.myWord, null);
 });
 
 test('4. Sequential mode allows random Detective first turn & timeouts auto-skip cleanly', async (t) => {
@@ -373,6 +405,8 @@ test('7. Detective eliminated: exact guess wins immediately; near-guess uses Civ
   assert.equal(mgr.handleGameEvent(room, det.id, 'uc:detectiveGuess', { guess: `  ${normalizedCivWord}  ` }).ok, true);
   assert.equal(room.phase, UC_PHASES.GAME_OVER);
   assert.equal(room.uc.winnerTeam, 'DETECTIVE');
+  const endState = mgr.sanitizeStateForPlayer(room, players[0].id);
+  assert.equal(endState.revealedWords.detectiveWord, room.uc.detectiveWord);
 
   // Case B: Non-exact guess -> UC_DETECTIVE_JUDGE assigned to a CIVILIAN (never Spy!)
   mgr.restartToLobby(room, players[0].id);
@@ -691,6 +725,12 @@ test('11. Frontend client integration: transitions cleanly from #view-lobby to #
   emitStateToHost();
   assert.deepEqual(getActiveViews(), ['view-undercover']);
   assert.equal(elements.get('view-lobby').classList.contains('active'), false);
+
+  // Verify Detective view renders "Trường từ vựng" in default hint mode
+  const detPlayer = getPlayersByRole(room).DETECTIVE[0];
+  socketHandlers['game:state'](mgr.sanitizeStateForPlayer(room, detPlayer.id));
+  assert.ok(elements.get('uc-word-box').innerHTML.includes('Trường từ vựng'));
+  emitStateToHost();
 
   // UC_CLUE_TURN
   assert.equal(mgr.handleGameEvent(room, hostId, 'uc:skipReveal', {}).ok, true);

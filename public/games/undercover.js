@@ -63,6 +63,8 @@
     btnDetectivesPlus: document.getElementById('uc-btn-detectives-plus'),
     cfgCiviliansVal: document.getElementById('uc-cfg-civilians-val'),
     cfgRoleValidation: document.getElementById('uc-cfg-role-validation'),
+    cfgDetModeGroup: document.getElementById('uc-cfg-detmode-group'),
+    cfgDetStepperDesc: document.getElementById('uc-cfg-det-stepper-desc'),
     cfgRevealGroup: document.getElementById('uc-cfg-reveal-group'),
 
     // Stage
@@ -213,6 +215,14 @@
     if (el.btnSpiesPlus) el.btnSpiesPlus.addEventListener('click', () => adjustRole('spies', 1));
     if (el.btnDetectivesMinus) el.btnDetectivesMinus.addEventListener('click', () => adjustRole('detectives', -1));
     if (el.btnDetectivesPlus) el.btnDetectivesPlus.addEventListener('click', () => adjustRole('detectives', 1));
+
+    if (el.cfgDetModeGroup) {
+      el.cfgDetModeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-ucdetmode]');
+        if (!btn) return;
+        ctx.emitAck('lobby:updateConfig', { detectiveMode: btn.dataset.ucdetmode });
+      });
+    }
 
     if (el.cfgRevealGroup) {
       el.cfgRevealGroup.addEventListener('click', (e) => {
@@ -468,6 +478,19 @@
       }
     }
 
+    if (el.cfgDetModeGroup) {
+      const detMode = cfg.detectiveMode || 'hint';
+      el.cfgDetModeGroup.querySelectorAll('button[data-ucdetmode]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.ucdetmode === detMode);
+        b.disabled = !isHost;
+      });
+    }
+
+    if (el.cfgDetStepperDesc) {
+      el.cfgDetStepperDesc.textContent =
+        cfg.detectiveMode === 'blank' ? 'Nhận Từ khóa trắng (trống)' : 'Nhận trường từ vựng gợi ý';
+    }
+
     if (el.cfgRevealGroup) {
       const rev = Boolean(cfg.revealRoleOnElim);
       el.cfgRevealGroup.querySelectorAll('button[data-ucreveal]').forEach((b) => {
@@ -555,10 +578,18 @@
     }
 
     if (isDet) {
-      el.wordBox.innerHTML = `
-        <span>⬜ THÁM TỬ — TỪ KHÓA TRẮNG</span>
-        <span class="uc-word-eye">🙈 Ẩn</span>
-      `;
+      if (myInfo.myWord) {
+        el.wordBox.innerHTML = `
+          <span>⬜ THÁM TỬ • Trường từ vựng:</span>
+          <span class="uc-word-secret">${escapeHtml(myInfo.myWord)}</span>
+          <span class="uc-word-eye">🙈 Ẩn</span>
+        `;
+      } else {
+        el.wordBox.innerHTML = `
+          <span>⬜ THÁM TỬ — TỪ KHÓA TRẮNG</span>
+          <span class="uc-word-eye">🙈 Ẩn</span>
+        `;
+      }
       return;
     }
 
@@ -693,7 +724,7 @@
       metaHtml += `
         <button type="button" class="uc-mini-chip${curReact === 'TRUST' ? ' react-active' : ''}" data-ucreact="TRUST" data-targetid="${p.id}" title="Tin là Dân">👍 Tin</button>
         <button type="button" class="uc-mini-chip${curReact === 'SUSPECT' ? ' react-active' : ''}" data-ucreact="SUSPECT" data-targetid="${p.id}" title="Nghi Gián điệp">🕵️ Nghi</button>
-        <button type="button" class="uc-mini-chip${curReact === 'BLANK' ? ' react-active' : ''}" data-ucreact="BLANK" data-targetid="${p.id}" title="Nghi Thám tử từ khóa trắng">⬜ Trắng</button>
+        <button type="button" class="uc-mini-chip${curReact === 'BLANK' ? ' react-active' : ''}" data-ucreact="BLANK" data-targetid="${p.id}" title="Nghi là Thám tử">⬜ Thám tử</button>
       `;
     }
 
@@ -1079,6 +1110,14 @@
             <small>🕵️ Từ khóa Gián điệp</small>
             <strong>${escapeHtml(rw.spyWord || '')}</strong>
           </div>
+          ${
+            rw.detectiveWord
+              ? `<div class="uc-gameover-word-pill">
+            <small>🧭 Trường từ vựng Thám tử</small>
+            <strong>${escapeHtml(rw.detectiveWord)}</strong>
+          </div>`
+              : ''
+          }
         </div>
         <div class="uc-context-actions">
           ${isHost ? '<button type="button" id="uc-btn-restart" class="btn btn-primary btn-sm">🔄 Về Lobby chơi ván mới</button>' : '<span class="hint">Chờ chủ phòng mở ván mới...</span>'}
