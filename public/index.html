@@ -354,6 +354,25 @@
 
         <div id="lobby-config-codenames" class="hidden">
           <div class="config-block">
+            <div class="config-label"><span>📐 Kích thước bàn chơi</span></div>
+            <div class="seg-group" id="cn-cfg-boardsize-group">
+              <button type="button" class="seg-btn active" data-cnboardsize="5">5×5 • 25 ô (9/8 • 1💀)</button>
+              <button type="button" class="seg-btn" data-cnboardsize="6">6×6 • 36 ô (12/11 • 2💀)</button>
+              <button type="button" class="seg-btn" data-cnboardsize="7">7×7 • 49 ô (15/14 • 2💀)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>✍️ Giới hạn ô gợi ý Words (tính cả dấu)</span></div>
+            <div class="seg-group" id="cn-cfg-cluelimit-group">
+              <button type="button" class="seg-btn" data-cncluelimit="20">20 ký tự</button>
+              <button type="button" class="seg-btn active" data-cncluelimit="30">30 ký tự • Chuẩn</button>
+              <button type="button" class="seg-btn" data-cncluelimit="40">40 ký tự</button>
+            </div>
+            <p class="hint" style="margin-top:4px;">Tính cả khoảng trắng &amp; dấu câu (không giới hạn số từ). Phần <strong>+ Số</strong> bên cạnh giữ nguyên.</p>
+          </div>
+
+          <div class="config-block">
             <div class="config-label"><span>🌐 Chế độ hiển thị Song ngữ Anh–Việt</span></div>
             <div class="seg-group" id="cn-cfg-langmode-group">
               <button type="button" class="seg-btn active" data-cnlang="bilingual">🇬🇧 Tiếng Anh + Nghĩa Việt</button>
@@ -388,7 +407,7 @@
             </div>
             <div class="cn-topic-toolbar">
               <button type="button" id="cn-btn-topics-all" class="btn btn-xs btn-secondary">✨ Chọn Tổng hợp (Tất cả)</button>
-              <span class="hint">Hệ thống tự random 25 từ không trùng ván trước.</span>
+              <span id="cn-cfg-topics-hint" class="hint">Hệ thống tự random 25 từ không trùng ván trước.</span>
             </div>
             <div id="cn-cfg-topics-grid" class="cn-topic-grid"></div>
           </div>
@@ -399,6 +418,7 @@
               <button type="button" class="seg-btn" data-cncluetimer="60">60 giây</button>
               <button type="button" class="seg-btn active" data-cncluetimer="90">90 giây</button>
               <button type="button" class="seg-btn" data-cncluetimer="120">120 giây</button>
+              <button type="button" class="seg-btn" data-cncluetimer="180">180 giây</button>
               <button type="button" class="seg-btn" data-cncluetimer="0">∞ Không giới hạn</button>
             </div>
           </div>
@@ -409,6 +429,7 @@
               <button type="button" class="seg-btn" data-cnguesstimer="60">60 giây</button>
               <button type="button" class="seg-btn active" data-cnguesstimer="90">90 giây</button>
               <button type="button" class="seg-btn" data-cnguesstimer="120">120 giây</button>
+              <button type="button" class="seg-btn" data-cnguesstimer="180">180 giây</button>
               <button type="button" class="seg-btn" data-cnguesstimer="0">∞ Không giới hạn</button>
             </div>
           </div>
@@ -924,6 +945,9 @@
       </div>
       <div class="topbar-right">
         <span id="cn-timer-pill" class="timer-pill">90.0s</span>
+        <button type="button" id="btn-cn-toggle-forbidden" class="btn btn-sm btn-secondary chat-toggle-btn hidden">
+          🚫 Từ bị cấm <span id="cn-forbidden-badge" class="chat-badge">0</span>
+        </button>
         <button type="button" id="btn-cn-toggle-vocab" class="btn btn-sm btn-secondary">📚 Từ vựng</button>
         <button type="button" id="btn-cn-toggle-chat" class="btn btn-sm btn-secondary chat-toggle-btn">
           💬 Chat <span id="cn-chat-badge" class="chat-badge hidden">0</span>
@@ -980,7 +1004,10 @@
         <aside id="cn-roster-red" class="cn-roster-col red"></aside>
 
         <div class="cn-board-wrap">
-          <div id="cn-board-grid" class="cn-board-grid" aria-label="Bảng 25 từ Codenames"></div>
+          <div id="cn-board-scroll-hint" class="cn-board-scroll-hint hidden">↔️ Vuốt ngang để xem đủ bảng</div>
+          <div class="cn-board-scroll">
+            <div id="cn-board-grid" class="cn-board-grid size-5" aria-label="Bảng từ Codenames"></div>
+          </div>
           <div id="cn-action-dock" class="cn-action-dock"></div>
           <div id="cn-gameover-panel" class="cn-gameover-panel hidden"></div>
         </div>
@@ -1202,24 +1229,31 @@
       </div>
 
       <div id="rules-content-codenames" class="rules-content hidden">
-        <p><strong>Tổng quan (4–8 người • Học tiếng Anh Top 1000):</strong> Hệ thống bốc ngẫu nhiên <strong>25 từ</strong> từ kho 546 từ thông dụng Anh–Việt xếp thành bảng <code>5×5</code>. Có 3 chế độ ở Lobby: <strong>Song ngữ Anh–Việt</strong>, <strong>Trộn 50/50 Anh &amp; Việt</strong>, và <strong>Toàn tiếng Việt</strong>.</p>
+        <p><strong>Tổng quan (4–8 người • Học tiếng Anh Top 1000):</strong> Hệ thống bốc ngẫu nhiên từ kho 546 từ thông dụng Anh–Việt xếp thành bảng <code>5×5</code> (25 ô), <code>6×6</code> (36 ô) hoặc <code>7×7</code> (49 ô). Có 3 chế độ ngôn ngữ ở Lobby: <strong>Song ngữ Anh–Việt</strong>, <strong>Trộn 50/50 Anh &amp; Việt</strong>, và <strong>Toàn tiếng Việt</strong>.</p>
         <div class="cn-rules-art-grid">
-          <div class="cn-rules-art-card"><img src="/assets/codenames/red-agent-1.webp" alt="Điệp viên Đỏ" /><span>🔴 Điệp viên Đỏ (8–9)</span></div>
-          <div class="cn-rules-art-card"><img src="/assets/codenames/blue-agent-1.webp" alt="Điệp viên Xanh" /><span>🔵 Điệp viên Xanh (8–9)</span></div>
-          <div class="cn-rules-art-card"><img src="/assets/codenames/bystander-1.webp" alt="Dân thường" /><span>⚪ Dân thường (7)</span></div>
-          <div class="cn-rules-art-card"><img src="/assets/codenames/assassin.webp" alt="Sát thủ" /><span>💀 Sát thủ (1 • Thua ngay!)</span></div>
+          <div class="cn-rules-art-card"><img src="/assets/codenames/red-agent-1.webp" alt="Điệp viên Đỏ" /><span>🔴 Điệp viên Đỏ (8–15)</span></div>
+          <div class="cn-rules-art-card"><img src="/assets/codenames/blue-agent-1.webp" alt="Điệp viên Xanh" /><span>🔵 Điệp viên Xanh (8–15)</span></div>
+          <div class="cn-rules-art-card"><img src="/assets/codenames/bystander-1.webp" alt="Dân thường" /><span>⚪ Dân thường (7 / 11 / 18)</span></div>
+          <div class="cn-rules-art-card"><img src="/assets/codenames/assassin.webp" alt="Sát thủ" /><span>💀 Sát thủ (1–2 • Thua ngay!)</span></div>
         </div>
+        <h4>📐 Kích thước bàn &amp; Số thẻ cần lật</h4>
+        <ul>
+          <li><strong>5×5 (25 ô):</strong> Đội đi trước <strong>9</strong> từ • Đội sau <strong>8</strong> từ • <strong>7</strong> Dân thường • <strong>1</strong> Sát thủ.</li>
+          <li><strong>6×6 (36 ô):</strong> Đội đi trước <strong>12</strong> từ • Đội sau <strong>11</strong> từ • <strong>11</strong> Dân thường • <strong>2</strong> Sát thủ.</li>
+          <li><strong>7×7 (49 ô):</strong> Đội đi trước <strong>15</strong> từ • Đội sau <strong>14</strong> từ • <strong>18</strong> Dân thường • <strong>2</strong> Sát thủ.</li>
+        </ul>
         <h4>⚖️ Cân bằng cho 4–8 người</h4>
         <ul>
-          <li><strong>4, 6, 8 người (2v2, 3v3, 4v4):</strong> Ngẫu nhiên đội đi trước tìm <strong>9 từ</strong>, đội đi sau tìm <strong>8 từ</strong>.</li>
-          <li><strong>5 hoặc 7 người (3v2, 4v3):</strong> Đội đông hơn đi trước (phải tìm <strong>9 từ</strong>), đội ít hơn đi sau (chỉ cần tìm <strong>8 từ</strong>).</li>
+          <li><strong>4, 6, 8 người (2v2, 3v3, 4v4):</strong> Ngẫu nhiên đội đi trước tìm nhiều hơn 1 từ so với đội đi sau.</li>
+          <li><strong>5 hoặc 7 người (3v2, 4v3):</strong> Đội đông hơn đi trước (cần tìm nhiều hơn 1 từ), đội ít hơn đi sau.</li>
           <li><strong>Đánh dấu nháp chống bấm nhầm:</strong> Bấm vào thẻ để gắn cờ nháp cho đồng đội thấy, rồi bấm nút <strong>🔓 Lật</strong> để xác nhận mở thẻ.</li>
         </ul>
         <h4>📜 Cách chơi mỗi lượt</h4>
         <ul>
-          <li><strong>1. Đội trưởng (Spymaster) ra gợi ý:</strong> Chỉ Đội trưởng nhìn thấy bản đồ màu bí mật của 25 ô (và bị khóa chat trong ván). Đội trưởng nhập <strong>1 từ/cụm gợi ý (không trùng từ đang úp) + 1 con số (1–9 hoặc 0/∞)</strong>.</li>
+          <li><strong>1. Đội trưởng (Spymaster) ra gợi ý:</strong> Chỉ Đội trưởng nhìn thấy bản đồ màu bí mật (và bị khóa chat trong ván). Đội trưởng nhập gợi ý ở ô <strong>Words</strong> (giới hạn <strong>20 / 30 / 40 ký tự</strong> tính cả dấu, không giới hạn số từ) + <strong>Số (1–9/12/15 hoặc 0/∞)</strong>.</li>
+          <li><strong>🚫 Từ bị cấm cho 2 Đội trưởng:</strong> Cả 2 Đội trưởng có mục <strong>🚫 Từ bị cấm</strong> trên thanh công cụ để đọc trước các từ/gốc từ của thẻ chưa lật, gõ thử nháp khi chờ lượt, và nhận cảnh báo đỏ real-time ngay khi gõ.</li>
           <li><strong>2. Điệp viên mở thẻ:</strong> Được mở tối đa <code>số + 1</code> ô (hoặc vô hạn nếu số là <code>0/∞</code>). Mở đúng màu đội mình → được đoán tiếp (hoặc tự bấm <em>Kết thúc lượt</em> sau ít nhất 1 ô); trúng Dân thường/đối thủ → mất lượt; trúng <strong>💀 Sát thủ</strong> → thua ngay lập tức!</li>
-          <li><strong>3. Học &amp; Ôn tập:</strong> Bấm <strong>🔊</strong> trên thẻ bất kỳ để nghe phát âm tiếng Anh chuẩn, và xem <strong>📚 Bảng 25 từ vựng kèm ví dụ</strong> ở cuối mỗi ván!</li>
+          <li><strong>3. Học &amp; Ôn tập:</strong> Bấm <strong>🔊</strong> trên thẻ bất kỳ để nghe phát âm tiếng Anh chuẩn, và xem <strong>📚 Bảng từ vựng kèm ví dụ</strong> ở cuối mỗi ván!</li>
         </ul>
       </div>
 
@@ -1509,6 +1543,31 @@
       <button type="button" id="btn-cn-close-vocab" class="btn btn-xs btn-ghost">Đóng</button>
     </div>
     <div id="cn-vocab-drawer-list" class="cn-vocab-grid"></div>
+  </aside>
+
+  <aside id="cn-forbidden-drawer" class="chat-drawer hidden" aria-label="Từ khóa bị cấm Codenames">
+    <div class="notes-header">
+      <div>
+        <h3>🚫 Từ khóa bị cấm (Đội trưởng)</h3>
+        <p id="cn-forbidden-drawer-summary" class="hint">Thẻ chưa lật đang bị cấm — thẻ đã mở sẽ tự gỡ cấm.</p>
+      </div>
+      <button type="button" id="btn-cn-close-forbidden" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div class="cn-forbidden-test-box">
+      <div class="cn-clue-input-wrap">
+        <input id="cn-forbidden-test-input" class="cn-clue-input" type="text" maxlength="40" placeholder="Gõ thử gợi ý để kiểm tra trước khi tới lượt..." autocomplete="off" />
+        <span id="cn-forbidden-test-counter" class="cn-clue-char-counter">0/30</span>
+      </div>
+      <div id="cn-forbidden-test-result" class="cn-clue-live-status"></div>
+    </div>
+    <div class="seg-group seg-group-auto" id="cn-forbidden-filter-group">
+      <button type="button" class="seg-btn active" data-cnffilter="all">Tất cả</button>
+      <button type="button" class="seg-btn" data-cnffilter="RED">🔴 Đỏ</button>
+      <button type="button" class="seg-btn" data-cnffilter="BLUE">🔵 Xanh</button>
+      <button type="button" class="seg-btn" data-cnffilter="NEUTRAL">⚪ Dân</button>
+      <button type="button" class="seg-btn" data-cnffilter="ASSASSIN">💀 Sát thủ</button>
+    </div>
+    <div id="cn-forbidden-drawer-list" class="cn-forbidden-list"></div>
   </aside>
 
   <!-- BANG! DRAWERS -->

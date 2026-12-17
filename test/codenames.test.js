@@ -23,6 +23,7 @@ const {
   CN_CARD_ART,
   CN_PHASES,
   determineStartingTeam,
+  extractForbiddenTerms,
   validateClueWord,
 } = require('../game/codenames/rules');
 const { createRoomManager } = require('../game/roomManager');
@@ -283,27 +284,64 @@ test('5. Security & privacy: Operative hides unrevealed color/artUrl; Spymaster 
   mgr.destroyRoom(room);
 });
 
-test('6. Clue anti-cheat validation: blocks exact, prefix/suffix, and Vietnamese with/without diacritics', () => {
+test('6. Clue anti-cheat & char limits (20/30/40 NFC): multi-word allowed, smart false-positive prevention, matchedCard metadata', () => {
   const board = [
-    { index: 0, en: 'Apple', vi: 'Quả táo', revealed: false },
-    { index: 1, en: 'Sun', vi: 'Mặt trời', revealed: false },
-    { index: 2, en: 'Dog', vi: 'Con chó', revealed: false },
-    { index: 3, en: 'Book', vi: 'Cuốn sách', revealed: true },
+    { index: 0, en: 'Apple', vi: 'Quả táo', color: 'RED', revealed: false },
+    { index: 1, en: 'Sun', vi: 'Mặt trời', color: 'BLUE', revealed: false },
+    { index: 2, en: 'Dog', vi: 'Con chó', color: 'NEUTRAL', revealed: false },
+    { index: 3, en: 'Book', vi: 'Cuốn sách', color: 'RED', revealed: true },
+    { index: 4, en: 'Mother', vi: 'Người mẹ', color: 'BLUE', revealed: false },
+    { index: 5, en: 'Banana', vi: 'Quả chuối', color: 'NEUTRAL', revealed: false },
+    { index: 6, en: 'Island', vi: 'Hòn đảo', color: 'RED', revealed: false },
+    { index: 7, en: 'Strawberry', vi: 'Dâu tây', color: 'ASSASSIN', revealed: false },
+    { index: 8, en: 'Butter', vi: 'Bơ', color: 'NEUTRAL', revealed: false },
   ];
 
   assert.equal(normalizeText('Quả Táo'), 'qua tao');
-  assert.equal(validateClueWord('Apple', board).ok, false);
+  const appleCheck = validateClueWord('Apple', board);
+  assert.equal(appleCheck.ok, false);
+  assert.equal(appleCheck.code, 'FORBIDDEN_CARD');
+  assert.equal(appleCheck.matchedCard.en, 'Apple');
+
   assert.equal(validateClueWord('apples', board).ok, false);
   assert.equal(validateClueWord('Sunshine', board).ok, false);
   assert.equal(validateClueWord('tao', board).ok, false);
   assert.equal(validateClueWord('Táo', board).ok, false);
   assert.equal(validateClueWord('Mặt trời', board).ok, false);
+  assert.equal(validateClueWord('Ăn chuối buổi sáng', board).ok, false);
 
-  // Revealed card words are allowed again, and Vietnamese classifier 'Con vật' is allowed
+  // Short 2-char single-word VI card ("Bơ") blocks exact tone "bơ" without false-blocking "bờ"
+  assert.equal(validateClueWord('Bánh mì bơ sữa', board).ok, false);
+  assert.equal(validateClueWord('Đứng trên bờ sông', board).ok, true);
+
+  // Smart anti-cheat: does NOT false-block common Vietnamese words inside unrelated English words
+  assert.equal(validateClueWord('Một ngày bình yên', board).ok, true);
+  assert.equal(validateClueWord('Người bạn thân thiết', board).ok, true);
+  assert.equal(validateClueWord('Một lần uống trà ngon', board).ok, true);
+
+  // Revealed card words & Vietnamese classifier 'Con vật' are allowed; >3 words allowed within limit
   assert.equal(validateClueWord('Book', board).ok, true);
-  assert.equal(validateClueWord('Con vật', board).ok, true);
+  assert.equal(validateClueWord('Con vật rất dễ thương', board).ok, true);
   assert.equal(validateClueWord('Fruit', board).ok, true);
-  assert.equal(validateClueWord('Quá nhiều từ ở đây luôn', board).ok, false);
+
+  // 20 / 30 / 40 NFC character limits (spaces & diacritics counted as 1 char per NFC glyph)
+  const clue24 = 'Đồ ăn vặt ngọt buổi sáng'; // 24 NFC chars
+  assert.equal(clue24.length, 24);
+  assert.equal(validateClueWord(clue24, board, { maxChars: 20 }).ok, false);
+  assert.equal(validateClueWord(clue24, board, { maxChars: 20 }).code, 'TOO_LONG');
+  assert.equal(validateClueWord(clue24, board, { maxChars: 30 }).ok, true);
+
+  const clue35 = 'Những món tráng miệng rất thơm ngon'; // 35 NFC chars
+  assert.equal(clue35.length, 35);
+  assert.equal(validateClueWord(clue35, board, { maxChars: 30 }).ok, false);
+  assert.equal(validateClueWord(clue35, board, { maxChars: 40 }).ok, true);
+
+  const clue42 = 'Những món tráng miệng thơm ngon vào cuối tuần'; // >40 chars
+  assert.equal(validateClueWord(clue42, board, { maxChars: 40 }).ok, false);
+
+  const terms = extractForbiddenTerms(board[5]);
+  assert.equal(terms.en, 'Banana');
+  assert.ok(terms.displayTerms.includes('chuối'));
 });
 
 test('7. Standard turn loop: clue count=2 -> mark -> 2 hits + 1 bonus hit auto-advances turn; endTurn requires >=1 reveal', () => {
@@ -631,4 +669,234 @@ test('11. Frontend client integration: transitions Lobby -> Codenames board with
   assert.equal(mgr.restartToLobby(room, hostId).ok, true);
   emitStateTo(hostId);
   assert.deepEqual(getActiveViews(), ['view-lobby']);
+});
+
+test('12. Board presets 6x6 (36 cards: 12/11/11/2) and 7x7 (49 cards: 15/14/18/2) with dynamic clue count & no repeats', () => {
+  // 6x6 mixed
+  const s6 = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+    { config: { boardSize: 6, languageMode: 'mixed', clueCharLimit: 40, clueTimerSec: 180 } },
+  );
+  assert.equal(s6.mgr.startGame(s6.room, s6.players[0].id).ok, true);
+  assert.equal(s6.room.cn.board.length, 36);
+  const start6 = s6.room.cn.startingTeam;
+  const second6 = start6 === CN_TEAMS.RED ? CN_TEAMS.BLUE : CN_TEAMS.RED;
+  assert.equal(s6.room.cn.board.filter((c) => c.color === start6).length, 12);
+  assert.equal(s6.room.cn.board.filter((c) => c.color === second6).length, 11);
+  assert.equal(s6.room.cn.board.filter((c) => c.color === 'NEUTRAL').length, 11);
+  assert.equal(s6.room.cn.board.filter((c) => c.color === 'ASSASSIN').length, 2);
+  assert.equal(s6.room.cn.board.filter((c) => c.displayLang === 'en').length, 18);
+  assert.equal(s6.room.cn.board.filter((c) => c.displayLang === 'vi').length, 18);
+
+  const spy6 = getTeamSpymasterAndOperative(s6.room, start6).spyId;
+  assert.equal(s6.mgr.handleGameEvent(s6.room, spy6, 'cn:giveClue', { word: 'Đồ dùng học tập quen thuộc', count: 13 }).ok, false);
+  assert.equal(s6.mgr.handleGameEvent(s6.room, spy6, 'cn:giveClue', { word: 'Đồ dùng học tập quen thuộc', count: 12 }).ok, true);
+  s6.mgr.destroyRoom(s6.room);
+
+  // 7x7 mixed + consecutive game non-repeat check
+  const s7 = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+    { config: { boardSize: 7, languageMode: 'mixed', clueCharLimit: 20, guessTimerSec: 180 } },
+  );
+  assert.equal(s7.mgr.startGame(s7.room, s7.players[0].id).ok, true);
+  assert.equal(s7.room.cn.board.length, 49);
+  const start7 = s7.room.cn.startingTeam;
+  const second7 = start7 === CN_TEAMS.RED ? CN_TEAMS.BLUE : CN_TEAMS.RED;
+  assert.equal(s7.room.cn.board.filter((c) => c.color === start7).length, 15);
+  assert.equal(s7.room.cn.board.filter((c) => c.color === second7).length, 14);
+  assert.equal(s7.room.cn.board.filter((c) => c.color === 'NEUTRAL').length, 18);
+  assert.equal(s7.room.cn.board.filter((c) => c.color === 'ASSASSIN').length, 2);
+  assert.equal(s7.room.cn.board.filter((c) => c.displayLang === 'en').length, 25);
+  assert.equal(s7.room.cn.board.filter((c) => c.displayLang === 'vi').length, 24);
+
+  const spy7 = getTeamSpymasterAndOperative(s7.room, start7).spyId;
+  assert.equal(s7.mgr.handleGameEvent(s7.room, spy7, 'cn:giveClue', { word: 'Vượt quá hai mươi ký tự rồi', count: 5 }).ok, false);
+  assert.equal(s7.mgr.handleGameEvent(s7.room, spy7, 'cn:giveClue', { word: 'Gợi ý hai mươi', count: 16 }).ok, false);
+  assert.equal(s7.mgr.handleGameEvent(s7.room, spy7, 'cn:giveClue', { word: 'Gợi ý hai mươi', count: 15 }).ok, true);
+
+  const firstWords = new Set(s7.room.cn.board.map((c) => c.en.toLowerCase()));
+  const op7 = getTeamSpymasterAndOperative(s7.room, start7).opId;
+  const assassin7 = s7.room.cn.board.find((c) => c.color === CN_CARD_TYPES.ASSASSIN);
+  assert.equal(s7.mgr.handleGameEvent(s7.room, op7, 'cn:revealCard', { cardIndex: assassin7.index }).ok, true);
+  assert.equal(s7.mgr.restartToLobby(s7.room, s7.players[0].id).ok, true);
+  assert.equal(s7.mgr.startGame(s7.room, s7.players[0].id).ok, true);
+  assert.equal(s7.room.cn.board.length, 49);
+  for (const card of s7.room.cn.board) {
+    assert.equal(firstWords.has(card.en.toLowerCase()), false, `Repeated word in 2nd 7x7 match: ${card.en}`);
+  }
+  s7.mgr.destroyRoom(s7.room);
+});
+
+test('13. Config persistence & validation for boardSize, clueCharLimit, and 180s timers', () => {
+  const { mgr, room, players } = setupCodenamesRoom(
+    { after: () => {} },
+    ['An', 'Binh', 'Chi', 'Dung'],
+  );
+  const hostId = players[0].id;
+
+  assert.equal(mgr.updateConfig(room, hostId, { boardSize: 6, clueCharLimit: 40, clueTimerSec: 180, guessTimerSec: 180 }).ok, true);
+  assert.equal(room.cnConfig.boardSize, 6);
+  assert.equal(room.cnConfig.clueCharLimit, 40);
+  assert.equal(room.cnConfig.clueTimerSec, 180);
+  assert.equal(room.cnConfig.guessTimerSec, 180);
+
+  // Invalid values are ignored safely without corrupting valid config
+  assert.equal(mgr.updateConfig(room, hostId, { boardSize: 9, clueCharLimit: 99, clueTimerSec: 45 }).ok, true);
+  assert.equal(room.cnConfig.boardSize, 6);
+  assert.equal(room.cnConfig.clueCharLimit, 40);
+  assert.equal(room.cnConfig.clueTimerSec, 180);
+
+  mgr.destroyRoom(room);
+});
+
+test('14. Frontend VM integration for 6x6/7x7 & Spymaster-only Forbidden Words Drawer', (t) => {
+  function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) set.delete(c);
+          else set.add(c);
+        } else if (force) set.add(c);
+        else set.delete(c);
+      },
+      contains: (c) => set.has(c),
+    };
+  }
+
+  function makeEl(id, tag = 'div', cls = []) {
+    return {
+      id,
+      tagName: tag.toUpperCase(),
+      className: cls.join(' '),
+      classList: makeClassList(cls),
+      style: {},
+      dataset: {},
+      children: [],
+      textContent: '',
+      innerHTML: '',
+      value: '',
+      disabled: false,
+      maxLength: 30,
+      scrollHeight: 100,
+      scrollTop: 0,
+      clientHeight: 100,
+      clientWidth: 400,
+      addEventListener: () => {},
+      appendChild: (c) => c,
+      remove: () => {},
+      focus: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }),
+    };
+  }
+
+  const rootDir = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(rootDir, 'public', 'index.html'), 'utf8');
+  const elements = new Map();
+  for (const m of html.matchAll(/id="([^"]+)"/g)) {
+    const id = m[1];
+    const isView = id.startsWith('view-');
+    elements.set(id, makeEl(id, isView ? 'main' : 'div', isView ? ['view'] : []));
+  }
+
+  const socketHandlers = {};
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval,
+    Date,
+    Math,
+    Array,
+    Object,
+    Set,
+    Map,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Promise,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    document: {
+      getElementById: (id) => elements.get(id) || null,
+      querySelectorAll: (sel) =>
+        sel === 'main.view' ? [...elements.values()].filter((e) => e.tagName === 'MAIN') : [],
+      createElement: (tag) => makeEl('', tag),
+      createElementNS: (_ns, tag) => makeEl('', tag),
+      addEventListener: () => {},
+    },
+    io: () => ({
+      on: (ev, fn) => {
+        socketHandlers[ev] = fn;
+      },
+      emit: () => {},
+    }),
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+
+  for (const rel of [
+    'public/games/registry.js',
+    'public/games/roundTable.js',
+    'public/games/tableFx.js',
+    'public/games/codenamesFx.js',
+    'public/games/codenames.js',
+    'public/client.js',
+  ]) {
+    vm.runInContext(fs.readFileSync(path.join(rootDir, rel), 'utf8'), sandbox, { filename: rel });
+  }
+
+  const { mgr, room, players } = setupCodenamesRoom(t, ['An', 'Binh', 'Chi', 'Dung'], {
+    config: { boardSize: 6, clueCharLimit: 40 },
+  });
+  const hostId = players[0].id;
+  const emitStateTo = (pid) => {
+    socketHandlers['game:state'](mgr.sanitizeStateForPlayer(room, pid));
+  };
+
+  assert.equal(mgr.startGame(room, hostId).ok, true);
+  const startTeam = room.cn.currentTeam;
+  const { spyId, opId } = getTeamSpymasterAndOperative(room, startTeam);
+
+  // Operative does NOT see Forbidden Drawer button
+  emitStateTo(opId);
+  assert.equal(elements.get('cn-board-grid').innerHTML.match(/data-card-index="/g).length, 36);
+  assert.equal(elements.get('cn-board-grid').classList.contains('size-6'), true);
+  assert.equal(elements.get('btn-cn-toggle-forbidden').classList.contains('hidden'), true);
+  assert.equal(elements.get('cn-forbidden-drawer-list').innerHTML, '');
+
+  // Spymaster sees Forbidden Drawer button & all 36 unrevealed cards
+  emitStateTo(spyId);
+  assert.equal(elements.get('btn-cn-toggle-forbidden').classList.contains('hidden'), false);
+  assert.equal(elements.get('cn-forbidden-badge').textContent, '36');
+  assert.equal(elements.get('cn-forbidden-drawer-list').innerHTML.match(/class="cn-forbidden-item /g).length, 36);
+  assert.ok(elements.get('cn-action-dock').innerHTML.includes('maxlength="40"'));
+  assert.ok(elements.get('cn-action-dock').innerHTML.includes('12 từ'));
+
+  // Reveal 1 card -> forbidden count drops from 36 to 35
+  assert.equal(mgr.handleGameEvent(room, spyId, 'cn:giveClue', { word: 'Gợi ý hợp lệ', count: 2 }).ok, true);
+  const ownCard = room.cn.board.find((c) => c.color === startTeam);
+  assert.equal(mgr.handleGameEvent(room, opId, 'cn:revealCard', { cardIndex: ownCard.index }).ok, true);
+  emitStateTo(spyId);
+  assert.equal(elements.get('cn-forbidden-badge').textContent, '35');
+  assert.equal(elements.get('cn-forbidden-drawer-list').innerHTML.match(/class="cn-forbidden-item /g).length, 35);
+
+  // Hit Assassin -> GAME_OVER hides forbidden drawer button & shows dynamic 36-word review
+  const assassin = room.cn.board.find((c) => c.color === CN_CARD_TYPES.ASSASSIN);
+  const cur = getTeamSpymasterAndOperative(room, room.cn.currentTeam);
+  if (room.phase === CN_PHASES.CN_CLUE) {
+    assert.equal(mgr.handleGameEvent(room, cur.spyId, 'cn:giveClue', { word: 'SafeClue', count: 1 }).ok, true);
+  }
+  assert.equal(mgr.handleGameEvent(room, cur.opId, 'cn:revealCard', { cardIndex: assassin.index }).ok, true);
+  emitStateTo(spyId);
+  assert.equal(elements.get('btn-cn-toggle-forbidden').classList.contains('hidden'), true);
+  assert.ok(elements.get('cn-gameover-panel').innerHTML.includes('Ôn tập 36 từ vựng ván này'));
 });

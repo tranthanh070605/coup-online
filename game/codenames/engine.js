@@ -9,8 +9,12 @@ const {
   CN_LANGUAGE_MODES,
   CN_PHASES,
   CN_PHASE_DURATIONS_MS,
+  CN_BOARD_PRESETS,
+  CN_ALLOWED_BOARD_SIZES,
+  CN_ALLOWED_CLUE_CHAR_LIMITS,
   CN_ALLOWED_TIMERS,
   CN_REACTIONS,
+  getBoardPreset,
   createDefaultCNConfig,
   getCardArtUrl,
   syncTeamAssignments,
@@ -146,6 +150,9 @@ function createCodenamesEngine(onStateChange = () => {}, timersOverride = {}) {
       topicsList: getTopicMetadata(),
       levelsList: CN_LEVELS,
       totalWords: getTotalWordCount(),
+      boardPresets: CN_BOARD_PRESETS,
+      allowedBoardSizes: CN_ALLOWED_BOARD_SIZES,
+      allowedClueCharLimits: CN_ALLOWED_CLUE_CHAR_LIMITS,
       allowedTimers: CN_ALLOWED_TIMERS,
       cardArt: CN_CARD_ART,
       validation,
@@ -325,21 +332,24 @@ function createCodenamesEngine(onStateChange = () => {}, timersOverride = {}) {
 
     const startingTeam = determineStartingTeam(validation.redCount, validation.blueCount);
     const secondTeam = otherTeamOf(startingTeam);
+    const preset = getBoardPreset(cfg.boardSize);
 
     const colorDeck = shuffle([
-      ...Array(9).fill(startingTeam),
-      ...Array(8).fill(secondTeam),
-      ...Array(7).fill(CN_CARD_TYPES.NEUTRAL),
-      CN_CARD_TYPES.ASSASSIN,
+      ...Array(preset.firstTeam).fill(startingTeam),
+      ...Array(preset.secondTeam).fill(secondTeam),
+      ...Array(preset.neutral).fill(CN_CARD_TYPES.NEUTRAL),
+      ...Array(preset.assassin).fill(CN_CARD_TYPES.ASSASSIN),
     ]);
 
-    const pickedWords = pickBoardWords(cfg.topics, cfg.level, room.cnUsedWords, 25);
+    const pickedWords = pickBoardWords(cfg.topics, cfg.level, room.cnUsedWords, preset.totalCards);
+    const enMixedCount = Math.ceil(preset.totalCards / 2);
+    const viMixedCount = preset.totalCards - enMixedCount;
     const langSlots =
       cfg.languageMode === CN_LANGUAGE_MODES.MIXED
-        ? shuffle([...Array(13).fill('en'), ...Array(12).fill('vi')])
+        ? shuffle([...Array(enMixedCount).fill('en'), ...Array(viMixedCount).fill('vi')])
         : cfg.languageMode === CN_LANGUAGE_MODES.VI
-          ? Array(25).fill('vi')
-          : Array(25).fill('en');
+          ? Array(preset.totalCards).fill('vi')
+          : Array(preset.totalCards).fill('en');
 
     const artCounters = {
       [CN_CARD_TYPES.RED]: 0,
@@ -373,8 +383,8 @@ function createCodenamesEngine(onStateChange = () => {}, timersOverride = {}) {
       };
     });
 
-    const redTotal = startingTeam === CN_TEAMS.RED ? 9 : 8;
-    const blueTotal = startingTeam === CN_TEAMS.BLUE ? 9 : 8;
+    const redTotal = startingTeam === CN_TEAMS.RED ? preset.firstTeam : preset.secondTeam;
+    const blueTotal = startingTeam === CN_TEAMS.BLUE ? preset.firstTeam : preset.secondTeam;
 
     room.cn = {
       _stepSeq: 0,
@@ -384,6 +394,10 @@ function createCodenamesEngine(onStateChange = () => {}, timersOverride = {}) {
       _fxSeq: Number.isInteger(room._cnFxSeq) ? room._cnFxSeq : 0,
       fxEvents: [],
       configSnapshot: {
+        boardSize: preset.size,
+        totalCards: preset.totalCards,
+        assassinCount: preset.assassin,
+        clueCharLimit: cfg.clueCharLimit || 30,
         languageMode: cfg.languageMode,
         meaningAssist: cfg.meaningAssist,
         topics: cfg.topics.slice(),
@@ -424,11 +438,14 @@ function createCodenamesEngine(onStateChange = () => {}, timersOverride = {}) {
 
     pushLog(
       room,
-      `🔤 Ván Codenames bắt đầu! ${teamNameVi(startingTeam)} đi trước (cần tìm 9 từ).`,
+      `🔤 Ván Codenames ${preset.size}×${preset.size} bắt đầu! ${teamNameVi(startingTeam)} đi trước (tìm ${preset.firstTeam} từ • ${preset.assassin} Sát thủ).`,
       'start',
     );
     emitFx(room, 'CN_GAME_START', {
       startingTeam,
+      firstTarget: preset.firstTeam,
+      boardSize: preset.size,
+      assassinCount: preset.assassin,
       languageMode: cfg.languageMode,
       level: cfg.level,
     });
@@ -446,11 +463,14 @@ function createCodenamesEngine(onStateChange = () => {}, timersOverride = {}) {
       return { ok: false, error: 'Chỉ Đội trưởng của đội đang đi lượt mới được ra gợi ý.' };
     }
 
-    const wordCheck = validateClueWord(payload.word, cn.board);
+    const wordCheck = validateClueWord(payload.word, cn.board, {
+      maxChars: cn.configSnapshot?.clueCharLimit,
+    });
     if (!wordCheck.ok) {
       return { ok: false, error: wordCheck.error };
     }
 
+    const maxCount = getBoardPreset(cn.configSnapshot?.boardSize).firstTeam;
     const rawCount = payload.count;
     let parsedCount = null;
     let isUnlimited = false;
@@ -468,8 +488,8 @@ function createCodenamesEngine(onStateChange = () => {}, timersOverride = {}) {
       guessesAllowed = null;
     } else {
       const n = Number(rawCount);
-      if (!Number.isInteger(n) || n < 0 || n > 9) {
-        return { ok: false, error: 'Số lượng từ gợi ý phải từ 0 đến 9 hoặc ∞.' };
+      if (!Number.isInteger(n) || n < 0 || n > maxCount) {
+        return { ok: false, error: `Số lượng từ gợi ý phải từ 0 đến ${maxCount} hoặc ∞.` };
       }
       parsedCount = n;
       if (n === 0) {

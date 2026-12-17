@@ -55,8 +55,23 @@ const CN_PHASE_DURATIONS_MS = {
   CN_GUESS: 90000,
 };
 
-const CN_ALLOWED_TIMERS = [0, 60, 90, 120];
+const CN_BOARD_PRESETS = {
+  5: { size: 5, totalCards: 25, firstTeam: 9, secondTeam: 8, neutral: 7, assassin: 1 },
+  6: { size: 6, totalCards: 36, firstTeam: 12, secondTeam: 11, neutral: 11, assassin: 2 },
+  7: { size: 7, totalCards: 49, firstTeam: 15, secondTeam: 14, neutral: 18, assassin: 2 },
+};
+const CN_ALLOWED_BOARD_SIZES = [5, 6, 7];
+const CN_ALLOWED_CLUE_CHAR_LIMITS = [20, 30, 40];
+const CN_ALLOWED_TIMERS = [0, 60, 90, 120, 180];
 const CN_REACTIONS = ['NICE', 'THINK', 'SCARED'];
+
+function getBoardPreset(boardSize) {
+  return CN_BOARD_PRESETS[Number(boardSize)] || CN_BOARD_PRESETS[5];
+}
+
+function cleanClueText(rawWord) {
+  return String(rawWord || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+}
 
 const VI_CLASSIFIER_STOPWORDS = new Set([
   'con',
@@ -75,6 +90,8 @@ const VI_CLASSIFIER_STOPWORDS = new Set([
 
 function createDefaultCNConfig() {
   return {
+    boardSize: 5,
+    clueCharLimit: 30,
     languageMode: CN_LANGUAGE_MODES.BILINGUAL,
     meaningAssist: CN_MEANING_ASSISTS.SHOW,
     topics: ['all'],
@@ -220,11 +237,12 @@ function validateCNConfig(playerCount, config, players = []) {
     };
   }
 
-  let balanceNote = `${redCount}v${blueCount} cân bằng — đội đi trước tìm 9 từ, đội sau 8 từ.`;
+  const preset = getBoardPreset(config && config.boardSize);
+  let balanceNote = `Bàn ${preset.size}×${preset.size} (${redCount}v${blueCount}) cân bằng — đội đi trước tìm ${preset.firstTeam} từ, đội sau ${preset.secondTeam} từ (${preset.assassin} Sát thủ).`;
   if (redCount !== blueCount) {
     const bigger = redCount > blueCount ? 'Đội Đỏ' : 'Đội Xanh';
     const smaller = redCount > blueCount ? 'Đội Xanh' : 'Đội Đỏ';
-    balanceNote = `Sĩ số lẻ (${redCount}v${blueCount}): ${bigger} đi trước tìm 9 từ, ${smaller} đi sau chỉ cần tìm 8 từ!`;
+    balanceNote = `Bàn ${preset.size}×${preset.size} • Sĩ số lẻ (${redCount}v${blueCount}): ${bigger} đi trước tìm ${preset.firstTeam} từ, ${smaller} đi sau tìm ${preset.secondTeam} từ (${preset.assassin} Sát thủ)!`;
   }
 
   return {
@@ -235,84 +253,207 @@ function validateCNConfig(playerCount, config, players = []) {
   };
 }
 
-function validateClueWord(rawWord, board = []) {
-  const trimmed = String(rawWord || '').trim().replace(/\s+/g, ' ');
-  if (!trimmed) {
-    return { ok: false, error: 'Vui lòng nhập từ gợi ý.' };
+function extractForbiddenTerms(card) {
+  if (!card) {
+    return { en: '', enNorm: '', vi: '', viNorm: '', viKeywords: [], displayTerms: [] };
   }
-  if (trimmed.length > 28) {
-    return { ok: false, error: 'Từ gợi ý tối đa 28 ký tự.' };
-  }
-  const rawTokens = trimmed.split(' ').filter(Boolean);
-  if (rawTokens.length > 3) {
-    return { ok: false, error: 'Gợi ý tối đa 3 từ (1 từ tiếng Anh hoặc 1 cụm ngắn tiếng Việt).' };
+  const en = String(card.en || '').normalize('NFC').trim();
+  const vi = String(card.vi || '').normalize('NFC').trim();
+  const enNorm = normalizeText(en);
+  const viNorm = normalizeText(vi);
+  const viRawTokens = vi
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const viKeywords = [];
+  if (viRawTokens.length === 1) {
+    const nt = normalizeText(viRawTokens[0]);
+    if (nt.length >= 2) {
+      viKeywords.push(viRawTokens[0]);
+    }
+  } else {
+    for (const rawTok of viRawTokens) {
+      const nt = normalizeText(rawTok);
+      if (nt.length >= 3 && !VI_CLASSIFIER_STOPWORDS.has(nt)) {
+        viKeywords.push(rawTok);
+      }
+    }
   }
 
-  const clueNorm = normalizeText(trimmed);
+  const displayTerms = [];
+  const seen = new Set();
+  const pushTerm = (term) => {
+    const clean = String(term || '').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    displayTerms.push(clean);
+  };
+
+  pushTerm(en);
+  pushTerm(vi);
+  for (const kw of viKeywords) {
+    pushTerm(kw);
+  }
+
+  return {
+    en,
+    enNorm,
+    vi,
+    viNorm,
+    viKeywords,
+    displayTerms,
+  };
+}
+
+function validateClueWord(rawWord, board = [], options = {}) {
+  const clean = cleanClueText(rawWord);
+  if (!clean) {
+    return { ok: false, code: 'EMPTY', error: 'Vui lòng nhập từ gợi ý.' };
+  }
+  const optLimit = Number(options && options.maxChars);
+  const maxChars = CN_ALLOWED_CLUE_CHAR_LIMITS.includes(optLimit) ? optLimit : 30;
+  if (clean.length > maxChars) {
+    return {
+      ok: false,
+      code: 'TOO_LONG',
+      error: `Từ gợi ý tối đa ${maxChars} ký tự (hiện có ${clean.length}).`,
+    };
+  }
+
+  const clueNorm = normalizeText(clean);
   if (!clueNorm) {
-    return { ok: false, error: 'Từ gợi ý không hợp lệ.' };
+    return { ok: false, code: 'INVALID', error: 'Từ gợi ý không hợp lệ.' };
   }
   const clueTokens = clueNorm.split(' ').filter(Boolean);
+  const clueLowerTokens = clean
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const failCard = (card, matchedTerm, error) => ({
+    ok: false,
+    code: 'FORBIDDEN_CARD',
+    error,
+    matchedCard: {
+      index: card.index,
+      en: card.en,
+      vi: card.vi || '',
+      color: card.color || null,
+    },
+    matchedTerm,
+  });
 
   for (const card of board) {
     if (!card || card.revealed) continue;
     const enNorm = normalizeText(card.en);
     const viNorm = normalizeText(card.vi);
 
-    if (clueNorm === enNorm || clueNorm === viNorm) {
-      return {
-        ok: false,
-        error: `Từ gợi ý "${trimmed}" trùng với một thẻ chưa lật trên bàn!`,
-      };
+    // Rule A: Trùng nguyên thẻ
+    if (enNorm && clueNorm === enNorm) {
+      return failCard(card, card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.en}] chưa lật trên bàn!`);
+    }
+    if (viNorm && clueNorm === viNorm) {
+      return failCard(card, card.vi || card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.vi}] chưa lật trên bàn!`);
     }
 
-    // Kiểm tra trùng gốc từ / tiền tố-hậu tố lộ liễu với thẻ tiếng Anh
-    if (enNorm.length >= 3 && clueNorm.length >= 3) {
-      if (enNorm.includes(clueNorm) || clueNorm.includes(enNorm)) {
-        return {
-          ok: false,
-          error: `Từ gợi ý "${trimmed}" chứa hoặc trùng gốc từ tiếng Anh đang úp trên bàn!`,
-        };
-      }
-    }
-    for (const ct of clueTokens) {
-      if (ct.length >= 3 && enNorm.length >= 3 && (enNorm.includes(ct) || ct.includes(enNorm))) {
-        return {
-          ok: false,
-          error: `Từ gợi ý "${trimmed}" quá giống một từ tiếng Anh đang úp trên bàn!`,
-        };
+    // Rule B: Khớp từ tiếng Anh / biến thể ghép (không chặn oan từ Việt ngắn nằm lọt giữa từ Anh)
+    if (enNorm) {
+      for (const ct of clueTokens) {
+        if (ct === enNorm) {
+          return failCard(card, card.en, `Từ gợi ý "${clean}" trùng với từ tiếng Anh [${card.en}] đang úp trên bàn!`);
+        }
+        if (enNorm.length >= 3 && ct.includes(enNorm)) {
+          return failCard(
+            card,
+            card.en,
+            `Từ gợi ý "${clean}" chứa gốc từ tiếng Anh [${card.en}] đang úp trên bàn!`,
+          );
+        }
+        if (ct.length >= 4 && enNorm.startsWith(ct) && enNorm.length - ct.length <= 3) {
+          return failCard(
+            card,
+            card.en,
+            `Từ gợi ý "${clean}" quá giống gốc từ tiếng Anh [${card.en}] đang úp trên bàn!`,
+          );
+        }
       }
     }
 
-    // Kiểm tra trùng cụm tiếng Việt hoặc từ khóa chính của thẻ tiếng Việt chưa lật
-    if (viNorm.length >= 3 && clueNorm.length >= 3) {
-      if (viNorm.includes(clueNorm) || clueNorm.includes(viNorm)) {
-        return {
-          ok: false,
-          error: `Từ gợi ý "${trimmed}" trùng với nghĩa tiếng Việt của thẻ chưa lật!`,
-        };
-      }
+    // Rule C: Khớp cụm nghĩa tiếng Việt & từ khóa tiếng Việt của thẻ chưa lật
+    if (viNorm.length >= 3 && clueNorm.includes(viNorm)) {
+      return failCard(
+        card,
+        card.vi || card.en,
+        `Từ gợi ý "${clean}" trùng nghĩa tiếng Việt [${card.vi}] của thẻ chưa lật!`,
+      );
     }
-    const viTokens = viNorm.split(' ').filter(Boolean);
-    for (const ct of clueTokens) {
-      if (ct.length < 3 || VI_CLASSIFIER_STOPWORDS.has(ct)) continue;
-      for (const vt of viTokens) {
+
+    const viRawTokens = String(card.vi || '')
+      .normalize('NFC')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const viTokens = viRawTokens.map((t) => normalizeText(t)).filter(Boolean);
+
+    if (viTokens.length === 1) {
+      const singleNorm = viTokens[0];
+      const singleLower = viRawTokens[0].toLowerCase();
+      if (singleNorm.length >= 3 && clueTokens.includes(singleNorm)) {
+        return failCard(
+          card,
+          card.vi || card.en,
+          `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt [${card.vi}] trên thẻ chưa lật!`,
+        );
+      }
+      if (singleNorm.length === 2 && clueLowerTokens.includes(singleLower)) {
+        return failCard(
+          card,
+          card.vi || card.en,
+          `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt [${card.vi}] trên thẻ chưa lật!`,
+        );
+      }
+    } else if (viTokens.length > 1) {
+      for (let i = 0; i < viTokens.length; i += 1) {
+        const vt = viTokens[i];
+        const rawVt = viRawTokens[i] || vt;
         if (vt.length < 3 || VI_CLASSIFIER_STOPWORDS.has(vt)) continue;
-        if (vt === ct || (vt.length >= 4 && ct.length >= 4 && (vt.includes(ct) || ct.includes(vt)))) {
-          return {
-            ok: false,
-            error: `Từ gợi ý "${trimmed}" trùng từ khóa tiếng Việt trên thẻ chưa lật!`,
-          };
+        for (const ct of clueTokens) {
+          if (ct.length < 3 || VI_CLASSIFIER_STOPWORDS.has(ct)) continue;
+          if (ct === vt) {
+            return failCard(
+              card,
+              rawVt,
+              `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt "${rawVt}" của thẻ [${card.en} • ${card.vi}] chưa lật!`,
+            );
+          }
         }
       }
     }
   }
 
-  return { ok: true, cleanWord: trimmed };
+  return { ok: true, cleanWord: clean, charCount: clean.length, maxChars };
 }
 
 function sanitizeConfigPatch(currentConfig, patch = {}) {
   const next = { ...currentConfig };
+  if (patch.boardSize !== undefined) {
+    const size = Number(patch.boardSize);
+    if (CN_ALLOWED_BOARD_SIZES.includes(size)) {
+      next.boardSize = size;
+    }
+  }
+  if (patch.clueCharLimit !== undefined) {
+    const limit = Number(patch.clueCharLimit);
+    if (CN_ALLOWED_CLUE_CHAR_LIMITS.includes(limit)) {
+      next.clueCharLimit = limit;
+    }
+  }
   if (
     patch.languageMode &&
     Object.values(CN_LANGUAGE_MODES).includes(patch.languageMode)
@@ -364,14 +505,21 @@ module.exports = {
   CN_MEANING_ASSISTS,
   CN_PHASES,
   CN_PHASE_DURATIONS_MS,
+  CN_BOARD_PRESETS,
+  CN_ALLOWED_BOARD_SIZES,
+  CN_ALLOWED_CLUE_CHAR_LIMITS,
   CN_ALLOWED_TIMERS,
   CN_REACTIONS,
+  VI_CLASSIFIER_STOPWORDS,
+  getBoardPreset,
+  cleanClueText,
   createDefaultCNConfig,
   getCardArtUrl,
   syncTeamAssignments,
   randomizeTeamAssignments,
   determineStartingTeam,
   validateCNConfig,
+  extractForbiddenTerms,
   validateClueWord,
   sanitizeConfigPatch,
 };

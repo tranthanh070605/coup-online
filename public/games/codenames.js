@@ -9,6 +9,230 @@
     CN_GUESS: 90000,
   };
 
+  const CN_BOARD_PRESETS = {
+    5: { size: 5, totalCards: 25, firstTeam: 9, secondTeam: 8, neutral: 7, assassin: 1 },
+    6: { size: 6, totalCards: 36, firstTeam: 12, secondTeam: 11, neutral: 11, assassin: 2 },
+    7: { size: 7, totalCards: 49, firstTeam: 15, secondTeam: 14, neutral: 18, assassin: 2 },
+  };
+  const CN_ALLOWED_CLUE_CHAR_LIMITS = [20, 30, 40];
+  const VI_CLASSIFIER_STOPWORDS = new Set([
+    'con',
+    'cai',
+    'qua',
+    'chiec',
+    'ngon',
+    'cay',
+    'nguoi',
+    'mau',
+    'su',
+    'dieu',
+    'mon',
+    'khu',
+  ]);
+
+  function getBoardPreset(boardSize) {
+    return CN_BOARD_PRESETS[Number(boardSize)] || CN_BOARD_PRESETS[5];
+  }
+
+  function normalizeText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/đ/g, 'd')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function cleanClueText(rawWord) {
+    return String(rawWord || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  }
+
+  function extractForbiddenTerms(card) {
+    if (!card) {
+      return { en: '', enNorm: '', vi: '', viNorm: '', viKeywords: [], displayTerms: [] };
+    }
+    const en = String(card.en || '').normalize('NFC').trim();
+    const vi = String(card.vi || '').normalize('NFC').trim();
+    const enNorm = normalizeText(en);
+    const viNorm = normalizeText(vi);
+    const viRawTokens = vi
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+
+    const viKeywords = [];
+    if (viRawTokens.length === 1) {
+      const nt = normalizeText(viRawTokens[0]);
+      if (nt.length >= 2) {
+        viKeywords.push(viRawTokens[0]);
+      }
+    } else {
+      for (const rawTok of viRawTokens) {
+        const nt = normalizeText(rawTok);
+        if (nt.length >= 3 && !VI_CLASSIFIER_STOPWORDS.has(nt)) {
+          viKeywords.push(rawTok);
+        }
+      }
+    }
+
+    const displayTerms = [];
+    const seen = new Set();
+    const pushTerm = (term) => {
+      const clean = String(term || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      displayTerms.push(clean);
+    };
+
+    pushTerm(en);
+    pushTerm(vi);
+    for (const kw of viKeywords) {
+      pushTerm(kw);
+    }
+
+    return {
+      en,
+      enNorm,
+      vi,
+      viNorm,
+      viKeywords,
+      displayTerms,
+    };
+  }
+
+  function validateClueWordClient(rawWord, board = [], options = {}) {
+    const clean = cleanClueText(rawWord);
+    if (!clean) {
+      return { ok: false, code: 'EMPTY', error: 'Vui lòng nhập từ gợi ý.' };
+    }
+    const optLimit = Number(options && options.maxChars);
+    const maxChars = CN_ALLOWED_CLUE_CHAR_LIMITS.includes(optLimit) ? optLimit : 30;
+    if (clean.length > maxChars) {
+      return {
+        ok: false,
+        code: 'TOO_LONG',
+        error: `Từ gợi ý tối đa ${maxChars} ký tự (hiện có ${clean.length}).`,
+      };
+    }
+
+    const clueNorm = normalizeText(clean);
+    if (!clueNorm) {
+      return { ok: false, code: 'INVALID', error: 'Từ gợi ý không hợp lệ.' };
+    }
+    const clueTokens = clueNorm.split(' ').filter(Boolean);
+    const clueLowerTokens = clean
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+
+    const failCard = (card, matchedTerm, error) => ({
+      ok: false,
+      code: 'FORBIDDEN_CARD',
+      error,
+      matchedCard: {
+        index: card.index,
+        en: card.en,
+        vi: card.vi || '',
+        color: card.color || null,
+      },
+      matchedTerm,
+    });
+
+    for (const card of board) {
+      if (!card || card.revealed) continue;
+      const enNorm = normalizeText(card.en);
+      const viNorm = normalizeText(card.vi);
+
+      if (enNorm && clueNorm === enNorm) {
+        return failCard(card, card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.en}] chưa lật trên bàn!`);
+      }
+      if (viNorm && clueNorm === viNorm) {
+        return failCard(card, card.vi || card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.vi}] chưa lật trên bàn!`);
+      }
+
+      if (enNorm) {
+        for (const ct of clueTokens) {
+          if (ct === enNorm) {
+            return failCard(card, card.en, `Từ gợi ý "${clean}" trùng với từ tiếng Anh [${card.en}] đang úp trên bàn!`);
+          }
+          if (enNorm.length >= 3 && ct.includes(enNorm)) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" chứa gốc từ tiếng Anh [${card.en}] đang úp trên bàn!`,
+            );
+          }
+          if (ct.length >= 4 && enNorm.startsWith(ct) && enNorm.length - ct.length <= 3) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" quá giống gốc từ tiếng Anh [${card.en}] đang úp trên bàn!`,
+            );
+          }
+        }
+      }
+
+      if (viNorm.length >= 3 && clueNorm.includes(viNorm)) {
+        return failCard(
+          card,
+          card.vi || card.en,
+          `Từ gợi ý "${clean}" trùng nghĩa tiếng Việt [${card.vi}] của thẻ chưa lật!`,
+        );
+      }
+
+      const viRawTokens = String(card.vi || '')
+        .normalize('NFC')
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      const viTokens = viRawTokens.map((t) => normalizeText(t)).filter(Boolean);
+
+      if (viTokens.length === 1) {
+        const singleNorm = viTokens[0];
+        const singleLower = viRawTokens[0].toLowerCase();
+        if (singleNorm.length >= 3 && clueTokens.includes(singleNorm)) {
+          return failCard(
+            card,
+            card.vi || card.en,
+            `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt [${card.vi}] trên thẻ chưa lật!`,
+          );
+        }
+        if (singleNorm.length === 2 && clueLowerTokens.includes(singleLower)) {
+          return failCard(
+            card,
+            card.vi || card.en,
+            `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt [${card.vi}] trên thẻ chưa lật!`,
+          );
+        }
+      } else if (viTokens.length > 1) {
+        for (let i = 0; i < viTokens.length; i += 1) {
+          const vt = viTokens[i];
+          const rawVt = viRawTokens[i] || vt;
+          if (vt.length < 3 || VI_CLASSIFIER_STOPWORDS.has(vt)) continue;
+          for (const ct of clueTokens) {
+            if (ct.length < 3 || VI_CLASSIFIER_STOPWORDS.has(ct)) continue;
+            if (ct === vt) {
+              return failCard(
+                card,
+                rawVt,
+                `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt "${rawVt}" của thẻ [${card.en} • ${card.vi}] chưa lật!`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    return { ok: true, cleanWord: clean, charCount: clean.length, maxChars };
+  }
+
   const CARD_ART_MAP = {
     RED: '/assets/codenames/red-agent-1.webp',
     BLUE: '/assets/codenames/blue-agent-1.webp',
@@ -34,6 +258,11 @@
   let chatOpen = false;
   let logsOpen = false;
   let vocabOpen = false;
+  let forbiddenOpen = false;
+  let forbiddenFilter = 'all'; // 'all' | 'RED' | 'BLUE' | 'NEUTRAL' | 'ASSASSIN'
+  let draftClueText = '';
+  let draftClueCount = '2';
+  let lastClueTurnKey = '';
   let lastSeenChatSeq = 0;
   let lastSeenLogSeq = 0;
   let lastDockSignature = '';
@@ -42,10 +271,13 @@
 
   const el = {
     // Lobby
+    cfgBoardSizeGroup: document.getElementById('cn-cfg-boardsize-group'),
+    cfgClueLimitGroup: document.getElementById('cn-cfg-cluelimit-group'),
     cfgLangModeGroup: document.getElementById('cn-cfg-langmode-group'),
     cfgAssistGroup: document.getElementById('cn-cfg-assist-group'),
     cfgLevelGroup: document.getElementById('cn-cfg-level-group'),
     cfgTopicsSummary: document.getElementById('cn-cfg-topics-summary'),
+    cfgTopicsHint: document.getElementById('cn-cfg-topics-hint'),
     btnTopicsAll: document.getElementById('cn-btn-topics-all'),
     cfgTopicsGrid: document.getElementById('cn-cfg-topics-grid'),
     cfgClueTimerGroup: document.getElementById('cn-cfg-cluetimer-group'),
@@ -55,11 +287,14 @@
     lobbyTeams: document.getElementById('cn-lobby-teams'),
 
     // Stage
+    viewRoot: document.getElementById('view-codenames'),
     stageShell: document.getElementById('cn-stage-shell'),
     roomCode: document.getElementById('cn-room-code'),
     modePill: document.getElementById('cn-mode-pill'),
     timerPill: document.getElementById('cn-timer-pill'),
     timerBar: document.getElementById('cn-timer-bar'),
+    btnToggleForbidden: document.getElementById('btn-cn-toggle-forbidden'),
+    forbiddenBadge: document.getElementById('cn-forbidden-badge'),
     btnToggleVocab: document.getElementById('btn-cn-toggle-vocab'),
     btnToggleChat: document.getElementById('btn-cn-toggle-chat'),
     chatBadge: document.getElementById('cn-chat-badge'),
@@ -82,6 +317,7 @@
 
     rosterRed: document.getElementById('cn-roster-red'),
     rosterBlue: document.getElementById('cn-roster-blue'),
+    boardScrollHint: document.getElementById('cn-board-scroll-hint'),
     boardGrid: document.getElementById('cn-board-grid'),
     actionDock: document.getElementById('cn-action-dock'),
     gameoverPanel: document.getElementById('cn-gameover-panel'),
@@ -105,6 +341,15 @@
     btnCloseVocab: document.getElementById('btn-cn-close-vocab'),
     vocabDrawerSummary: document.getElementById('cn-vocab-drawer-summary'),
     vocabDrawerList: document.getElementById('cn-vocab-drawer-list'),
+
+    forbiddenDrawer: document.getElementById('cn-forbidden-drawer'),
+    btnCloseForbidden: document.getElementById('btn-cn-close-forbidden'),
+    forbiddenDrawerSummary: document.getElementById('cn-forbidden-drawer-summary'),
+    forbiddenTestInput: document.getElementById('cn-forbidden-test-input'),
+    forbiddenTestCounter: document.getElementById('cn-forbidden-test-counter'),
+    forbiddenTestResult: document.getElementById('cn-forbidden-test-result'),
+    forbiddenFilterGroup: document.getElementById('cn-forbidden-filter-group'),
+    forbiddenDrawerList: document.getElementById('cn-forbidden-drawer-list'),
   };
 
   function speakEnglish(word) {
@@ -161,7 +406,24 @@
   function renderLobby(state, isHost) {
     const cfg = state.lobbyConfigs?.codenames || {};
     const assignments = cfg.assignments || {};
+    const preset = getBoardPreset(cfg.boardSize);
 
+    if (el.cfgBoardSizeGroup) {
+      el.cfgBoardSizeGroup.querySelectorAll('button[data-cnboardsize]').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.cnboardsize) === preset.size);
+        btn.disabled = !isHost;
+      });
+    }
+    if (el.cfgClueLimitGroup) {
+      const activeLimit = Number(cfg.clueCharLimit || 30);
+      el.cfgClueLimitGroup.querySelectorAll('button[data-cncluelimit]').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.cncluelimit) === activeLimit);
+        btn.disabled = !isHost;
+      });
+    }
+    if (el.cfgTopicsHint) {
+      el.cfgTopicsHint.textContent = `Hệ thống tự random ${preset.totalCards} từ (${preset.size}×${preset.size}) không trùng ván trước.`;
+    }
     if (el.cfgLangModeGroup) {
       el.cfgLangModeGroup.querySelectorAll('button[data-cnlang]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.cnlang === (cfg.languageMode || 'bilingual'));
@@ -499,6 +761,83 @@
       .join('');
   }
 
+  function updateClueLiveFeedback(state) {
+    const wordInput = document.getElementById('cn-clue-word-input');
+    const counterEl = document.getElementById('cn-clue-char-counter');
+    const feedbackEl = document.getElementById('cn-clue-live-feedback');
+    const submitBtn = document.getElementById('cn-clue-submit-btn');
+    if (!wordInput) return;
+
+    const maxChars = Number(state?.config?.clueCharLimit || 30);
+    const clean = cleanClueText(wordInput.value);
+    const len = clean.length;
+
+    if (counterEl) {
+      counterEl.textContent = `${len}/${maxChars}`;
+      counterEl.classList.toggle('near', len >= maxChars - 4 && len <= maxChars);
+      counterEl.classList.toggle('over', len > maxChars);
+    }
+
+    if (!clean) {
+      if (feedbackEl) {
+        feedbackEl.className = 'cn-clue-live-status';
+        feedbackEl.innerHTML = `<span class="hint">Tối đa ${maxChars} ký tự (tính cả dấu &amp; khoảng trắng). Tự động kiểm tra từ bị cấm khi gõ.</span>`;
+      }
+      if (submitBtn) submitBtn.disabled = false;
+      return;
+    }
+
+    const check = validateClueWordClient(wordInput.value, state?.board || [], { maxChars });
+    if (check.ok) {
+      if (feedbackEl) {
+        feedbackEl.className = 'cn-clue-live-status ok';
+        feedbackEl.innerHTML = `✅ Hợp lệ (${check.charCount}/${maxChars} ký tự) — sẵn sàng gửi gợi ý!`;
+      }
+      if (submitBtn) submitBtn.disabled = false;
+    } else {
+      const cardInfo = check.matchedCard
+        ? ` — trùng thẻ <strong>${escapeHtml(check.matchedCard.en)}</strong> (${escapeHtml(check.matchedCard.vi)})`
+        : '';
+      if (feedbackEl) {
+        feedbackEl.className = 'cn-clue-live-status error';
+        feedbackEl.innerHTML = `
+          <span>⚠️ ${escapeHtml(check.error)}${cardInfo}</span>
+          <button type="button" class="btn btn-xs btn-secondary" data-cnopenforbidden>🚫 Xem từ bị cấm</button>
+        `;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+    }
+  }
+
+  function updateForbiddenTestFeedback(state) {
+    if (!el.forbiddenTestInput || !el.forbiddenTestResult) return;
+    const maxChars = Number(state?.config?.clueCharLimit || 30);
+    el.forbiddenTestInput.maxLength = maxChars;
+    const clean = cleanClueText(el.forbiddenTestInput.value);
+    const len = clean.length;
+
+    if (el.forbiddenTestCounter) {
+      el.forbiddenTestCounter.textContent = `${len}/${maxChars}`;
+      el.forbiddenTestCounter.classList.toggle('near', len >= maxChars - 4 && len <= maxChars);
+      el.forbiddenTestCounter.classList.toggle('over', len > maxChars);
+    }
+
+    if (!clean) {
+      el.forbiddenTestResult.className = 'cn-clue-live-status';
+      el.forbiddenTestResult.innerHTML = `<span class="hint">Nhập thử gợi ý (≤ ${maxChars} ký tự) để kiểm tra trước khi đến lượt.</span>`;
+      return;
+    }
+
+    const check = validateClueWordClient(el.forbiddenTestInput.value, state?.board || [], { maxChars });
+    if (check.ok) {
+      el.forbiddenTestResult.className = 'cn-clue-live-status ok';
+      el.forbiddenTestResult.textContent = `✅ "${check.cleanWord}" hợp lệ (${check.charCount}/${maxChars} ký tự)!`;
+    } else {
+      el.forbiddenTestResult.className = 'cn-clue-live-status error';
+      el.forbiddenTestResult.textContent = `⚠️ ${check.error}`;
+    }
+  }
+
   function renderActionDock(state) {
     if (!el.actionDock) return;
     if (state.phase === 'GAME_OVER') {
@@ -510,40 +849,55 @@
     const isMyTeam = state.myTeam === state.currentTeam;
     const isSpymaster = state.myRole === 'SPYMASTER';
     const isOperative = state.myRole === 'OPERATIVE';
+    const preset = getBoardPreset(state.config?.boardSize || Math.round(Math.sqrt((state.board || []).length || 25)));
+    const maxCount = preset.firstTeam;
+    const clueLimit = Number(state.config?.clueCharLimit || 30);
 
     if (state.phase === 'CN_CLUE') {
-      const dockSig = `CLUE:${state.turnNumber}:${state.currentTeam}:${state.myPlayerId}:${isMyTeam}:${isSpymaster}`;
+      const turnKey = `${state.code || ''}:${state.turnNumber || 1}:${state.currentTeam || ''}`;
+      if (turnKey !== lastClueTurnKey) {
+        lastClueTurnKey = turnKey;
+        draftClueText = '';
+        draftClueCount = '2';
+      }
+
+      const dockSig = `CLUE:${state.turnNumber}:${state.currentTeam}:${state.myPlayerId}:${isMyTeam}:${isSpymaster}:${maxCount}:${clueLimit}`;
       if (dockSig === lastDockSignature && el.actionDock.querySelector('#cn-clue-form')) {
+        updateClueLiveFeedback(state);
         return;
       }
       lastDockSignature = dockSig;
 
       if (isMyTeam && isSpymaster) {
+        const countOptions = [];
+        for (let i = 1; i <= maxCount; i += 1) {
+          countOptions.push(
+            `<option value="${i}"${String(draftClueCount) === String(i) ? ' selected' : ''}>${i} từ</option>`,
+          );
+        }
+        countOptions.push(`<option value="0"${String(draftClueCount) === '0' ? ' selected' : ''}>0 (Mở tự do)</option>`);
+        countOptions.push(`<option value="INFINITY"${String(draftClueCount) === 'INFINITY' ? ' selected' : ''}>∞ (Không giới hạn)</option>`);
+
         el.actionDock.innerHTML = `
-          <div class="hint" style="width:100%;">🎙️ Chơi gọi voice? Đội trưởng giữ im lặng &amp; chỉ gửi <strong>[Từ khóa + Số]</strong> bên dưới.</div>
+          <div class="hint" style="width:100%;">🎙️ Chơi gọi voice? Đội trưởng giữ im lặng &amp; chỉ gửi <strong>[Words + Số]</strong> bên dưới (tối đa ${clueLimit} ký tự).</div>
           <form id="cn-clue-form" class="cn-clue-form">
-            <input id="cn-clue-word-input" class="cn-clue-input" type="text" maxlength="28" placeholder="Nhập 1 từ gợi ý (Anh hoặc Việt)..." autocomplete="off" />
+            <div class="cn-clue-input-wrap">
+              <input id="cn-clue-word-input" class="cn-clue-input" type="text" maxlength="${clueLimit}" value="${escapeHtml(draftClueText)}" placeholder="Nhập từ/cụm gợi ý (≤ ${clueLimit} ký tự)..." autocomplete="off" />
+              <span id="cn-clue-char-counter" class="cn-clue-char-counter">0/${clueLimit}</span>
+            </div>
             <select id="cn-clue-count-select" class="cn-clue-select" aria-label="Số từ liên quan">
-              <option value="1">1 từ</option>
-              <option value="2" selected>2 từ</option>
-              <option value="3">3 từ</option>
-              <option value="4">4 từ</option>
-              <option value="5">5 từ</option>
-              <option value="6">6 từ</option>
-              <option value="7">7 từ</option>
-              <option value="8">8 từ</option>
-              <option value="9">9 từ</option>
-              <option value="0">0 (Mở tự do)</option>
-              <option value="INFINITY">∞ (Không giới hạn)</option>
+              ${countOptions.join('')}
             </select>
-            <button type="submit" class="btn btn-primary">🧭 Gửi gợi ý</button>
+            <button type="submit" id="cn-clue-submit-btn" class="btn btn-primary">🧭 Gửi gợi ý</button>
           </form>
+          <div id="cn-clue-live-feedback" class="cn-clue-live-status"></div>
         `;
+        updateClueLiveFeedback(state);
       } else {
         el.actionDock.innerHTML = `
           <div class="cn-guess-bar">
             <span>⏳ Đang chờ <strong>Đội trưởng ${escapeHtml(teamLabel(state.currentTeam))}</strong> nghĩ gợi ý...</span>
-            <span class="hint">${isSpymaster ? 'Hãy tranh thủ quan sát bản đồ màu của bàn!' : 'Chờ gợi ý rồi thảo luận cùng đồng đội nhé.'}</span>
+            <span class="hint">${isSpymaster ? 'Có thể mở 🚫 Từ bị cấm ở góc trên để thử gợi ý trước!' : 'Chờ gợi ý rồi thảo luận cùng đồng đội nhé.'}</span>
           </div>
         `;
       }
@@ -645,6 +999,8 @@
           ? 'Đối thủ lật nhầm thẻ cuối cùng giúp đội thắng!'
           : 'Đã tìm ra toàn bộ điệp viên của mình!';
 
+    const totalCards = (state.board || []).length || 25;
+
     el.gameoverPanel.innerHTML = `
       <div class="cn-gameover-hero">
         <div class="cn-gameover-hero-left">
@@ -662,9 +1018,9 @@
       </div>
       <div>
         <div class="cn-topic-toolbar">
-          <strong>📚 Ôn tập 25 từ vựng ván này</strong>
+          <strong>📚 Ôn tập ${totalCards} từ vựng ván này</strong>
           <div class="seg-group" id="cn-vocab-filter-group">
-            <button type="button" class="btn btn-xs ${vocabFilter === 'all' ? 'btn-primary' : 'btn-secondary'}" data-cnvfilter="all">Tất cả (25)</button>
+            <button type="button" class="btn btn-xs ${vocabFilter === 'all' ? 'btn-primary' : 'btn-secondary'}" data-cnvfilter="all">Tất cả (${totalCards})</button>
             <button type="button" class="btn btn-xs ${vocabFilter === 'revealed' ? 'btn-primary' : 'btn-secondary'}" data-cnvfilter="revealed">Đã mở</button>
             <button type="button" class="btn btn-xs ${vocabFilter === 'RED' ? 'btn-primary' : 'btn-secondary'}" data-cnvfilter="RED">🔴 Đỏ</button>
             <button type="button" class="btn btn-xs ${vocabFilter === 'BLUE' ? 'btn-primary' : 'btn-secondary'}" data-cnvfilter="BLUE">🔵 Xanh</button>
@@ -750,10 +1106,11 @@
     }
 
     // Vocab drawer
+    const totalCards = (state.board || []).length || 25;
     if (el.vocabDrawerList) {
       const revealedCount = (state.board || []).filter((c) => c.revealed).length;
       if (el.vocabDrawerSummary) {
-        el.vocabDrawerSummary.textContent = `Đã mở ${revealedCount}/25 từ • Bấm 🔊 để nghe phát âm tiếng Anh.`;
+        el.vocabDrawerSummary.textContent = `Đã mở ${revealedCount}/${totalCards} từ • Bấm 🔊 để nghe phát âm tiếng Anh.`;
       }
       const list =
         state.phase === 'GAME_OVER' || state.myRole === 'SPYMASTER'
@@ -781,6 +1138,63 @@
         })
         .join('');
     }
+
+    // Forbidden words drawer (only for Spymasters during active match)
+    const isSpymasterInMatch = state.myRole === 'SPYMASTER' && state.phase !== 'GAME_OVER';
+    const unrevealedCards = (state.board || []).filter((c) => !c.revealed);
+    if (el.btnToggleForbidden) {
+      el.btnToggleForbidden.classList.toggle('hidden', !isSpymasterInMatch);
+    }
+    if (el.forbiddenBadge) {
+      el.forbiddenBadge.textContent = String(unrevealedCards.length);
+      el.forbiddenBadge.classList.toggle('hidden', !isSpymasterInMatch || unrevealedCards.length === 0);
+    }
+
+    if (!isSpymasterInMatch) {
+      forbiddenOpen = false;
+      if (el.forbiddenDrawer) el.forbiddenDrawer.classList.add('hidden');
+      if (el.forbiddenDrawerList) el.forbiddenDrawerList.innerHTML = '';
+    } else {
+      if (el.forbiddenDrawerSummary) {
+        el.forbiddenDrawerSummary.textContent = `Đang cấm ${unrevealedCards.length}/${totalCards} thẻ chưa lật • Thẻ đã mở sẽ tự gỡ cấm.`;
+      }
+      if (el.forbiddenFilterGroup) {
+        el.forbiddenFilterGroup.querySelectorAll('button[data-cnffilter]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.cnffilter === forbiddenFilter);
+        });
+      }
+      updateForbiddenTestFeedback(state);
+      if (el.forbiddenDrawerList) {
+        const filtered = unrevealedCards.filter(
+          (c) => forbiddenFilter === 'all' || c.color === forbiddenFilter,
+        );
+        el.forbiddenDrawerList.innerHTML =
+          filtered.length === 0
+            ? '<p class="hint">Không có thẻ nào chưa lật trong mục này.</p>'
+            : filtered
+                .map((c) => {
+                  const terms = extractForbiddenTerms(c);
+                  const colorCls = escapeHtml(c.color || 'NEUTRAL');
+                  const colorLabel = COLOR_LABEL_MAP[c.color] || '';
+                  const pillsHtml = terms.displayTerms
+                    .map((t) => `<span class="cn-forbidden-term-pill">${escapeHtml(t)}</span>`)
+                    .join('');
+                  return `
+                    <div class="cn-forbidden-item ${colorCls}">
+                      <div class="cn-forbidden-item-head">
+                        <div>
+                          <strong>${escapeHtml(c.en)}</strong>
+                          <span class="hint">• ${escapeHtml(c.vi || '')}</span>
+                        </div>
+                        ${colorLabel ? `<span class="cn-key-pill ${colorCls}">${escapeHtml(colorLabel)}</span>` : ''}
+                      </div>
+                      <div class="cn-forbidden-terms">${pillsHtml}</div>
+                    </div>
+                  `;
+                })
+                .join('');
+      }
+    }
   }
 
   function renderGame(state) {
@@ -796,8 +1210,33 @@
       aimedCardIndex = null;
     }
 
+    const totalCards = (state.board || []).length || 25;
+    const boardSize =
+      Number(state.config?.boardSize) ||
+      Math.round(Math.sqrt(totalCards)) ||
+      5;
+    const clueLimit = Number(state.config?.clueCharLimit || 30);
+
+    if (el.boardGrid) {
+      el.boardGrid.classList.remove('size-5', 'size-6', 'size-7');
+      el.boardGrid.classList.add(`size-${boardSize}`);
+    }
+    if (el.stageShell) {
+      el.stageShell.classList.remove('cn-size-5', 'cn-size-6', 'cn-size-7');
+      el.stageShell.classList.add(`cn-size-${boardSize}`);
+    }
+    if (el.viewRoot) {
+      el.viewRoot.classList.remove('cn-size-5', 'cn-size-6', 'cn-size-7');
+      el.viewRoot.classList.add(`cn-size-${boardSize}`);
+    }
+    if (el.boardScrollHint) {
+      el.boardScrollHint.classList.toggle('hidden', boardSize <= 5);
+    }
+
     if (el.roomCode) el.roomCode.textContent = state.code || '-----';
-    if (el.modePill) el.modePill.textContent = langModeLabel(state.config?.languageMode);
+    if (el.modePill) {
+      el.modePill.textContent = `${langModeLabel(state.config?.languageMode)} • ${boardSize}×${boardSize} • ≤${clueLimit}kt`;
+    }
     if (!state.timerEndsAt && el.timerPill) {
       el.timerPill.textContent = '∞';
       if (el.timerBar) el.timerBar.style.width = '100%';
@@ -835,7 +1274,7 @@
     }
     if (el.turnSub) {
       if (state.phase === 'GAME_OVER') {
-        el.turnSub.textContent = 'Xem bảng ôn tập 25 từ bên dưới';
+        el.turnSub.textContent = `Xem bảng ôn tập ${(state.board || []).length || 25} từ bên dưới`;
       } else if (state.phase === 'CN_CLUE') {
         el.turnSub.textContent = 'Pha 1: Đội trưởng ra gợi ý';
       } else {
@@ -906,7 +1345,13 @@
       el.timerPill.textContent = `${formatCountdown(remainingMs)}s`;
     }
     if (el.timerBar) {
-      const total = Math.max(1000, timerTotalMs || 90000);
+      const cfgSec =
+        state.phase === 'CN_CLUE'
+          ? Number(state.config?.clueTimerSec || 0)
+          : state.phase === 'CN_GUESS'
+            ? Number(state.config?.guessTimerSec || 0)
+            : 0;
+      const total = Math.max(1000, cfgSec > 0 ? cfgSec * 1000 : timerTotalMs || 90000);
       const pct = Math.max(0, Math.min(100, (remainingMs / total) * 100));
       el.timerBar.style.width = `${pct}%`;
     }
@@ -916,6 +1361,20 @@
     ctx = pluginCtx;
 
     // Lobby config handlers
+    if (el.cfgBoardSizeGroup) {
+      el.cfgBoardSizeGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-cnboardsize]');
+        if (!btn) return;
+        ctx.emitAck('lobby:updateConfig', { boardSize: Number(btn.dataset.cnboardsize) });
+      });
+    }
+    if (el.cfgClueLimitGroup) {
+      el.cfgClueLimitGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-cncluelimit]');
+        if (!btn) return;
+        ctx.emitAck('lobby:updateConfig', { clueCharLimit: Number(btn.dataset.cncluelimit) });
+      });
+    }
     if (el.cfgLangModeGroup) {
       el.cfgLangModeGroup.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-cnlang]');
@@ -1077,6 +1536,23 @@
           return;
         }
 
+        const openForbiddenBtn = e.target.closest('[data-cnopenforbidden]');
+        if (openForbiddenBtn) {
+          const st = ctx.getState();
+          if (st && st.myRole === 'SPYMASTER' && st.phase !== 'GAME_OVER') {
+            chatOpen = false;
+            logsOpen = false;
+            vocabOpen = false;
+            forbiddenOpen = true;
+            if (el.chatDrawer) el.chatDrawer.classList.add('hidden');
+            if (el.logDrawer) el.logDrawer.classList.add('hidden');
+            if (el.vocabDrawer) el.vocabDrawer.classList.add('hidden');
+            if (el.forbiddenDrawer) el.forbiddenDrawer.classList.remove('hidden');
+            renderDrawers(st);
+          }
+          return;
+        }
+
         const cardEl = e.target.closest('.cn-card[data-card-index]');
         if (cardEl && !cardEl.classList.contains('revealed')) {
           const st = ctx.getState();
@@ -1094,18 +1570,39 @@
         }
       });
 
-      el.stageShell.addEventListener('submit', (e) => {
+      el.stageShell.addEventListener('input', (e) => {
+        if (e.target && e.target.id === 'cn-clue-word-input') {
+          draftClueText = e.target.value;
+          updateClueLiveFeedback(ctx.getState());
+        }
+      });
+
+      el.stageShell.addEventListener('change', (e) => {
+        if (e.target && e.target.id === 'cn-clue-count-select') {
+          draftClueCount = e.target.value;
+        }
+      });
+
+      el.stageShell.addEventListener('submit', async (e) => {
         if (e.target && e.target.id === 'cn-clue-form') {
           e.preventDefault();
+          const st = ctx.getState();
           const wordInput = document.getElementById('cn-clue-word-input');
           const countSelect = document.getElementById('cn-clue-count-select');
-          const word = wordInput ? wordInput.value.trim() : '';
+          const rawWord = wordInput ? wordInput.value : '';
           const count = countSelect ? countSelect.value : '1';
-          if (!word) {
-            ctx.showToast('Vui lòng nhập từ gợi ý.', true);
+          const check = validateClueWordClient(rawWord, st?.board || [], {
+            maxChars: st?.config?.clueCharLimit || 30,
+          });
+          if (!check.ok) {
+            ctx.showToast(check.error, true);
+            updateClueLiveFeedback(st);
             return;
           }
-          ctx.emitGameEvent('cn:giveClue', { word, count });
+          const res = await ctx.emitGameEvent('cn:giveClue', { word: check.cleanWord, count });
+          if (res && res.ok) {
+            draftClueText = '';
+          }
         }
       });
     }
@@ -1115,9 +1612,11 @@
       chatOpen = false;
       logsOpen = false;
       vocabOpen = false;
+      forbiddenOpen = false;
       if (el.chatDrawer) el.chatDrawer.classList.add('hidden');
       if (el.logDrawer) el.logDrawer.classList.add('hidden');
       if (el.vocabDrawer) el.vocabDrawer.classList.add('hidden');
+      if (el.forbiddenDrawer) el.forbiddenDrawer.classList.add('hidden');
     };
 
     if (el.btnToggleChat) {
@@ -1155,6 +1654,35 @@
       });
     }
     if (el.btnCloseVocab) el.btnCloseVocab.addEventListener('click', closeAllDrawers);
+
+    if (el.btnToggleForbidden) {
+      el.btnToggleForbidden.addEventListener('click', () => {
+        const st = ctx.getState();
+        if (!st || st.myRole !== 'SPYMASTER' || st.phase === 'GAME_OVER') return;
+        const next = !forbiddenOpen;
+        closeAllDrawers();
+        forbiddenOpen = next;
+        if (el.forbiddenDrawer) el.forbiddenDrawer.classList.toggle('hidden', !forbiddenOpen);
+        renderDrawers(st);
+      });
+    }
+    if (el.btnCloseForbidden) el.btnCloseForbidden.addEventListener('click', closeAllDrawers);
+
+    if (el.forbiddenFilterGroup) {
+      el.forbiddenFilterGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-cnffilter]');
+        if (!btn) return;
+        forbiddenFilter = btn.dataset.cnffilter;
+        const st = ctx.getState();
+        if (st) renderDrawers(st);
+      });
+    }
+
+    if (el.forbiddenTestInput) {
+      el.forbiddenTestInput.addEventListener('input', () => {
+        updateForbiddenTestFeedback(ctx.getState());
+      });
+    }
 
     if (el.vocabDrawerList) {
       el.vocabDrawerList.addEventListener('click', (e) => {
@@ -1211,11 +1739,22 @@
         lastSeenChatSeq = 0;
         lastSeenLogSeq = 0;
         lastDockSignature = '';
+        forbiddenOpen = false;
+        forbiddenFilter = 'all';
+        draftClueText = '';
+        draftClueCount = '2';
+        lastClueTurnKey = '';
+        if (el.forbiddenTestInput) el.forbiddenTestInput.value = '';
+        if (el.forbiddenDrawer) el.forbiddenDrawer.classList.add('hidden');
         if (fxController) fxController.reset();
       }
       if (nextState.phase === 'LOBBY') {
         lastBoardGameSignature = '';
         lastDockSignature = '';
+        forbiddenOpen = false;
+        draftClueText = '';
+        lastClueTurnKey = '';
+        if (el.forbiddenDrawer) el.forbiddenDrawer.classList.add('hidden');
         if (fxController) fxController.reset();
       }
     },

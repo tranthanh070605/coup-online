@@ -30,9 +30,11 @@
 
     CN_GAME_START: (ev, fx) => {
       const teamLabel = ev.startingTeam === 'RED' ? 'Đội Đỏ' : 'Đội Xanh';
+      const sizeLabel = ev.boardSize ? `${ev.boardSize}×${ev.boardSize}` : '5×5';
+      const firstTarget = ev.firstTarget || 9;
       fx.showToast({
         icon: '🔤',
-        text: `Ván mới bắt đầu! ${teamLabel} đi trước (9 từ).`,
+        text: `Ván ${sizeLabel} bắt đầu! ${teamLabel} đi trước (${firstTarget} từ).`,
         tone: 'info',
         duration: 1600,
       });

@@ -7,6 +7,11 @@
   max-width: 1260px;
 }
 
+#view-codenames.cn-size-6,
+#view-codenames.cn-size-7 {
+  max-width: 1420px;
+}
+
 .cn-topic-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -363,6 +368,12 @@
   align-items: start;
 }
 
+.cn-size-6 .cn-main-layout,
+.cn-size-7 .cn-main-layout {
+  grid-template-columns: 185px minmax(0, 1fr) 185px;
+  gap: 10px;
+}
+
 .cn-roster-col {
   background: rgba(15, 23, 42, 0.72);
   border-radius: 14px;
@@ -508,17 +519,46 @@
   background: rgba(59, 130, 246, 0.14) !important;
 }
 
-/* 5x5 Word Grid */
+/* 5x5 / 6x6 / 7x7 Word Grid */
 .cn-board-wrap {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+
+.cn-board-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+
+.cn-board-scroll-hint {
+  display: none;
+  font-size: 0.74rem;
+  color: #93c5fd;
+  text-align: center;
 }
 
 .cn-board-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+}
+
+.cn-board-grid.size-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.cn-board-grid.size-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cn-board-grid.size-7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .cn-card {
@@ -537,6 +577,52 @@
   user-select: none;
   overflow: hidden;
   transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.cn-board-grid.size-6 .cn-card,
+.cn-board-grid.size-6 .cn-card-art-scrim {
+  min-height: 92px;
+}
+
+.cn-board-grid.size-6 .cn-card {
+  padding: 6px 5px 5px;
+  border-radius: 10px;
+}
+
+.cn-board-grid.size-6 .cn-word-main {
+  font-size: 0.84rem;
+}
+
+.cn-board-grid.size-6 .cn-word-sub {
+  font-size: 0.69rem;
+}
+
+.cn-board-grid.size-7 .cn-card,
+.cn-board-grid.size-7 .cn-card-art-scrim {
+  min-height: 82px;
+}
+
+.cn-board-grid.size-7 .cn-card {
+  padding: 5px 4px 4px;
+  border-radius: 9px;
+}
+
+.cn-board-grid.size-7 .cn-word-main {
+  font-size: 0.76rem;
+}
+
+.cn-board-grid.size-7 .cn-word-ipa {
+  display: none;
+}
+
+.cn-board-grid.size-7 .cn-word-sub {
+  font-size: 0.65rem;
+}
+
+.cn-board-grid.size-7 .cn-mini-tool-btn {
+  width: 19px;
+  height: 19px;
+  font-size: 0.66rem;
 }
 
 .cn-card:hover:not(.revealed) {
@@ -839,15 +925,123 @@
   width: 100%;
 }
 
-.cn-clue-input {
+.cn-clue-input-wrap {
+  position: relative;
   flex: 1;
-  min-width: 160px;
-  padding: 10px 12px;
+  min-width: 190px;
+  display: flex;
+  align-items: center;
+}
+
+.cn-clue-input {
+  width: 100%;
+  padding: 10px 58px 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: #0f172a;
   color: var(--text);
   font-size: 0.95rem;
+}
+
+.cn-clue-char-counter {
+  position: absolute;
+  right: 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #94a3b8;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.cn-clue-char-counter.near {
+  color: #fbbf24;
+}
+
+.cn-clue-char-counter.over {
+  color: #f87171;
+}
+
+.cn-clue-live-status {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  min-height: 22px;
+}
+
+.cn-clue-live-status.ok {
+  color: #86efac;
+}
+
+.cn-clue-live-status.error {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.38);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+/* Forbidden Words Drawer (Spymasters) */
+.cn-forbidden-test-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.cn-forbidden-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  padding-right: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.cn-forbidden-item {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cn-forbidden-item.RED { border-left: 4px solid #ef4444; }
+.cn-forbidden-item.BLUE { border-left: 4px solid #3b82f6; }
+.cn-forbidden-item.NEUTRAL { border-left: 4px solid #a8a29e; }
+.cn-forbidden-item.ASSASSIN { border-left: 4px solid #f43f5e; background: rgba(69, 10, 26, 0.45); }
+
+.cn-forbidden-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+
+.cn-forbidden-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cn-forbidden-term-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.35);
 }
 
 .cn-clue-select {
@@ -971,7 +1165,9 @@
 }
 
 @media (max-width: 980px) {
-  .cn-main-layout {
+  .cn-main-layout,
+  .cn-size-6 .cn-main-layout,
+  .cn-size-7 .cn-main-layout {
     grid-template-columns: 1fr;
   }
 
@@ -989,8 +1185,20 @@
 }
 
 @media (max-width: 640px) {
+  .cn-board-scroll-hint {
+    display: block;
+  }
+
   .cn-board-grid {
     gap: 5px;
+  }
+
+  .cn-board-grid.size-6 {
+    min-width: 520px;
+  }
+
+  .cn-board-grid.size-7 {
+    min-width: 610px;
   }
 
   .cn-card {
