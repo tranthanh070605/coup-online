@@ -12,6 +12,7 @@ const GAME_TYPES = {
   UNDERCOVER: 'undercover',
   CODENAMES: 'codenames',
   BANG: 'bang',
+  BLOCADE: 'blocade',
 };
 
 function createRoomManager(onStateChange = () => {}, timersOverride = {}, options = {}) {

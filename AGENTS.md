@@ -1,5 +1,5 @@
 ---
-description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 8 board game của coup-online."
+description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 9 board game của coup-online."
 ---
 
 # AGENTS.md — `coup-online`
@@ -21,7 +21,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 2. **Frontend:** Tạo `public/games/<game>.js` gọi `window.GameRegistry.register({ id, name, icon, minPlayers, maxPlayers, viewId, lobbyContainerId, renderLobby, getStartStatus, renderGame, updateTimers, getNoteRoles })` (`ctx.emitGameEvent(event, payload)`).
 3. **HTML:** Thêm view/config container và `<script src="/games/<game>.js"></script>` vào `public/index.html`.
 
-## 3. 8 Board Games (Đọc theo nhu cầu)
+## 3. 9 Board Games (Đọc theo nhu cầu)
 > Chỉ đọc `docs/games/<game>.md` tương ứng khi cần sửa, debug hoặc tra cứu logic/event/gotchas.
 
 | Game | Sĩ số | Code (`game/` & `public/games/`) | Test | Tài liệu |
@@ -34,6 +34,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 | Gián Điệp (`undercover`) | 3–10 | `games/undercover.js`, `undercover/`, `undercover*.{js,css}` | `undercover.test.js` | [undercover.md](docs/games/undercover.md) |
 | Codenames (`codenames`) | 4–8 | `games/codenames.js`, `codenames/`, `codenames*.{js,css}` | `codenames.test.js` | [codenames.md](docs/games/codenames.md) |
 | BANG! (`bang`) | 4–7 | `games/bang.js`, `bang/`, `bang*.{js,css}` | `bang.test.js` | [bang.md](docs/games/bang.md) |
+| Chặn Đường (`blocade`) | 2–8 | `games/blocade.js`, `blocade/`, `blocade*.{js,css}` | `blocade.test.js` | [blocade.md](docs/games/blocade.md) |
 
 ## 4. Socket.IO chung (`server.js` ↔ `public/client.js`)
 - **Client → Server** (ack `{ ok, error? }`): `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).
