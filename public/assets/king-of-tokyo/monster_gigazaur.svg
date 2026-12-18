@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="mbg-GIGAZAUR" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="mglow-GIGAZAUR" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="480" rx="24" fill="#22c55e"/>
+  <rect x="10" y="10" width="340" height="460" rx="18" fill="url(#mbg-GIGAZAUR)" stroke="#020617" stroke-width="4"/>
+  <rect x="18" y="18" width="324" height="444" rx="14" fill="url(#mglow-GIGAZAUR)" stroke="#86efac" stroke-opacity="0.4" stroke-width="2"/>
+  <!-- Neon Skyline Silhouette -->
+  <path d="M24,360 L24,295 L52,295 L52,250 L84,250 L84,312 L116,312 L116,220 L154,220 L154,284 L208,284 L208,210 L246,210 L246,298 L280,298 L280,248 L314,248 L314,306 L336,306 L336,360 Z" fill="#020617" opacity="0.55"/>
+  <!-- Top Badge -->
+  <rect x="32" y="30" width="296" height="44" rx="10" fill="rgba(15,23,42,0.9)" stroke="#22c55e" stroke-width="2.5"/>
+  <text x="180" y="59" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="21" fill="#f8fafc">KHỦNG LONG ĐIỆN</text>
+  <!-- 2.5D Standee Pedestal & Shadow -->
+  <ellipse cx="180" cy="368" rx="112" ry="22" fill="#22c55e" opacity="0.26"/>
+  <ellipse cx="180" cy="364" rx="88" ry="15" fill="#020617" opacity="0.72"/>
+  <g transform="translate(180,264)">
+    
+        <!-- Tail & spikes -->
+        <path d="M-85,48 Q-125,20 -112,-15 Q-86,10 -60,22 Z" fill="#15803d" stroke="#052e16" stroke-width="4"/>
+        <polygon points="-40,-85 -22,-112 -8,-82" fill="#facc15" stroke="#052e16" stroke-width="3"/>
+        <polygon points="-10,-96 10,-122 22,-92" fill="#facc15" stroke="#052e16" stroke-width="3"/>
+        <!-- Body -->
+        <path d="M-65,92 L-54,-18 Q-44,-88 18,-88 Q74,-88 86,-36 Q94,-10 56,12 L68,92 Z" fill="#22c55e" stroke="#052e16" stroke-width="5"/>
+        <!-- Belly plates -->
+        <path d="M-26,86 L-22,12 Q0,-4 26,12 L30,86 Z" fill="#86efac" opacity="0.9"/>
+        <line x1="-18" y1="32" x2="22" y2="32" stroke="#15803d" stroke-width="3"/>
+        <line x1="-20" y1="56" x2="24" y2="56" stroke="#15803d" stroke-width="3"/>
+        <!-- Jaw & teeth -->
+        <path d="M30,-48 L96,-42 L86,-22 L32,-26 Z" fill="#166534" stroke="#052e16" stroke-width="3.5"/>
+        <polygon points="48,-42 56,-28 64,-42" fill="#fff"/>
+        <polygon points="68,-41 75,-27 82,-40" fill="#fff"/>
+        <!-- Eye & Lightning -->
+        <circle cx="42" cy="-64" r="10" fill="#fef08a" stroke="#052e16" stroke-width="3"/>
+        <circle cx="44" cy="-64" r="4.5" fill="#dc2626"/>
+        <polygon points="94,-84 74,-52 90,-52 78,-22 108,-58 92,-58" fill="#fde047" stroke="#713f12" stroke-width="2.5"/>
+  </g>
+  <!-- Bottom Ribbon -->
+  <rect x="32" y="402" width="296" height="44" rx="10" fill="rgba(2,6,23,0.92)" stroke="#86efac" stroke-width="2"/>
+  <text x="180" y="430" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="16" fill="#86efac">Gigazaur • Kaiju 2.5D</text>
+</svg>

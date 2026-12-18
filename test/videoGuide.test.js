@@ -72,14 +72,16 @@ test('1. VideoHuongDanChoi.parseYouTubeUrl handles Shorts, youtu.be, watch, embe
   assert.equal(VideoHuongDanChoi.parseYouTubeUrl('not-a-url'), null);
 });
 
-test('2. Default VideoHuongDanChoi registers codenames, love-letter & bang and supports registering new games', () => {
+test('2. Default VideoHuongDanChoi registers codenames, love-letter, bang & king-of-tokyo and supports registering new games', () => {
   assert.equal(videoHuongDanChoi.has('codenames'), true);
   assert.equal(videoHuongDanChoi.has('love-letter'), true);
   assert.equal(videoHuongDanChoi.has('bang'), true);
+  assert.equal(videoHuongDanChoi.has('king-of-tokyo'), true);
   assert.equal(videoHuongDanChoi.get('bang').videoId, 'cQpejMz6Erw');
+  assert.equal(videoHuongDanChoi.get('king-of-tokyo').videoId, 'PvgQh6qV_c0');
   assert.equal(videoHuongDanChoi.has('coup'), false);
   assert.equal(videoHuongDanChoi.has('werewolf'), false);
-  assert.equal(videoHuongDanChoi.list().length, 3);
+  assert.equal(videoHuongDanChoi.list().length, 4);
 
   const custom = new VideoHuongDanChoi();
   custom.register('coup', {
@@ -147,7 +149,7 @@ test('3. VideoHuongDanChoi mount/open/close sets short vs wide aspect, fallback 
 
   // Open game without video -> fallback to first guide with helpful notice
   assert.equal(manager.open('coup'), true);
-  assert.ok(noteEl.textContent.includes('Codenames, Love Letter & BANG!'));
+  assert.ok(noteEl.textContent.includes('Codenames, Love Letter, BANG! & King of Tokyo'));
   assert.equal(iframeEl.src, 'https://www.youtube.com/embed/gF8geqfVZKw?rel=0&modestbranding=1');
 
   // Close resets iframe.src to stop playback

@@ -23,6 +23,13 @@
       url: 'https://youtu.be/cQpejMz6Erw?si=1rOMjQVO3Q8lzPPI',
       note: 'Video hướng dẫn Luật 4 Phe, Tầm Bắn & Thẻ Bài Cơ Bản của BANG! (khanhkhanhlele).',
     },
+    {
+      gameId: 'king-of-tokyo',
+      title: 'King of Tokyo',
+      icon: '🦖',
+      url: 'https://youtu.be/PvgQh6qV_c0?si=pdBgEwiCRECMo_3q',
+      note: 'Video hướng dẫn nhanh luật King of Tokyo (Vua Quái Thú) — bản coup-online cân bằng cho 4–8 người.',
+    },
   ];
 
   class VideoHuongDanChoi {
@@ -241,7 +248,7 @@
 
       const fallbackNotice =
         currentGameId && !matched
-          ? 'Game này nhóm bạn đã quen luật — bên dưới là video hướng dẫn Codenames, Love Letter & BANG!:'
+          ? 'Game này nhóm bạn đã quen luật — bên dưới là video hướng dẫn Codenames, Love Letter, BANG! & King of Tokyo:'
           : '';
 
       this._activeGameId = targetId;

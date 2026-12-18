@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="mbg-THE_KING" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="mglow-THE_KING" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="480" rx="24" fill="#f59e0b"/>
+  <rect x="10" y="10" width="340" height="460" rx="18" fill="url(#mbg-THE_KING)" stroke="#020617" stroke-width="4"/>
+  <rect x="18" y="18" width="324" height="444" rx="14" fill="url(#mglow-THE_KING)" stroke="#fde68a" stroke-opacity="0.4" stroke-width="2"/>
+  <!-- Neon Skyline Silhouette -->
+  <path d="M24,360 L24,295 L52,295 L52,250 L84,250 L84,312 L116,312 L116,220 L154,220 L154,284 L208,284 L208,210 L246,210 L246,298 L280,298 L280,248 L314,248 L314,306 L336,306 L336,360 Z" fill="#020617" opacity="0.55"/>
+  <!-- Top Badge -->
+  <rect x="32" y="30" width="296" height="44" rx="10" fill="rgba(15,23,42,0.9)" stroke="#f59e0b" stroke-width="2.5"/>
+  <text x="180" y="59" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="21" fill="#f8fafc">ĐẠI ĐẾ KHỈ ĐỘT</text>
+  <!-- 2.5D Standee Pedestal & Shadow -->
+  <ellipse cx="180" cy="368" rx="112" ry="22" fill="#f59e0b" opacity="0.26"/>
+  <ellipse cx="180" cy="364" rx="88" ry="15" fill="#020617" opacity="0.72"/>
+  <g transform="translate(180,264)">
+    
+        <!-- Broad Gorilla Shoulders -->
+        <path d="M-92,90 Q-108,0 -62,-44 Q0,-78 62,-44 Q108,0 92,90 Z" fill="#92400e" stroke="#271204" stroke-width="5"/>
+        <ellipse cx="0" cy="36" rx="46" ry="44" fill="#d97706" opacity="0.72"/>
+        <!-- Head -->
+        <circle cx="0" cy="-46" r="44" fill="#78350f" stroke="#271204" stroke-width="5"/>
+        <ellipse cx="0" cy="-36" rx="30" ry="22" fill="#fbbf24"/>
+        <!-- Crown -->
+        <polygon points="-32,-80 -22,-114 -6,-92 0,-120 6,-92 22,-114 32,-80" fill="#facc15" stroke="#78350f" stroke-width="3.5"/>
+        <!-- Eyes & Roar -->
+        <circle cx="-13" cy="-50" r="6" fill="#111827"/>
+        <circle cx="13" cy="-50" r="6" fill="#111827"/>
+        <circle cx="-11" cy="-52" r="2" fill="#fff"/>
+        <circle cx="15" cy="-52" r="2" fill="#fff"/>
+        <ellipse cx="0" cy="-28" rx="14" ry="8" fill="#450a0a"/>
+        <polygon points="-9,-34 -5,-26 -1,-34" fill="#fff"/>
+        <polygon points="1,-34 5,-26 9,-34" fill="#fff"/>
+        <!-- Fists -->
+        <circle cx="-78" cy="68" r="22" fill="#78350f" stroke="#271204" stroke-width="4"/>
+        <circle cx="78" cy="68" r="22" fill="#78350f" stroke="#271204" stroke-width="4"/>
+  </g>
+  <!-- Bottom Ribbon -->
+  <rect x="32" y="402" width="296" height="44" rx="10" fill="rgba(2,6,23,0.92)" stroke="#fde68a" stroke-width="2"/>
+  <text x="180" y="430" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="16" fill="#fde68a">The King • Kaiju 2.5D</text>
+</svg>

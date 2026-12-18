@@ -1,5 +1,5 @@
 ---
-description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 9 board game của coup-online."
+description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 10 board game của coup-online."
 ---
 
 # AGENTS.md — `coup-online`
@@ -12,16 +12,16 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 ## 2. Hạ tầng dùng chung & Thêm game mới
 - `server.js`: Static (`public/`), `GET /health`, Socket.IO (`cors: '*'`), tự bind `engine.getRegisteredEvents()` + `game:event` (`{ event, payload }`).
 - `game/baseGame.js`, `game/registry.js`, `game/roomManager.js`, `game/serverGuard.js`, `game/fxQueue.js`: `BaseGame`, `createGameRegistry`, phòng tối đa `ROOM_MAX_PLAYERS = 10`, ủy quyền qua `registry.get(room.gameType)`.
-- `game/firstPlayerChallenge.js` + `public/games/firstPlayerUi.js`: Đấu trí chọn số `0–9` (8 câu, ưu tiên bấm nhanh) cho Coup (120s), Secret Hitler (15s), Love Letter & Mèo Nổ (90s).
+- `game/firstPlayerChallenge.js` + `public/games/firstPlayerUi.js`: Đấu trí chọn số `0–9` (8 câu, ưu tiên bấm nhanh) cho Coup (120s), Secret Hitler (15s), Love Letter, Mèo Nổ & King of Tokyo (90s).
 - `public/games/roundTable.js`, `tableFx.js`, `tableBase.css`: Bàn tròn & `BaseTableFX`.
-- `public/games/registry.js`, `videoGuide.js` (`VideoHuongDanChoi`: `codenames`, `love-letter`, `bang`), `cardCatalog.js` (5 game), `public/client.js`, `public/index.html`, `public/style.css`.
+- `public/games/registry.js`, `videoGuide.js` (`VideoHuongDanChoi`: `codenames`, `love-letter`, `bang`, `king-of-tokyo`), `cardCatalog.js` (6 game), `public/client.js`, `public/index.html`, `public/style.css`.
 
 **Thêm game mới** (không sửa `server.js`, `roomManager.js`, `client.js`):
 1. **Backend:** Tạo `game/games/<game>.js` (`extends BaseGame`: `initRoom`, `updateConfig`, `startGame`, `handleEvent`, `restartToLobby`, `sanitizeLobbyConfig`, `sanitizeStateForPlayer`), đăng ký ở `game/registry.js`.
 2. **Frontend:** Tạo `public/games/<game>.js` gọi `window.GameRegistry.register({ id, name, icon, minPlayers, maxPlayers, viewId, lobbyContainerId, renderLobby, getStartStatus, renderGame, updateTimers, getNoteRoles })` (`ctx.emitGameEvent(event, payload)`).
 3. **HTML:** Thêm view/config container và `<script src="/games/<game>.js"></script>` vào `public/index.html`.
 
-## 3. 9 Board Games (Đọc theo nhu cầu)
+## 3. 10 Board Games (Đọc theo nhu cầu)
 > Chỉ đọc `docs/games/<game>.md` tương ứng khi cần sửa, debug hoặc tra cứu logic/event/gotchas.
 
 | Game | Sĩ số | Code (`game/` & `public/games/`) | Test | Tài liệu |
@@ -35,6 +35,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 | Codenames (`codenames`) | 4–8 | `games/codenames.js`, `codenames/`, `codenames*.{js,css}` | `codenames.test.js` | [codenames.md](docs/games/codenames.md) |
 | BANG! (`bang`) | 4–7 | `games/bang.js`, `bang/`, `bang*.{js,css}` | `bang.test.js` | [bang.md](docs/games/bang.md) |
 | Chặn Đường (`blocade`) | 2–8 | `games/blocade.js`, `blocade/`, `blocade*.{js,css}` | `blocade.test.js` | [blocade.md](docs/games/blocade.md) |
+| King of Tokyo (`king-of-tokyo`) | 4–8 | `games/kingOfTokyo.js`, `kingOfTokyo/`, `kingOfTokyo*.{js,css}` | `kingOfTokyo.test.js` | [king-of-tokyo.md](docs/games/king-of-tokyo.md) |
 
 ## 4. Socket.IO chung (`server.js` ↔ `public/client.js`)
 - **Client → Server** (ack `{ ok, error? }`): `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).

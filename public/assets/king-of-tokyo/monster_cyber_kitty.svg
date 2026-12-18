@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="mbg-CYBER_KITTY" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="mglow-CYBER_KITTY" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#ec4899" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ec4899" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="480" rx="24" fill="#ec4899"/>
+  <rect x="10" y="10" width="340" height="460" rx="18" fill="url(#mbg-CYBER_KITTY)" stroke="#020617" stroke-width="4"/>
+  <rect x="18" y="18" width="324" height="444" rx="14" fill="url(#mglow-CYBER_KITTY)" stroke="#f9a8d4" stroke-opacity="0.4" stroke-width="2"/>
+  <!-- Neon Skyline Silhouette -->
+  <path d="M24,360 L24,295 L52,295 L52,250 L84,250 L84,312 L116,312 L116,220 L154,220 L154,284 L208,284 L208,210 L246,210 L246,298 L280,298 L280,248 L314,248 L314,306 L336,306 L336,360 Z" fill="#020617" opacity="0.55"/>
+  <!-- Top Badge -->
+  <rect x="32" y="30" width="296" height="44" rx="10" fill="rgba(15,23,42,0.9)" stroke="#ec4899" stroke-width="2.5"/>
+  <text x="180" y="59" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="21" fill="#f8fafc">MÈO MÁY CHIẾN</text>
+  <!-- 2.5D Standee Pedestal & Shadow -->
+  <ellipse cx="180" cy="368" rx="112" ry="22" fill="#ec4899" opacity="0.26"/>
+  <ellipse cx="180" cy="364" rx="88" ry="15" fill="#020617" opacity="0.72"/>
+  <g transform="translate(180,264)">
+    
+        <!-- Cat Ears -->
+        <polygon points="-50,-56 -56,-116 -14,-82" fill="#db2777" stroke="#500724" stroke-width="4.5"/>
+        <polygon points="50,-56 56,-116 14,-82" fill="#db2777" stroke="#500724" stroke-width="4.5"/>
+        <polygon points="-46,-68 -48,-98 -24,-78" fill="#fbcfe8"/>
+        <polygon points="46,-68 48,-98 24,-78" fill="#fbcfe8"/>
+        <!-- Body -->
+        <path d="M-56,92 L-48,-8 Q0,-26 48,-8 L56,92 Z" fill="#ec4899" stroke="#500724" stroke-width="5"/>
+        <path d="M-24,90 L-18,12 L18,12 L24,90 Z" fill="#fce7f3" opacity="0.88"/>
+        <!-- Head -->
+        <ellipse cx="0" cy="-44" rx="48" ry="40" fill="#f472b6" stroke="#500724" stroke-width="5"/>
+        <!-- Neon Visor -->
+        <rect x="-34" y="-58" width="68" height="22" rx="10" fill="#0f172a" stroke="#67e8f9" stroke-width="3"/>
+        <line x1="-22" y1="-47" x2="-6" y2="-47" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/>
+        <line x1="6" y1="-47" x2="22" y2="-47" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/>
+        <!-- Whiskers & Bell -->
+        <polygon points="-4,-28 4,-28 0,-22" fill="#500724"/>
+        <circle cx="0" cy="4" r="10" fill="#facc15" stroke="#500724" stroke-width="2.5"/>
+  </g>
+  <!-- Bottom Ribbon -->
+  <rect x="32" y="402" width="296" height="44" rx="10" fill="rgba(2,6,23,0.92)" stroke="#f9a8d4" stroke-width="2"/>
+  <text x="180" y="430" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="16" fill="#f9a8d4">Cyber Kitty • Kaiju 2.5D</text>
+</svg>

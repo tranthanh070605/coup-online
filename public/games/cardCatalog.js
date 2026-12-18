@@ -1151,12 +1151,85 @@
     },
   };
 
+  const KOT_CATALOG_CARDS = [
+    // 8 Quái thú
+    { id: 'GIGAZAUR', name: 'Khủng Long Điện', badge: 'Gigazaur', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_gigazaur.svg', shortDesc: 'Kỹ năng tùy chọn: Kết thúc lượt với 0⚡ → +1⚡.', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: kết thúc lượt với đúng 0⚡ sẽ nhận +1⚡.' },
+    { id: 'THE_KING', name: 'Đại Đế Khỉ Đột', badge: 'The King', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_the_king.svg', shortDesc: 'Kỹ năng tùy chọn: Vào Tokyo lần đầu mỗi vòng → +1⚡.', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: lần đầu tiến vào Tokyo mỗi vòng nhận thêm +1⚡.' },
+    { id: 'MEKA_DRAGON', name: 'Rồng Cơ Khí', badge: 'Meka Dragon', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_meka_dragon.svg', shortDesc: 'Kỹ năng tùy chọn: Đòn ≥ 3 dmg → giảm 1 dmg (1 lần/vòng).', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: chịu đòn ≥ 3 sát thương được giảm 1 sát thương (tối đa 1 lần/vòng).' },
+    { id: 'ALIENOID', name: 'Chiến Binh Vũ Trụ', badge: 'Alienoid', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_alienoid.svg', shortDesc: 'Kỹ năng tùy chọn: Thẻ gốc ≥ 5⚡ được giảm 1⚡.', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: mọi thẻ Power có giá gốc ≥ 5⚡ được giảm 1⚡ khi mua.' },
+    { id: 'CYBER_KITTY', name: 'Mèo Máy Chiến', badge: 'Cyber Kitty', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_cyber_kitty.svg', shortDesc: 'Kỹ năng tùy chọn: Rút lui khỏi Tokyo → +1⚡.', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: mỗi khi chọn Rút lui khỏi Tokyo nhận ngay +1⚡.' },
+    { id: 'SPACE_PENGUIN', name: 'Cánh Cụt Vũ Trụ', badge: 'Space Penguin', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_space_penguin.svg', shortDesc: 'Kỹ năng tùy chọn: Tung ≥ 2❤️ ngoài Tokyo → +1❤️ thêm.', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: tung ra ≥ 2 mặt ❤️ ở ngoài Tokyo hồi thêm +1❤️.' },
+    { id: 'KRAKEN', name: 'Bạch Tuộc Biển Sâu', badge: 'Kraken', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_kraken.svg', shortDesc: 'Kỹ năng tùy chọn: Ăn bộ ba số (1/2/3) → +1⚡.', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: chốt xúc xắc ghi điểm từ bộ ba số (1/2/3) nhận thêm +1⚡.' },
+    { id: 'PANDAKAI', name: 'Gấu Trúc Chiến Thần', badge: 'Pandakai', group: 'monster', groupLabel: 'Quái thú', copies: 1, image: '/assets/king-of-tokyo/monster_pandakai.svg', shortDesc: 'Kỹ năng tùy chọn: Tung ≥ 3⚡ → +1⭐ (1 lần/lượt).', effect: 'Chỉ số mặc định cân bằng tuyệt đối. Khi bật Kỹ năng Quái thú ở Lobby: tung ≥ 3 mặt ⚡ trong lượt nhận thêm +1⭐.' },
+    // 18 Thẻ Giữ (KEEP)
+    { id: 'ACID_ATTACK', name: 'Axit Ăn Mòn', badge: '6⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_acid_attack.svg', shortDesc: 'Có ≥ 1🐾 → +1 sát thương.', effect: 'Khi tung ra ít nhất 1 mặt Móng vuốt 🐾, tổng sát thương đòn đánh của bạn tăng thêm +1.' },
+    { id: 'ARMOR_PLATING', name: 'Giáp Thép Dày', badge: '4⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_armor_plating.svg', shortDesc: 'Chặn đòn gây đúng 1 sát thương.', effect: 'Miễn nhiễm hoàn toàn với mọi đòn tấn công chỉ gây đúng 1 sát thương.' },
+    { id: 'EXTRA_HEAD', name: 'Thêm Đầu Thứ Hai', badge: '7⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_extra_head.svg', shortDesc: 'Tung 7 viên xúc xắc thay vì 6.', effect: 'Từ lượt sau, bạn được tung 7 viên xúc xắc mỗi lượt thay vì 6 viên.' },
+    { id: 'GIANT_BRAIN', name: 'Não Khổng Lồ', badge: '5⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_giant_brain.svg', shortDesc: 'Có 4 lần tung xúc xắc mỗi lượt.', effect: 'Từ lượt sau, bạn có tối đa 4 lần tung xúc xắc mỗi lượt thay vì 3 lần.' },
+    { id: 'EVEN_BIGGER', name: 'Khổng Lồ Hóa', badge: '4⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_even_bigger.svg', shortDesc: 'Tăng trần máu +2❤️ & hồi ngay +2❤️.', effect: 'Ngay khi mua, tăng máu tối đa thêm +2❤️ và hồi ngay +2❤️ (hiệu lực cả trong Tokyo).' },
+    { id: 'REGENERATION', name: 'Tái Tạo Tức Thì', badge: '4⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_regeneration.svg', shortDesc: 'Hồi máu bằng ❤️ → hồi thêm +1❤️.', effect: 'Khi đứng ngoài Tokyo và hồi được ≥ 1❤️ bằng xúc xắc, bạn hồi thêm +1❤️.' },
+    { id: 'RAPID_HEALING', name: 'Cấp Cứu Nhanh', badge: '3⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_rapid_healing.svg', shortDesc: 'Pha Mua thẻ: trả 2⚡ để hồi +1❤️.', effect: 'Trong pha Mua thẻ của bạn, có thể bấm kích hoạt trả 2⚡ để hồi +1❤️ (dùng được cả trong Tokyo).' },
+    { id: 'FRIEND_OF_CHILDREN', name: 'Bạn Của Trẻ Nhỏ', badge: '3⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_friend_of_children.svg', shortDesc: 'Tung được ≥ 1⚡ → nhận thêm +1⚡.', effect: 'Mỗi khi bạn chốt xúc xắc có ít nhất 1 mặt ⚡, nhận thêm +1⚡.' },
+    { id: 'SOLAR_POWERED', name: 'Năng Lượng Mặt Trời', badge: '2⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_solar_powered.svg', shortDesc: 'Cuối lượt còn 0⚡ → nhận +1⚡.', effect: 'Nếu bạn kết thúc lượt với đúng 0⚡, lập tức nhận +1⚡.' },
+    { id: 'ENERGY_HOARDER', name: 'Tích Trữ Năng Lượng', badge: '3⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_energy_hoarder.svg', shortDesc: 'Cuối lượt: mỗi 6⚡ đang giữ cho +1⭐.', effect: 'Khi kết thúc lượt của bạn, mỗi 6⚡ bạn đang tích trữ mang về +1⭐.' },
+    { id: 'URBAVORE', name: 'Kẻ Thôn Tính Đô Thị', badge: '4⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_urbavore.svg', shortDesc: '+1 dmg từ Tokyo & thưởng thêm khi giữ thành.', effect: 'Đứng trong Tokyo gây +1 sát thương. Ở 4–5 người: +1⭐ đầu lượt trong Tokyo; ở 6–8 người: +1⚡ mỗi lần nhận Tick VP.' },
+    { id: 'ALPHA_MONSTER', name: 'Quái Thú Đầu Đàn', badge: '5⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_alpha_monster.svg', shortDesc: 'Tung ≥ 1🐾 → nhận thêm +1⭐.', effect: 'Mỗi khi bạn chốt xúc xắc có ít nhất 1 mặt 🐾, nhận ngay +1⭐.' },
+    { id: 'HERBIVORE', name: 'Quái Thú Ăn Cỏ', badge: '5⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_herbivore.svg', shortDesc: 'Cuối lượt không đánh ai → +1⭐.', effect: 'Nếu trong lượt bạn không gây sát thương lên Quái thú nào, cuối lượt nhận +1⭐.' },
+    { id: 'GOURMET', name: 'Sành Ăn Tokyo', badge: '4⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_gourmet.svg', shortDesc: 'Ăn bộ ba 1-1-1 → thêm +2⭐.', effect: 'Mỗi khi bạn ghi điểm từ bộ ba số 1 (1-1-1 trở lên), nhận thêm +2⭐.' },
+    { id: 'COMPLETE_DESTRUCTION', name: 'Hủy Diệt Toàn Phần', badge: '3⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_complete_destruction.svg', shortDesc: 'Xúc xắc đủ cả 6 mặt → +9⭐.', effect: 'Nếu kết quả chốt xúc xắc có đủ 6 mặt khác nhau (1, 2, 3, ❤️, ⚡, 🐾), nhận ngay +9⭐!' },
+    { id: 'SPIKED_TAIL', name: 'Đuôi Gai Phản Đòn', badge: '5⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_spiked_tail.svg', shortDesc: 'Bị đánh mất máu → phản 1 sát thương.', effect: 'Mỗi khi đối thủ gây mất máu cho bạn, kẻ tấn công phải chịu lại 1 sát thương.' },
+    { id: 'PLOT_TWIST', name: 'Lật Kèo Xúc Xắc', badge: '3⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_plot_twist.svg', shortDesc: '1 lần/lượt: đổi 1 viên xúc xắc tùy ý.', effect: 'Trong pha Tung xúc xắc (sau lần tung đầu), được đổi 1 viên bất kỳ sang mặt bạn muốn (1 lần/lượt).' },
+    { id: 'ALIEN_METABOLISM', name: 'Chuyển Hóa Ngoài Hành Tinh', badge: '3⚡ • Giữ', group: 'keep', groupLabel: 'Thẻ Giữ', copies: 1, image: '/assets/king-of-tokyo/card_alien_metabolism.svg', shortDesc: 'Giảm 1⚡ giá mua mọi thẻ Power.', effect: 'Mọi thẻ Power khác trong chợ được giảm 1⚡ khi bạn mua (giá tối thiểu 1⚡).' },
+    // 18 Thẻ Dùng Ngay (DISCARD)
+    { id: 'HEAL', name: 'Hồi Phục', badge: '3⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_heal.svg', shortDesc: '+2❤️ ngay lập tức.', effect: 'Hồi ngay +2❤️ (dùng được cả khi đang đứng trong Tokyo).' },
+    { id: 'MEGA_HEAL', name: 'Siêu Hồi Phục', badge: '5⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_mega_heal.svg', shortDesc: '+4❤️ ngay lập tức.', effect: 'Hồi ngay +4❤️ (dùng được cả khi đang đứng trong Tokyo).' },
+    { id: 'APARTMENT_BUILDING', name: 'Phá Chung Cư', badge: '5⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_apartment_building.svg', shortDesc: '+3⭐ ngay lập tức.', effect: 'Nhận ngay +3⭐.' },
+    { id: 'SKYSCRAPER', name: 'Đập Tòa Chọc Trời', badge: '6⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_skyscraper.svg', shortDesc: '+4⭐ ngay lập tức.', effect: 'Nhận ngay +4⭐.' },
+    { id: 'COMMUTER_TRAIN', name: 'Cắn Tàu Điện', badge: '4⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_commuter_train.svg', shortDesc: '+2⭐ ngay lập tức.', effect: 'Nhận ngay +2⭐.' },
+    { id: 'CORNER_STORE', name: 'Cửa Hàng Góc Phố', badge: '3⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_corner_store.svg', shortDesc: '+1⭐ và +1❤️.', effect: 'Nhận ngay +1⭐ và hồi +1❤️ (dùng được cả trong Tokyo).' },
+    { id: 'HIGH_ALTITUDE_BOMBING', name: 'Rải Bom Tầm Cao', badge: '4⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_high_altitude_bombing.svg', shortDesc: '2 sát thương TẤT CẢ (kể cả bạn).', effect: 'Gây 2 sát thương lên mọi Quái thú trên bàn, bao gồm cả chính bạn!' },
+    { id: 'GAS_REFINERY', name: 'Nổ Nhà Máy Lọc Dầu', badge: '6⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_gas_refinery.svg', shortDesc: '+2⭐ & 2 sát thương mọi đối thủ.', effect: 'Nhận +2⭐ và gây 2 sát thương lên toàn bộ đối thủ.' },
+    { id: 'DEATH_FROM_ABOVE', name: 'Đổ Bộ Từ Trên Cao', badge: '5⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_death_from_above.svg', shortDesc: '+2⭐ & chiếm ngay Tokyo City.', effect: 'Nhận +2⭐ và nhảy vào chiếm Tokyo City (đẩy người giữ City cũ ra ngoài an toàn).' },
+    { id: 'ENERGIZE', name: 'Nạp Điện Cực Đại', badge: '8⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_energize.svg', shortDesc: 'Nhận ngay +9⚡.', effect: 'Thu về ngay +9⚡ để bứt phá mua thẻ ở lượt kế.' },
+    { id: 'JET_FIGHTERS', name: 'Không Kích Phản Lực', badge: '5⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_jet_fighters.svg', shortDesc: '+5⭐ nhưng tự chịu 4 sát thương.', effect: 'Nhận +5⭐ nhưng bạn phải tự chịu 4 sát thương.' },
+    { id: 'NATIONAL_GUARD', name: 'Vệ Binh Quốc Gia', badge: '3⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_national_guard.svg', shortDesc: '+2⭐ nhưng tự chịu 2 sát thương.', effect: 'Nhận +2⭐ nhưng bạn phải tự chịu 2 sát thương.' },
+    { id: 'NUCLEAR_POWER_PLANT', name: 'Nhà Máy Hạt Nhân', badge: '6⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_nuclear_power_plant.svg', shortDesc: '+2⭐ và hồi +3❤️.', effect: 'Nhận +2⭐ và hồi ngay +3❤️ (dùng được cả trong Tokyo).' },
+    { id: 'TANK_BATTALION', name: 'Tiểu Đoàn Xe Tăng', badge: '4⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_tank_battalion.svg', shortDesc: '+4⭐ nhưng tự chịu 3 sát thương.', effect: 'Nhận +4⭐ nhưng bạn phải tự chịu 3 sát thương.' },
+    { id: 'VAST_STORM', name: 'Siêu Bão Điện Từ', badge: '6⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_vast_storm.svg', shortDesc: '+2⭐; đối thủ mất nửa số ⚡.', effect: 'Nhận +2⭐; mọi đối thủ mất một nửa số ⚡ hiện có (làm tròn xuống).' },
+    { id: 'EVACUATION_ORDERS', name: 'Lệnh Di Tản Khẩn', badge: '7⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_evacuation_orders.svg', shortDesc: 'Mọi đối thủ mất -2⭐.', effect: 'Toàn bộ đối thủ bị trừ 2⭐ (tối thiểu về 0⭐).' },
+    { id: 'SHOCKWAVE', name: 'Sóng Xung Kích', badge: '4⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_shockwave.svg', shortDesc: '1 dmg người trong Tokyo (hoặc +2⭐).', effect: 'Gây 1 sát thương cho mọi Quái thú đang đứng trong Tokyo; nếu Tokyo trống, nhận +2⭐.' },
+    { id: 'ENERGY_SIPHON', name: 'Hút Điện Diện Rộng', badge: '4⚡ • Dùng ngay', group: 'discard', groupLabel: 'Dùng ngay', copies: 1, image: '/assets/king-of-tokyo/card_energy_siphon.svg', shortDesc: 'Hút 1⚡ mỗi đối thủ (tối đa 4⚡).', effect: 'Lấy 1⚡ từ mỗi đối thủ đang có ≥ 1⚡ (tổng hút tối đa 4⚡).' },
+  ];
+
+  const KOT_CATALOG = {
+    gameId: 'king-of-tokyo',
+    title: 'King of Tokyo',
+    icon: '🦖',
+    description: '44 hình vẽ vector 2.5D: 8 Quái thú Kaiju & 36 Thẻ Power (18 Thẻ Giữ + 18 Dùng Ngay).',
+    groups: [
+      { id: 'monster', label: 'Quái thú (8)' },
+      { id: 'keep', label: 'Thẻ Giữ (18)' },
+      { id: 'discard', label: 'Dùng Ngay (18)' },
+    ],
+    cards: KOT_CATALOG_CARDS,
+    resolveRoomContext(state) {
+      const cfg = state?.lobbyConfigs?.['king-of-tokyo'] || state?.config || {};
+      const modeLabel = cfg.gameMode === 'respawn' ? '♻️ Hồi sinh Đua điểm' : '⚔️ Sinh tồn chuẩn';
+      const powersLabel = cfg.monsterPowers ? 'BẬT kỹ năng riêng' : 'Chỉ số đồng đều';
+      return {
+        activeIds: new Set(KOT_CATALOG_CARDS.map((c) => c.id)),
+        summary: `Chế độ: ${modeLabel} • Quái thú: ${powersLabel}`,
+      };
+    },
+  };
+
   const DEFAULT_CARD_CATALOGS = [
     COUP_CATALOG,
     LOVE_LETTER_CATALOG,
     EXPLODING_KITTENS_CATALOG,
     CODENAMES_CATALOG,
     BANG_CATALOG,
+    KOT_CATALOG,
   ];
 
   class CardCatalog {

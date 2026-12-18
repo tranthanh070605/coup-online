@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="cbg-EVACUATION_ORDERS" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#431407"/>
+      <stop offset="100%" stop-color="#1a0704"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="480" rx="22" fill="#f97316"/>
+  <rect x="10" y="10" width="340" height="460" rx="16" fill="url(#cbg-EVACUATION_ORDERS)" stroke="#020617" stroke-width="4"/>
+  <!-- Top Title -->
+  <rect x="24" y="24" width="242" height="52" rx="10" fill="#450a0a" stroke="#f97316" stroke-width="2"/>
+  <text x="145" y="56" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="16" fill="#fed7aa">Lệnh Di Tản Khẩn</text>
+  <!-- Cost Pill -->
+  <circle cx="306" cy="50" r="28" fill="#0f172a" stroke="#facc15" stroke-width="3"/>
+  <text x="306" y="57" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="20" fill="#fde047">7⚡</text>
+  <!-- Type Pill -->
+  <rect x="76" y="88" width="208" height="26" rx="13" fill="rgba(2,6,23,0.75)" stroke="#f97316" stroke-width="1.5"/>
+  <text x="180" y="106" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="12" fill="#fed7aa">DÙNG NGAY • DISCARD</text>
+  <!-- Artwork -->
+  <g transform="translate(180,248)">
+    
+    <circle cx="0" cy="0" r="106" fill="#2c0b0e" stroke="#fb923c" stroke-width="3"/>
+    <circle cx="0" cy="0" r="94" fill="none" stroke="#fde68a" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="7 5"/>
+    <polygon points="0,-68 68,54 -68,54" fill="#ef4444" stroke="#450a0a" stroke-width="5"/><rect x="-7" y="-26" width="14" height="44" rx="6" fill="#fef08a"/><circle cx="0" cy="34" r="8" fill="#fef08a"/>
+  
+  </g>
+  <!-- Bottom Short Effect -->
+  <rect x="24" y="394" width="312" height="56" rx="12" fill="rgba(2,6,23,0.9)" stroke="#f97316" stroke-width="2"/>
+  <text x="180" y="428" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="14" fill="#f8fafc">Mọi đối thủ mất -2⭐.</text>
+</svg>

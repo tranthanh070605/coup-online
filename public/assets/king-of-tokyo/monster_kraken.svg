@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="mbg-KRAKEN" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="mglow-KRAKEN" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="480" rx="24" fill="#8b5cf6"/>
+  <rect x="10" y="10" width="340" height="460" rx="18" fill="url(#mbg-KRAKEN)" stroke="#020617" stroke-width="4"/>
+  <rect x="18" y="18" width="324" height="444" rx="14" fill="url(#mglow-KRAKEN)" stroke="#c4b5fd" stroke-opacity="0.4" stroke-width="2"/>
+  <!-- Neon Skyline Silhouette -->
+  <path d="M24,360 L24,295 L52,295 L52,250 L84,250 L84,312 L116,312 L116,220 L154,220 L154,284 L208,284 L208,210 L246,210 L246,298 L280,298 L280,248 L314,248 L314,306 L336,306 L336,360 Z" fill="#020617" opacity="0.55"/>
+  <!-- Top Badge -->
+  <rect x="32" y="30" width="296" height="44" rx="10" fill="rgba(15,23,42,0.9)" stroke="#8b5cf6" stroke-width="2.5"/>
+  <text x="180" y="59" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="21" fill="#f8fafc">BẠCH TUỘC BIỂN SÂU</text>
+  <!-- 2.5D Standee Pedestal & Shadow -->
+  <ellipse cx="180" cy="368" rx="112" ry="22" fill="#8b5cf6" opacity="0.26"/>
+  <ellipse cx="180" cy="364" rx="88" ry="15" fill="#020617" opacity="0.72"/>
+  <g transform="translate(180,264)">
+    
+        <!-- Tentacles -->
+        <path d="M-40,36 Q-96,54 -102,90 Q-74,94 -52,66 Z" fill="#6d28d9" stroke="#2e1065" stroke-width="4"/>
+        <path d="M40,36 Q96,54 102,90 Q74,94 52,66 Z" fill="#6d28d9" stroke="#2e1065" stroke-width="4"/>
+        <path d="M-24,46 Q-50,86 -40,98 Q-20,94 -12,56 Z" fill="#7c3aed" stroke="#2e1065" stroke-width="4"/>
+        <path d="M24,46 Q50,86 40,98 Q20,94 12,56 Z" fill="#7c3aed" stroke="#2e1065" stroke-width="4"/>
+        <!-- Dome Head -->
+        <path d="M-54,18 Q-68,-98 0,-112 Q68,-98 54,18 Q0,44 -54,18 Z" fill="#8b5cf6" stroke="#2e1065" stroke-width="5"/>
+        <ellipse cx="-18" cy="-62" rx="14" ry="22" fill="#c4b5fd" opacity="0.35"/>
+        <!-- Glowing Eyes -->
+        <ellipse cx="-22" cy="-16" rx="13" ry="10" fill="#fde047" stroke="#2e1065" stroke-width="3"/>
+        <ellipse cx="22" cy="-16" rx="13" ry="10" fill="#fde047" stroke="#2e1065" stroke-width="3"/>
+        <rect x="-24" y="-22" width="4" height="12" fill="#0f172a"/>
+        <rect x="20" y="-22" width="4" height="12" fill="#0f172a"/>
+  </g>
+  <!-- Bottom Ribbon -->
+  <rect x="32" y="402" width="296" height="44" rx="10" fill="rgba(2,6,23,0.92)" stroke="#c4b5fd" stroke-width="2"/>
+  <text x="180" y="430" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="16" fill="#c4b5fd">Kraken • Kaiju 2.5D</text>
+</svg>

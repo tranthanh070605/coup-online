@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="mbg-SPACE_PENGUIN" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="mglow-SPACE_PENGUIN" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="480" rx="24" fill="#3b82f6"/>
+  <rect x="10" y="10" width="340" height="460" rx="18" fill="url(#mbg-SPACE_PENGUIN)" stroke="#020617" stroke-width="4"/>
+  <rect x="18" y="18" width="324" height="444" rx="14" fill="url(#mglow-SPACE_PENGUIN)" stroke="#93c5fd" stroke-opacity="0.4" stroke-width="2"/>
+  <!-- Neon Skyline Silhouette -->
+  <path d="M24,360 L24,295 L52,295 L52,250 L84,250 L84,312 L116,312 L116,220 L154,220 L154,284 L208,284 L208,210 L246,210 L246,298 L280,298 L280,248 L314,248 L314,306 L336,306 L336,360 Z" fill="#020617" opacity="0.55"/>
+  <!-- Top Badge -->
+  <rect x="32" y="30" width="296" height="44" rx="10" fill="rgba(15,23,42,0.9)" stroke="#3b82f6" stroke-width="2.5"/>
+  <text x="180" y="59" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="21" fill="#f8fafc">CÁNH CỤT VŨ TRỤ</text>
+  <!-- 2.5D Standee Pedestal & Shadow -->
+  <ellipse cx="180" cy="368" rx="112" ry="22" fill="#3b82f6" opacity="0.26"/>
+  <ellipse cx="180" cy="364" rx="88" ry="15" fill="#020617" opacity="0.72"/>
+  <g transform="translate(180,264)">
+    
+        <!-- Helmet Dome -->
+        <circle cx="0" cy="-42" r="56" fill="rgba(186,230,253,0.28)" stroke="#7dd3fc" stroke-width="3.5"/>
+        <!-- Body -->
+        <ellipse cx="0" cy="30" rx="64" ry="64" fill="#1d4ed8" stroke="#0f172a" stroke-width="5"/>
+        <ellipse cx="0" cy="36" rx="40" ry="48" fill="#f8fafc"/>
+        <!-- Head -->
+        <circle cx="0" cy="-42" r="40" fill="#1e40af" stroke="#0f172a" stroke-width="4.5"/>
+        <!-- Beak & Eyes -->
+        <circle cx="-14" cy="-50" r="7" fill="#fff"/>
+        <circle cx="14" cy="-50" r="7" fill="#fff"/>
+        <circle cx="-13" cy="-50" r="3.5" fill="#0f172a"/>
+        <circle cx="13" cy="-50" r="3.5" fill="#0f172a"/>
+        <polygon points="-14,-36 14,-36 0,-18" fill="#f59e0b" stroke="#78350f" stroke-width="2.5"/>
+        <!-- Jetpack Flames -->
+        <polygon points="-76,46 -92,84 -62,74" fill="#38bdf8"/>
+        <polygon points="76,46 92,84 62,74" fill="#38bdf8"/>
+  </g>
+  <!-- Bottom Ribbon -->
+  <rect x="32" y="402" width="296" height="44" rx="10" fill="rgba(2,6,23,0.92)" stroke="#93c5fd" stroke-width="2"/>
+  <text x="180" y="430" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="16" fill="#93c5fd">Space Penguin • Kaiju 2.5D</text>
+</svg>

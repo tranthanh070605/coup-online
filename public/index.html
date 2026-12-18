@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ, Ai Là Gián Điệp, Codenames, BANG! &amp; Chặn Đường</title>
+  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ, Ai Là Gián Điệp, Codenames, BANG!, Chặn Đường &amp; King of Tokyo</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/games/codenames.css" />
   <link rel="stylesheet" href="/games/bang.css" />
   <link rel="stylesheet" href="/games/blocade.css" />
+  <link rel="stylesheet" href="/games/kingOfTokyo.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -23,7 +24,7 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp • Codenames • BANG! • Chặn Đường</h1>
+      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp • Codenames • BANG! • Chặn Đường • King of Tokyo</h1>
       <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
@@ -531,6 +532,26 @@
               <button type="button" class="seg-btn" data-bltimer="60">60 giây</button>
             </div>
           </div>
+        </div>
+
+        <div id="lobby-config-king-of-tokyo" class="hidden">
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ chơi King of Tokyo (4–8 người)</span></div>
+            <div class="seg-group" id="kot-mode-group">
+              <button type="button" class="seg-btn active" data-kotmode="classic">⚔️ Sinh tồn chuẩn</button>
+              <button type="button" class="seg-btn" data-kotmode="respawn">♻️ Hồi sinh Đua điểm</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Kỹ năng riêng của 8 Quái thú</span></div>
+            <div class="seg-group" id="kot-powers-group">
+              <button type="button" class="seg-btn active" data-kotpowers="false">⚖️ TẮT (Đồng chỉ số 100%)</button>
+              <button type="button" class="seg-btn" data-kotpowers="true">⚡ BẬT (Nội tại cân bằng nhẹ)</button>
+            </div>
+          </div>
+
+          <div id="kot-lobby-scaling-summary" class="kot-lobby-summary"></div>
         </div>
 
         <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" disabled>
@@ -1186,6 +1207,72 @@
     </div>
   </main>
 
+  <!-- KING OF TOKYO VIEW (Zero-scroll 100dvh) -->
+  <main id="view-king-of-tokyo" class="view">
+    <header class="topbar kot-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="kot-room-code">-----</span>
+        <span class="kot-pill-mode" id="kot-mode-badge">⚔️ Sinh tồn</span>
+        <span class="kot-pill-goal" id="kot-goal-badge">Mục tiêu: 20⭐ • 10❤️</span>
+        <span class="kot-pill-turn" id="kot-turn-badge">Lượt 1</span>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="btn btn-xs btn-ghost" data-open-card-catalog>🃏 Thẻ bài</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-open-video-guide>🎬 Video</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-open-rules>📖 Luật</button>
+        <button type="button" id="btn-kot-open-chat" class="btn btn-xs btn-ghost">💬 Chat <span id="kot-chat-badge" class="badge hidden">0</span></button>
+        <button type="button" id="btn-kot-open-logs" class="btn btn-xs btn-ghost">📜 Nhật ký <span id="kot-log-badge" class="badge hidden">0</span></button>
+        <button type="button" id="btn-kot-leave" class="btn btn-xs btn-danger-outline">Rời</button>
+      </div>
+    </header>
+
+    <div class="kot-workspace">
+      <section id="kot-arena" class="kot-arena" aria-label="Đấu trường King of Tokyo">
+        <div id="kot-fx-layer" class="fx-layer" aria-hidden="true"></div>
+        <div id="kot-opponents-strip" class="kot-opponents-strip"></div>
+
+        <div id="kot-tokyo-board" class="kot-tokyo-board">
+          <div id="kot-tokyo-zones" class="kot-tokyo-zones">
+            <div id="kot-zone-city" class="kot-zone-card zone-city" data-fx-anchor="tokyo-city"></div>
+            <div id="kot-zone-bay" class="kot-zone-card zone-bay" data-fx-anchor="tokyo-bay"></div>
+          </div>
+          <div id="kot-arena-rule-strip" class="kot-arena-rule-strip"></div>
+        </div>
+
+        <div id="kot-center-overlay" class="kot-center-overlay hidden"></div>
+      </section>
+
+      <aside id="kot-shop-panel" class="kot-shop-panel" data-fx-anchor="kot-shop" aria-label="Chợ thẻ Power">
+        <div class="kot-shop-header">
+          <span>🛒 Chợ Thẻ Power</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="kot-deck-count" class="hint">Còn 36 lá</span>
+            <button type="button" id="btn-kot-close-shop" class="btn btn-xs btn-ghost kot-btn-mobile-shop">Đóng</button>
+          </div>
+        </div>
+        <div id="kot-shop-cards" class="kot-shop-cards"></div>
+        <button type="button" id="btn-kot-sweep-shop" class="btn btn-xs btn-secondary btn-block">🔄 Đổi chợ (2⚡)</button>
+      </aside>
+    </div>
+
+    <section id="kot-dock" class="kot-dock">
+      <div id="kot-self-panel" class="kot-self-panel"></div>
+      <div class="kot-controls-panel">
+        <div class="kot-phase-row">
+          <span id="kot-phase-banner" class="kot-phase-banner">Đang tải đấu trường...</span>
+          <button type="button" id="btn-kot-mobile-shop" class="btn btn-xs btn-secondary kot-btn-mobile-shop">🛒 Chợ thẻ</button>
+        </div>
+        <div id="kot-plot-twist-bar" class="kot-plot-twist-bar hidden"></div>
+        <div class="kot-dice-and-actions">
+          <div id="kot-dice-row" class="kot-dice-row"></div>
+          <div id="kot-action-buttons" class="kot-action-buttons"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="kot-inspect-popover" class="kot-inspect-popover hidden"></div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -1402,6 +1489,30 @@
           <li><strong>👻 Xuyên tường:</strong> Cho phép bước đi lượt đó xuyên qua 1 bức tường.</li>
           <li><strong>🔨 Phá tường:</strong> Dùng trước khi đi/đặt tường để phá hủy 1 tường do người chơi đặt (không phá được tường đá cố định).</li>
           <li><strong>❄️ Đóng băng:</strong> Dùng trước khi đi/đặt tường để làm 1 đối thủ mất 1 lượt kế tiếp (bị chặn bởi 🛡️ Khiên và có 1 lượt miễn nhiễm sau khi rã băng).</li>
+        </ul>
+      </div>
+
+      <div id="rules-content-king-of-tokyo" class="rules-content hidden">
+        <p><strong>Tổng quan (4–8 người):</strong> Cuộc chiến tranh giành Tokyo được <strong>cân bằng toán học tự động</strong> theo sĩ số phòng. Bạn có tối đa <strong>3 lần tung</strong> xúc xắc mỗi lượt (bấm để 🔒 giữ những viên ưng ý) rồi mua Thẻ Power nâng cấp sức mạnh.</p>
+        <h4>🎲 6 Mặt Xúc Xắc</h4>
+        <ul>
+          <li><strong>1 / 2 / 3:</strong> Đủ bộ 3 viên giống nhau (VD: 2-2-2) ghi số ⭐ tương ứng; mỗi viên thêm cùng số cộng thêm <strong>+1⭐</strong>.</li>
+          <li><strong>🐾 Móng vuốt:</strong> Nếu bạn ở ngoài rìa → đánh Quái thú trong Tokyo (hoặc nhảy vào chiếm nếu ô Tokyo còn trống, nhận <strong>+1⭐</strong>). Nếu bạn đang ở trong Tokyo → đánh lan ra <strong>toàn bộ</strong> người chơi ngoài rìa!</li>
+          <li><strong>❤️ Trái tim:</strong> Hồi máu (+1❤️/viên). <em>Lưu ý:</em> Đứng trong Tokyo <strong>không thể hồi máu</strong> bằng xúc xắc ❤️!</li>
+          <li><strong>⚡ Năng lượng:</strong> Tích lũy để mua Thẻ Power hoặc làm mới chợ.</li>
+        </ul>
+        <h4>⚖️ Luật Cân Bằng Tự Động Theo Sĩ Số</h4>
+        <ul>
+          <li><strong>Bù ghế sau:</strong> Đầu ván đấu trí chọn người đi đầu; ghế 1–2 khởi điểm <code>0⚡</code>, ghế 3–4 có <code>1⚡</code>, ghế 5–6 có <code>2⚡</code>, ghế 7–8 có <code>3⚡</code>.</li>
+          <li><strong>4 người:</strong> 10❤️ • Chỉ mở <strong>Tokyo City</strong> • Giữ thành nhận <strong>+2⭐</strong> đầu lượt mình • Chợ 3 thẻ / đổi 2⚡.</li>
+          <li><strong>5 người:</strong> 10❤️ • Mở thêm <strong>Tokyo Bay</strong> • Người ngoài đánh cả 2 ô • Giữ thành nhận <strong>+2⭐</strong> đầu lượt mình.</li>
+          <li><strong>6 người:</strong> 10❤️ • Mở City + Bay • Chợ <strong>4 thẻ</strong> • Điểm giữ thành đổi thành <strong>Tick VP</strong>: cứ đứng trụ qua mỗi <strong>2 lượt đối thủ</strong> nhận ngay <strong>+1⭐</strong> (tối đa +3⭐/vòng).</li>
+          <li><strong>7–8 người:</strong> Nâng máu lên <strong>12❤️</strong> • Đổi chợ chỉ tốn <strong>1⚡</strong> • Người ngoài tung 🐾 được <strong>chọn 1 ô (City hoặc Bay)</strong> để tấn công thay vì đánh cả 2!</li>
+        </ul>
+        <h4>⚔️ 2 Chế Độ Trong Lobby</h4>
+        <ul>
+          <li><strong>⚔️ Sinh tồn chuẩn:</strong> Thắng khi đạt <strong>20⭐</strong> hoặc là Quái thú <strong>sống sót cuối cùng</strong>.</li>
+          <li><strong>♻️ Hồi sinh Đua điểm:</strong> Không loại người giữa ván — thắng ở <strong>20⭐</strong> (4–6p) hoặc <strong>25⭐</strong> (7–8p). Tụt 0❤️ sẽ mất -2⭐ và hồi sinh ngoài rìa với <strong>6❤️</strong>; kẻ hạ gục ăn thưởng <strong>+2⭐ +2⚡</strong> nếu nạn nhân có ≥ 4⭐ hoặc đang đứng trong Tokyo.</li>
         </ul>
       </div>
     </div>
@@ -1752,6 +1863,33 @@
     <ul id="bl-log-list" class="log-list"></ul>
   </aside>
 
+  <!-- KING OF TOKYO DRAWERS -->
+  <aside id="kot-chat-drawer" class="chat-drawer hidden" aria-label="Khung chat King of Tokyo">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Thảo luận King of Tokyo</h3>
+        <p class="hint">Thương lượng liên minh hội đồng hoặc khiêu khích đối thủ!</p>
+      </div>
+      <button type="button" id="btn-kot-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="kot-chat-messages" class="chat-messages"></div>
+    <form id="kot-chat-form" class="chat-form">
+      <input id="kot-chat-input" type="text" maxlength="220" placeholder="Nhập tin nhắn..." autocomplete="off" />
+      <button type="submit" id="kot-chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
+
+  <aside id="kot-log-drawer" class="chat-drawer hidden" aria-label="Nhật ký King of Tokyo">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký Đấu Trường Tokyo</h3>
+        <p class="hint">Theo dõi xúc xắc, vào/rút Tokyo, mua thẻ &amp; sát thương.</p>
+      </div>
+      <button type="button" id="btn-kot-close-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="kot-log-list" class="log-list"></ul>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -1783,6 +1921,7 @@
   <script src="/games/codenamesFx.js"></script>
   <script src="/games/bangFx.js"></script>
   <script src="/games/blocadeFx.js"></script>
+  <script src="/games/kingOfTokyoFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolfVoice.js"></script>
   <script src="/games/werewolf.js"></script>
@@ -1793,6 +1932,7 @@
   <script src="/games/codenames.js"></script>
   <script src="/games/bang.js"></script>
   <script src="/games/blocade.js"></script>
+  <script src="/games/kingOfTokyo.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>
