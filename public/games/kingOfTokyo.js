@@ -236,7 +236,7 @@
         const btn = e.target.closest('button[data-kotmode]');
         const s = ctx.getState();
         if (!btn || !s || s.hostId !== s.myPlayerId) return;
-        ctx.emitAck('lobby:updateConfig', { patch: { gameMode: btn.dataset.kotmode } });
+        ctx.emitAck('lobby:updateConfig', { gameMode: btn.dataset.kotmode });
       });
     }
 
@@ -245,7 +245,7 @@
         const btn = e.target.closest('button[data-kotpowers]');
         const s = ctx.getState();
         if (!btn || !s || s.hostId !== s.myPlayerId) return;
-        ctx.emitAck('lobby:updateConfig', { patch: { monsterPowers: btn.dataset.kotpowers === 'true' } });
+        ctx.emitAck('lobby:updateConfig', { monsterPowers: btn.dataset.kotpowers === 'true' });
       });
     }
 

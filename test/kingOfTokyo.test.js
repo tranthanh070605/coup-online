@@ -478,6 +478,7 @@ test('6. Chat, seat reaction cooldown, restartToLobby & frontend plugin VM smoke
   const elements = new Map();
   const makeEl = (id) => {
     const set = new Set();
+    const listeners = {};
     return {
       id,
       innerHTML: '',
@@ -494,7 +495,12 @@ test('6. Chat, seat reaction cooldown, restartToLobby & frontend plugin VM smoke
         toggle: (c, f) => (f === undefined ? (set.has(c) ? set.delete(c) : set.add(c)) : f ? set.add(c) : set.delete(c)),
         contains: (c) => set.has(c),
       },
-      addEventListener: () => {},
+      addEventListener: (ev, fn) => {
+        listeners[ev] = fn;
+      },
+      trigger: (ev, eObj = {}) => {
+        if (listeners[ev]) listeners[ev](eObj);
+      },
       querySelectorAll: () => [],
       querySelector: () => null,
       setAttribute: () => {},
@@ -549,14 +555,29 @@ test('6. Chat, seat reaction cooldown, restartToLobby & frontend plugin VM smoke
     vm.runInContext(fs.readFileSync(path.join(rootDir, rel), 'utf8'), sandbox);
   });
 
+  const ackCalls = [];
   const plugin = sandbox.GameRegistry.get('king-of-tokyo');
   assert.ok(plugin);
   plugin.init({
     getState: () => viewerState,
-    emitAck: async () => ({ ok: true }),
+    emitAck: async (ev, payload) => {
+      ackCalls.push({ ev, payload });
+      return { ok: true };
+    },
     emitGameEvent: async () => ({ ok: true }),
     showToast: () => {},
   });
+  elements.get('kot-mode-group').trigger('click', {
+    target: { closest: () => ({ dataset: { kotmode: 'respawn' } }) },
+  });
+  elements.get('kot-powers-group').trigger('click', {
+    target: { closest: () => ({ dataset: { kotpowers: 'true' } }) },
+  });
+  assert.equal(ackCalls[0].ev, 'lobby:updateConfig');
+  assert.equal(ackCalls[0].payload.gameMode, 'respawn');
+  assert.equal(ackCalls[1].ev, 'lobby:updateConfig');
+  assert.equal(ackCalls[1].payload.monsterPowers, true);
+
   plugin.renderLobby({
     gameType: 'king-of-tokyo',
     hostId: 'p1',
@@ -569,9 +590,16 @@ test('6. Chat, seat reaction cooldown, restartToLobby & frontend plugin VM smoke
   assert.match(elements.get('kot-opponents-strip').innerHTML, /Player 2/);
   plugin.onStateChange({ phase: 'LOBBY' });
 
-  // Restart to lobby
+  // Restart to lobby & verify Lobby config toggle works even with 1 player
   assert.equal(game.restartToLobby(room, 'p1').ok, true);
   assert.equal(room.phase, 'LOBBY');
   assert.equal(room.kot, null);
+  const soloRoom = makeRoom(1);
+  game.initRoom(soloRoom);
+  assert.equal(game.updateConfig(soloRoom, 'p1', { gameMode: 'respawn' }).ok, true);
+  assert.equal(game.updateConfig(soloRoom, 'p1', { monsterPowers: true }).ok, true);
+  assert.equal(soloRoom.kotConfig.gameMode, 'respawn');
+  assert.equal(soloRoom.kotConfig.monsterPowers, true);
+  game.destroyRoom(soloRoom);
   game.destroyRoom(room);
 });
