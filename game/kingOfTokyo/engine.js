@@ -60,6 +60,9 @@ function createKotEngine(onStateChange = () => {}, timersOverride = {}) {
       clearTimeout(room._kotTimer);
       room._kotTimer = null;
     }
+    if (room && room.kot) {
+      room.kot.phaseDeadlineAt = null;
+    }
   }
 
   function scheduleTimer(room, ms, fn) {
@@ -1681,6 +1684,7 @@ function createKotEngine(onStateChange = () => {}, timersOverride = {}) {
           isSelf: p.id === viewerPlayerId,
         })),
         lobbyConfig,
+        timerEndsAt: null,
         serverNow: Date.now(),
       };
     }
@@ -1809,6 +1813,7 @@ function createKotEngine(onStateChange = () => {}, timersOverride = {}) {
         chatMessages: kot.chatMessages.slice(-40),
         fxEvents: snapshotFxEvents(room, '_kotFxEvents'),
       },
+      timerEndsAt: kot.phaseDeadlineAt || null,
       serverNow: Date.now(),
     };
   }

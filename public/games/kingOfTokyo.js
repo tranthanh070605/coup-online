@@ -539,11 +539,18 @@
     }
   }
 
-  function getStartStatus(state) {
+  function getStartStatus(state, isHost) {
     const count = (state.players || []).length;
-    if (count < 4) return { disabled: true, label: `Cần thêm ${4 - count} người nữa (4–8 người)` };
-    if (count > 8) return { disabled: true, label: 'King of Tokyo hỗ trợ tối đa 8 người' };
-    return { disabled: false, label: `Bắt đầu King of Tokyo (${count} người)` };
+    if (count < 4) {
+      return { canStart: false, label: `Cần thêm ${4 - count} người nữa (4–8 người)` };
+    }
+    if (count > 8) {
+      return { canStart: false, label: 'King of Tokyo hỗ trợ tối đa 8 người' };
+    }
+    if (!isHost) {
+      return { canStart: false, label: `Chờ chủ phòng bắt đầu (${count} người)...` };
+    }
+    return { canStart: true, label: `🦖 Bắt đầu King of Tokyo (${count} người)` };
   }
 
   function renderPlotTwistBar(state) {
@@ -1073,7 +1080,8 @@
     const timerEl = document.getElementById('kot-fp-timer');
     if (!timerEl) return;
     const serverNow = Date.now() + (serverOffsetMs || 0);
-    const remaining = Math.max(0, (challenge.deadlineAt || serverNow) - serverNow);
+    const deadlineAt = state.timerEndsAt || challenge.deadlineAt;
+    const remaining = Math.max(0, (deadlineAt || serverNow) - serverNow);
     timerEl.textContent = formatCountdown(remaining);
   }
 

@@ -578,6 +578,46 @@ test('6. Chat, seat reaction cooldown, restartToLobby & frontend plugin VM smoke
   assert.equal(ackCalls[1].ev, 'lobby:updateConfig');
   assert.equal(ackCalls[1].payload.monsterPowers, true);
 
+  // Verify getStartStatus contract matches client.js (expects { canStart: boolean, label })
+  const makePlayers = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Player ${i + 1}` }));
+  const s3Host = plugin.getStartStatus({ players: makePlayers(3) }, true);
+  assert.equal(typeof s3Host.canStart, 'boolean');
+  assert.equal(s3Host.canStart, false);
+  const s5Guest = plugin.getStartStatus({ players: makePlayers(5) }, false);
+  assert.equal(typeof s5Guest.canStart, 'boolean');
+  assert.equal(s5Guest.canStart, false);
+  const s5Host = plugin.getStartStatus({ players: makePlayers(5) }, true);
+  assert.equal(typeof s5Host.canStart, 'boolean');
+  assert.equal(s5Host.canStart, true);
+  assert.equal(!s5Host.canStart, false);
+  const s9Host = plugin.getStartStatus({ players: makePlayers(9) }, true);
+  assert.equal(typeof s9Host.canStart, 'boolean');
+  assert.equal(s9Host.canStart, false);
+
+  // Verify top-level timerEndsAt during KOT_FIRST_PLAYER and updateTimers behavior
+  const fpRoom = makeRoom(5);
+  const fpGame = new KingOfTokyoGame(() => {}, { FIRST_PLAYER_PICK: 90000, FIRST_PLAYER_RESULT: 5000 });
+  fpGame.initRoom(fpRoom);
+  assert.equal(fpGame.startGame(fpRoom, 'p1').ok, true);
+  assert.equal(fpRoom.phase, 'KOT_FIRST_PLAYER');
+  const fpState = fpGame.sanitizeStateForPlayer(fpRoom, 'p1');
+  assert.equal(typeof fpState.timerEndsAt, 'number');
+  assert.ok(Number.isFinite(fpState.timerEndsAt) && fpState.timerEndsAt > 0);
+  const fpTimerEl = makeEl('kot-fp-timer');
+  fpTimerEl.textContent = '--s';
+  elements.set('kot-fp-timer', fpTimerEl);
+  plugin.updateTimers(fpState, 0);
+  assert.notEqual(fpTimerEl.textContent, '--s');
+  assert.match(fpTimerEl.textContent, /^\d+:\d{2}$|^\d+\.\ds$/);
+  // Skip into KOT_PICK_MONSTER and confirm timerEndsAt clears to null
+  for (let i = 1; i <= 5; i += 1) {
+    fpGame.handleEvent(fpRoom, `p${i}`, 'kot:firstPlayerPick', { number: i });
+  }
+  fpGame.handleEvent(fpRoom, 'p1', 'kot:firstPlayerSkip', {});
+  assert.equal(fpRoom.phase, 'KOT_PICK_MONSTER');
+  assert.equal(fpGame.sanitizeStateForPlayer(fpRoom, 'p1').timerEndsAt, null);
+  fpGame.destroyRoom(fpRoom);
+
   plugin.renderLobby({
     gameType: 'king-of-tokyo',
     hostId: 'p1',
