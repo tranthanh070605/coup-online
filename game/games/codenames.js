@@ -24,7 +24,7 @@ class CodenamesGame extends BaseGame {
       minPlayers: CN_LIMITS.MIN,
       maxPlayers: CN_LIMITS.MAX,
       description:
-        'Đấu trí liên tưởng từ vựng Top 1000 Anh–Việt (Song ngữ, Trộn 50/50, Toàn Việt) cùng phát âm & ôn tập từ mới (4–8 người).',
+        'Đấu trí liên tưởng từ vựng Oxford 3000 Anh–Việt (Song ngữ, Trộn 50/50, Toàn Việt) cùng phát âm & ôn tập từ mới (4–8 người).',
       events: CODENAMES_EVENTS,
     });
     this.engine = createCodenamesEngine(onStateChange, timersOverride);

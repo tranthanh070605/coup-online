@@ -367,6 +367,7 @@
           <div class="config-block">
             <div class="config-label"><span>✍️ Giới hạn ô gợi ý Words (tính cả dấu)</span></div>
             <div class="seg-group" id="cn-cfg-cluelimit-group">
+              <button type="button" class="seg-btn" data-cncluelimit="10">10 ký tự • Khó</button>
               <button type="button" class="seg-btn" data-cncluelimit="20">20 ký tự</button>
               <button type="button" class="seg-btn active" data-cncluelimit="30">30 ký tự • Chuẩn</button>
               <button type="button" class="seg-btn" data-cncluelimit="40">40 ký tự</button>
@@ -393,19 +394,20 @@
           </div>
 
           <div class="config-block">
-            <div class="config-label"><span>📊 Trình độ từ vựng (Top 1000 thông dụng)</span></div>
+            <div class="config-label"><span>📊 Trình độ từ vựng (Oxford 3000 thông dụng)</span></div>
             <div class="seg-group" id="cn-cfg-level-group">
-              <button type="button" class="seg-btn active" data-cnlevel="all">✨ Tất cả Top 1000</button>
+              <button type="button" class="seg-btn active" data-cnlevel="all">✨ Tất cả Oxford 3000</button>
               <button type="button" class="seg-btn" data-cnlevel="A1">🌱 A1 Cơ bản</button>
               <button type="button" class="seg-btn" data-cnlevel="A2">🌿 A2 Thông dụng</button>
-              <button type="button" class="seg-btn" data-cnlevel="B1">🌳 B1 Mở rộng</button>
+              <button type="button" class="seg-btn" data-cnlevel="B1">🌳 B1 Trung cấp</button>
+              <button type="button" class="seg-btn" data-cnlevel="B2">🎓 B2 Nâng cao</button>
             </div>
           </div>
 
           <div class="config-block">
             <div class="config-label">
               <span>📚 Chủ đề từ vựng</span>
-              <span class="config-summary" id="cn-cfg-topics-summary">Tổng hợp (546 từ)</span>
+              <span class="config-summary" id="cn-cfg-topics-summary">Tổng hợp (Oxford 3000)</span>
             </div>
             <div class="cn-topic-toolbar">
               <button type="button" id="cn-btn-topics-all" class="btn btn-xs btn-secondary">✨ Chọn Tổng hợp (Tất cả)</button>
@@ -1420,7 +1422,7 @@
       </div>
 
       <div id="rules-content-codenames" class="rules-content hidden">
-        <p><strong>Tổng quan (4–8 người • Học tiếng Anh Top 1000):</strong> Hệ thống bốc ngẫu nhiên từ kho 546 từ thông dụng Anh–Việt xếp thành bảng <code>5×5</code> (25 ô), <code>6×6</code> (36 ô) hoặc <code>7×7</code> (49 ô). Có 3 chế độ ngôn ngữ ở Lobby: <strong>Song ngữ Anh–Việt</strong>, <strong>Trộn 50/50 Anh &amp; Việt</strong>, và <strong>Toàn tiếng Việt</strong>.</p>
+        <p><strong>Tổng quan (4–8 người • Học tiếng Anh Oxford 3000):</strong> Hệ thống bốc ngẫu nhiên từ kho <strong>2.288 từ thông dụng Anh–Việt (A1–B2)</strong> xếp thành bảng <code>5×5</code> (25 ô), <code>6×6</code> (36 ô) hoặc <code>7×7</code> (49 ô). Có 3 chế độ ngôn ngữ ở Lobby: <strong>Song ngữ Anh–Việt</strong>, <strong>Trộn 50/50 Anh &amp; Việt</strong>, và <strong>Toàn tiếng Việt</strong>.</p>
         <div class="cn-rules-art-grid">
           <div class="cn-rules-art-card"><img src="/assets/codenames/red-agent-1.webp" alt="Điệp viên Đỏ" /><span>🔴 Điệp viên Đỏ (8–15)</span></div>
           <div class="cn-rules-art-card"><img src="/assets/codenames/blue-agent-1.webp" alt="Điệp viên Xanh" /><span>🔵 Điệp viên Xanh (8–15)</span></div>
@@ -1441,8 +1443,8 @@
         </ul>
         <h4>📜 Cách chơi mỗi lượt</h4>
         <ul>
-          <li><strong>1. Đội trưởng (Spymaster) ra gợi ý:</strong> Chỉ Đội trưởng nhìn thấy bản đồ màu bí mật (và bị khóa chat trong ván). Đội trưởng nhập gợi ý ở ô <strong>Words</strong> (giới hạn <strong>20 / 30 / 40 ký tự</strong> tính cả dấu, không giới hạn số từ) + <strong>Số (1–9/12/15 hoặc 0/∞)</strong>.</li>
-          <li><strong>🚫 Từ bị cấm cho 2 Đội trưởng:</strong> Cả 2 Đội trưởng có mục <strong>🚫 Từ bị cấm</strong> trên thanh công cụ để đọc trước các từ/gốc từ của thẻ chưa lật, gõ thử nháp khi chờ lượt, và nhận cảnh báo đỏ real-time ngay khi gõ.</li>
+          <li><strong>1. Đội trưởng (Spymaster) ra gợi ý:</strong> Chỉ Đội trưởng nhìn thấy bản đồ màu bí mật (và bị khóa chat trong ván). Đội trưởng nhập gợi ý ở ô <strong>Words</strong> (giới hạn <strong>10 / 20 / 30 / 40 ký tự</strong> tính cả dấu, không giới hạn số từ) + <strong>Số (1–9/12/15 hoặc 0/∞)</strong>.</li>
+          <li><strong>🚫 Từ bị cấm &amp; Chống lách luật cho 2 Đội trưởng:</strong> Cả 2 Đội trưởng có mục <strong>🚫 Từ bị cấm</strong> trên thanh công cụ để xem từ/từ khóa bị cấm của thẻ chưa lật, gõ thử nháp trước lượt, và nhận cảnh báo đỏ real-time. Hệ thống tự chặn tách/dính chữ, lặp ký tự, đổi số leetspeak, viết ngược/đảo chữ/cắt ngắn, từ khóa Việt 2 chữ (<em>cá, bò, gà, hổ, mẹ</em>) và mọi gợi ý <strong>vị trí bàn/hình dạng chữ cái</strong> (<em>hàng 1, cột 2, góc trái, 3 cái cuối hàng, chữ p ngược, A1–G7</em>).</li>
           <li><strong>2. Điệp viên mở thẻ:</strong> Được mở tối đa <code>số + 1</code> ô (hoặc vô hạn nếu số là <code>0/∞</code>). Mở đúng màu đội mình → được đoán tiếp (hoặc tự bấm <em>Kết thúc lượt</em> sau ít nhất 1 ô); trúng Dân thường/đối thủ → mất lượt; trúng <strong>💀 Sát thủ</strong> → thua ngay lập tức!</li>
           <li><strong>3. Học &amp; Ôn tập:</strong> Bấm <strong>🔊</strong> trên thẻ bất kỳ để nghe phát âm tiếng Anh chuẩn, và xem <strong>📚 Bảng từ vựng kèm ví dụ</strong> ở cuối mỗi ván!</li>
         </ul>

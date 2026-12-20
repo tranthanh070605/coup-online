@@ -529,13 +529,12 @@
 
 .cn-board-scroll {
   width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow-x: hidden;
   padding-bottom: 2px;
 }
 
 .cn-board-scroll-hint {
-  display: none;
+  display: none !important;
   font-size: 0.74rem;
   color: #93c5fd;
   text-align: center;
@@ -1185,20 +1184,16 @@
 }
 
 @media (max-width: 640px) {
-  .cn-board-scroll-hint {
-    display: block;
+  #view-codenames.cn-size-6,
+  #view-codenames.cn-size-7 {
+    padding-left: 4px;
+    padding-right: 4px;
   }
 
   .cn-board-grid {
     gap: 5px;
-  }
-
-  .cn-board-grid.size-6 {
-    min-width: 520px;
-  }
-
-  .cn-board-grid.size-7 {
-    min-width: 610px;
+    width: 100%;
+    min-width: 0;
   }
 
   .cn-card {
@@ -1222,6 +1217,166 @@
 
   .cn-word-sub {
     font-size: 0.64rem;
+  }
+
+  /* 6x6 vừa khít 100% bề ngang điện thoại — không vuốt ngang */
+  .cn-board-grid.size-6 {
+    width: 100%;
+    min-width: 0;
+    gap: 3px;
+  }
+
+  .cn-board-grid.size-6 .cn-card,
+  .cn-board-grid.size-6 .cn-card-art-scrim {
+    min-height: 62px;
+  }
+
+  .cn-board-grid.size-6 .cn-card {
+    padding: 3px 2px;
+    border-radius: 7px;
+    border-width: 1.5px;
+  }
+
+  .cn-board-grid.size-6 .cn-card-art-scrim {
+    padding: 3px 2px;
+  }
+
+  .cn-board-grid.size-6 .cn-card-top {
+    gap: 1px;
+  }
+
+  .cn-board-grid.size-6 .cn-lvl-tag,
+  .cn-board-grid.size-6 .cn-spymaster-thumb {
+    display: none;
+  }
+
+  .cn-board-grid.size-6 .cn-key-pill {
+    font-size: 0.46rem;
+    padding: 1px 3px;
+    white-space: nowrap;
+  }
+
+  .cn-board-grid.size-6 .cn-mini-tool-btn {
+    width: 15px;
+    height: 15px;
+    font-size: 0.56rem;
+  }
+
+  .cn-board-grid.size-6 .cn-card-body {
+    margin: 2px 0;
+    gap: 1px;
+  }
+
+  .cn-board-grid.size-6 .cn-word-main,
+  .cn-board-grid.size-6 .cn-card.revealed .cn-word-main {
+    font-size: clamp(0.56rem, 2.25vw, 0.72rem);
+    letter-spacing: 0;
+    line-height: 1.08;
+    overflow-wrap: anywhere;
+  }
+
+  .cn-board-grid.size-6 .cn-word-sub,
+  .cn-board-grid.size-6 .cn-card.revealed .cn-word-sub {
+    font-size: clamp(0.46rem, 1.8vw, 0.6rem);
+    line-height: 1.08;
+    overflow-wrap: anywhere;
+  }
+
+  .cn-board-grid.size-6 .cn-card-bottom {
+    min-height: 12px;
+    gap: 1px;
+  }
+
+  .cn-board-grid.size-6 .cn-mark-pill {
+    font-size: 0.48rem;
+    padding: 0 3px;
+  }
+
+  .cn-board-grid.size-6 .cn-card-flip-btn {
+    font-size: 0.52rem;
+    padding: 1px 3px;
+  }
+
+  /* 7x7 vừa khít 100% bề ngang điện thoại — không vuốt ngang */
+  .cn-board-grid.size-7 {
+    width: 100%;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .cn-board-grid.size-7 .cn-card,
+  .cn-board-grid.size-7 .cn-card-art-scrim {
+    min-height: 54px;
+  }
+
+  .cn-board-grid.size-7 .cn-card {
+    padding: 2px 1.5px;
+    border-radius: 6px;
+    border-width: 1.5px;
+  }
+
+  .cn-board-grid.size-7 .cn-card-art-scrim {
+    padding: 2px 1.5px;
+  }
+
+  .cn-board-grid.size-7 .cn-card-top {
+    gap: 1px;
+  }
+
+  .cn-board-grid.size-7 .cn-lvl-tag,
+  .cn-board-grid.size-7 .cn-spymaster-thumb {
+    display: none;
+  }
+
+  .cn-board-grid.size-7 .cn-key-pill {
+    font-size: 0.42rem;
+    padding: 0 2px;
+    white-space: nowrap;
+  }
+
+  .cn-board-grid.size-7 .cn-mini-tool-btn {
+    width: 14px;
+    height: 14px;
+    font-size: 0.5rem;
+  }
+
+  .cn-board-grid.size-7 .cn-card-body {
+    margin: 1px 0;
+    gap: 1px;
+  }
+
+  .cn-board-grid.size-7 .cn-word-main,
+  .cn-board-grid.size-7 .cn-card.revealed .cn-word-main {
+    font-size: clamp(0.48rem, 1.9vw, 0.64rem);
+    letter-spacing: 0;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+
+  .cn-board-grid.size-7 .cn-word-sub,
+  .cn-board-grid.size-7 .cn-card.revealed .cn-word-sub {
+    font-size: clamp(0.42rem, 1.55vw, 0.54rem);
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+
+  .cn-board-grid.size-7 .cn-card-bottom {
+    min-height: 11px;
+    gap: 1px;
+  }
+
+  .cn-board-grid.size-7 .cn-mark-pill {
+    font-size: 0.44rem;
+    padding: 0 2px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cn-board-grid.size-7 .cn-card-flip-btn {
+    font-size: 0.48rem;
+    padding: 1px 2px;
   }
 
   .cn-score-banner {

@@ -14,7 +14,7 @@
     6: { size: 6, totalCards: 36, firstTeam: 12, secondTeam: 11, neutral: 11, assassin: 2 },
     7: { size: 7, totalCards: 49, firstTeam: 15, secondTeam: 14, neutral: 18, assassin: 2 },
   };
-  const CN_ALLOWED_CLUE_CHAR_LIMITS = [20, 30, 40];
+  const CN_ALLOWED_CLUE_CHAR_LIMITS = [10, 20, 30, 40];
   const VI_CLASSIFIER_STOPWORDS = new Set([
     'con',
     'cai',
@@ -29,6 +29,34 @@
     'mon',
     'khu',
   ]);
+  const VI_SHORT_STOPWORDS_EXACT = new Set([
+    'và',
+    'của',
+    'là',
+    'có',
+    'đi',
+    'ra',
+    'về',
+    'từ',
+    'bị',
+    'vì',
+    'ở',
+    'đồ',
+    'củ',
+    'tờ',
+    'bộ',
+  ]);
+  const LEET_CHAR_MAP = {
+    '0': 'o',
+    '3': 'e',
+    '4': 'a',
+    '@': 'a',
+    '5': 's',
+    '$': 's',
+    '7': 't',
+    '8': 'b',
+    '!': 'i',
+  };
 
   function getBoardPreset(boardSize) {
     return CN_BOARD_PRESETS[Number(boardSize)] || CN_BOARD_PRESETS[5];
@@ -47,6 +75,140 @@
 
   function cleanClueText(rawWord) {
     return String(rawWord || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  }
+
+  function decodeLeetVariants(rawStr) {
+    const base = String(rawStr || '').toLowerCase();
+    const baseNorm = normalizeText(base);
+    const mapped = base.replace(/[034@5$78!]/g, (ch) => LEET_CHAR_MAP[ch] || ch);
+    const variants = new Set();
+    if (baseNorm) variants.add(baseNorm);
+    if (mapped.includes('1')) {
+      const vL = normalizeText(mapped.replace(/1/g, 'l'));
+      const vI = normalizeText(mapped.replace(/1/g, 'i'));
+      if (vL) variants.add(vL);
+      if (vI) variants.add(vI);
+    } else {
+      const vM = normalizeText(mapped);
+      if (vM) variants.add(vM);
+    }
+    return Array.from(variants);
+  }
+
+  function collapseRepeats(str) {
+    return String(str || '').replace(/(.)\1+/g, '$1');
+  }
+
+  function reverseStr(str) {
+    return String(str || '').split('').reverse().join('');
+  }
+
+  function isAdjacentSwap(a, b) {
+    if (!a || !b || a.length !== b.length || a.length < 5 || a === b) return false;
+    const diffs = [];
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] !== b[i]) {
+        diffs.push(i);
+        if (diffs.length > 2) return false;
+      }
+    }
+    return (
+      diffs.length === 2 &&
+      diffs[1] === diffs[0] + 1 &&
+      a[diffs[0]] === b[diffs[1]] &&
+      a[diffs[1]] === b[diffs[0]]
+    );
+  }
+
+  function isSingleInsertOrDelete(a, b) {
+    const lenA = a.length;
+    const lenB = b.length;
+    if (Math.abs(lenA - lenB) !== 1) return false;
+    const shorter = lenA < lenB ? a : b;
+    const longer = lenA < lenB ? b : a;
+    let i = 0;
+    let j = 0;
+    let skipped = 0;
+    while (i < shorter.length && j < longer.length) {
+      if (shorter[i] === longer[j]) {
+        i += 1;
+        j += 1;
+      } else {
+        skipped += 1;
+        if (skipped > 1) return false;
+        j += 1;
+      }
+    }
+    return true;
+  }
+
+  function isSingleEditDistance(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    if (a.length === b.length) {
+      let diffs = 0;
+      for (let i = 0; i < a.length; i += 1) {
+        if (a[i] !== b[i]) {
+          diffs += 1;
+          if (diffs > 1) return false;
+        }
+      }
+      return diffs <= 1;
+    }
+    return isSingleInsertOrDelete(a, b);
+  }
+
+  function isSingleEditBypass(ct, target) {
+    if (!ct || !target || ct === target) return false;
+    const minLen = Math.min(ct.length, target.length);
+    const maxLen = Math.max(ct.length, target.length);
+    if (minLen >= 6 && isSingleEditDistance(ct, target)) {
+      return true;
+    }
+    if (maxLen >= 5 && minLen >= 4 && isSingleInsertOrDelete(ct, target)) {
+      return true;
+    }
+    return false;
+  }
+
+  function collectContiguousSlices(tokens, maxSpan = 6) {
+    const slices = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      let acc = tokens[i];
+      let allSingle = tokens[i].length === 1;
+      for (let j = i + 1; j < tokens.length && j - i < maxSpan; j += 1) {
+        acc += tokens[j];
+        if (tokens[j].length !== 1) allSingle = false;
+        slices.push({ text: acc, allSingle });
+      }
+    }
+    return slices;
+  }
+
+  function checkMetaPositionClue(clean, clueNorm) {
+    const metaPatterns = [
+      /\b[a-g]\s*[1-7]\b/,
+      /\b[1-7]\s*[a-g]\b/,
+      /\b(?:hang|cot|dong|o|the)\s*(?:so\s*)?(?:[1-9]|mot|hai|ba|bon|nam|sau|bay|tam|chin|dau|cuoi|giua|tren|duoi|trai|phai|ngang|doc|cheo)\b/,
+      /\b(?:dau|cuoi|giua|tren|duoi|trai|phai|ngang|doc|cheo)\s+(?:hang|cot|dong|o|bang|ban|goc)\b/,
+      /\b(?:[1-9]|mot|hai|ba|bon|nam|sau|bay)\s+(?:cai|o|the|tu)\s+(?:dau|cuoi|tren|duoi|trai|phai|goc|hang|cot|ngang|doc)\b/,
+      /\b(?:cai|o|the|tu)\s+(?:cuoi|dau)\b/,
+      /\b(?:o\s+goc|tai\s+goc|goc\s+(?:trai|phai|tren|duoi|bang|ban|cuoi|dau|man\s*hinh|vuong)|(?:2|3|4|hai|ba|bon)\s+goc|\bgoc\s*$)/,
+      /\b(?:tren\s+cung|duoi\s+cung|trai\s+cung|phai\s+cung|ben\s+trai|ben\s+phai|phia\s+trai|phia\s+phai|phia\s+tren|phia\s+duoi|mep\s+(?:trai|phai|tren|duoi)|sat\s+mep|duong\s+cheo|o\s+giua|chinh\s+giua|giua\s+(?:bang|ban)|tren\s+(?:trai|phai)|duoi\s+(?:trai|phai)|(?:trai|phai)\s+(?:tren|duoi))\b/,
+      /\b(?:row|col|column|corner|diagonal|top\s+left|top\s+right|bottom\s+left|bottom\s+right|left\s+side|right\s+side|last\s+row|first\s+row|middle\s+row|first\s+column|last\s+column|center\s+card)\b/,
+      /\bchu\s+[a-z]\b/,
+      /\b(?:chu\s+cai|chu\s+dau|chu\s+cuoi|am\s+dau|van\s+dau|bat\s+dau\s+bang|ket\s+thuc\s+bang|hinh\s+chu\s+[a-z]|chu\s+nguoc|hinh\s+nguoc|letter\s+[a-z]|starts?\s+with|ends?\s+with)\b/,
+    ];
+
+    for (const re of metaPatterns) {
+      if (re.test(clueNorm)) {
+        return {
+          ok: false,
+          code: 'FORBIDDEN_META',
+          error: `Từ gợi ý "${clean}" bị chặn: không được gợi ý bằng vị trí ô/hàng/cột/góc bàn hoặc hình dạng/chữ cái!`,
+        };
+      }
+    }
+    return null;
   }
 
   function extractForbiddenTerms(card) {
@@ -72,7 +234,12 @@
     } else {
       for (const rawTok of viRawTokens) {
         const nt = normalizeText(rawTok);
-        if (nt.length >= 3 && !VI_CLASSIFIER_STOPWORDS.has(nt)) {
+        const lowTok = rawTok.toLowerCase();
+        if (
+          nt.length >= 2 &&
+          !VI_CLASSIFIER_STOPWORDS.has(nt) &&
+          !VI_SHORT_STOPWORDS_EXACT.has(lowTok)
+        ) {
           viKeywords.push(rawTok);
         }
       }
@@ -124,12 +291,33 @@
     if (!clueNorm) {
       return { ok: false, code: 'INVALID', error: 'Từ gợi ý không hợp lệ.' };
     }
-    const clueTokens = clueNorm.split(' ').filter(Boolean);
+
+    const metaErr = checkMetaPositionClue(clean, clueNorm);
+    if (metaErr) return metaErr;
+
+    const clueVariants = decodeLeetVariants(clean);
+    const clueTokensSet = new Set();
+    const clueCompacts = [];
+    const joinedNormSlices = [];
+
+    for (const vNorm of clueVariants) {
+      const toks = vNorm.split(' ').filter(Boolean);
+      for (const t of toks) clueTokensSet.add(t);
+      clueCompacts.push(vNorm.replace(/\s+/g, ''));
+      for (const sl of collectContiguousSlices(toks, 6)) {
+        joinedNormSlices.push(sl.text);
+      }
+    }
+    const clueTokens = Array.from(clueTokensSet);
+
     const clueLowerTokens = clean
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .split(/\s+/)
       .filter(Boolean);
+    const lowerSingleSlices = collectContiguousSlices(clueLowerTokens, 6)
+      .filter((sl) => sl.allSingle)
+      .map((sl) => sl.text);
 
     const failCard = (card, matchedTerm, error) => ({
       ok: false,
@@ -148,41 +336,111 @@
       if (!card || card.revealed) continue;
       const enNorm = normalizeText(card.en);
       const viNorm = normalizeText(card.vi);
+      const enCompact = enNorm.replace(/\s+/g, '');
+      const viCompact = viNorm.replace(/\s+/g, '');
+      const enCollapsed = collapseRepeats(enCompact);
+      const enReversed = reverseStr(enCompact);
 
-      if (enNorm && clueNorm === enNorm) {
-        return failCard(card, card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.en}] chưa lật trên bàn!`);
-      }
-      if (viNorm && clueNorm === viNorm) {
-        return failCard(card, card.vi || card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.vi}] chưa lật trên bàn!`);
+      for (let viIdx = 0; viIdx < clueVariants.length; viIdx += 1) {
+        const vNorm = clueVariants[viIdx];
+        const vCompact = clueCompacts[viIdx];
+        if (enNorm && (vNorm === enNorm || vCompact === enCompact)) {
+          return failCard(card, card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.en}] chưa lật trên bàn!`);
+        }
+        if (viNorm && (vNorm === viNorm || vCompact === viCompact)) {
+          return failCard(card, card.vi || card.en, `Từ gợi ý "${clean}" trùng với thẻ [${card.vi}] chưa lật trên bàn!`);
+        }
+        if (viCompact.length >= 4 && vCompact.includes(viCompact)) {
+          return failCard(card, card.vi || card.en, `Từ gợi ý "${clean}" chứa nghĩa tiếng Việt [${card.vi}] của thẻ chưa lật!`);
+        }
       }
 
-      if (enNorm) {
+      if (enCompact) {
         for (const ct of clueTokens) {
-          if (ct === enNorm) {
+          if (ct === enCompact || ct === enNorm) {
             return failCard(card, card.en, `Từ gợi ý "${clean}" trùng với từ tiếng Anh [${card.en}] đang úp trên bàn!`);
           }
-          if (enNorm.length >= 3 && ct.includes(enNorm)) {
+          if (enCompact.length >= 3 && ct.includes(enCompact)) {
             return failCard(
               card,
               card.en,
               `Từ gợi ý "${clean}" chứa gốc từ tiếng Anh [${card.en}] đang úp trên bàn!`,
             );
           }
-          if (ct.length >= 4 && enNorm.startsWith(ct) && enNorm.length - ct.length <= 3) {
+          if (ct.length >= 4 && enCompact.startsWith(ct) && enCompact.length - ct.length <= 3) {
             return failCard(
               card,
               card.en,
               `Từ gợi ý "${clean}" quá giống gốc từ tiếng Anh [${card.en}] đang úp trên bàn!`,
             );
           }
+          if (ct.length >= 4 && enCompact.length >= 5 && enCompact.includes(ct) && enCompact.length - ct.length <= 2) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" cắt ngắn từ tiếng Anh [${card.en}] đang úp trên bàn!`,
+            );
+          }
+          if (enCompact.length >= 4 && ct.length >= enCompact.length && collapseRepeats(ct) === enCollapsed) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" lặp ký tự để lách thẻ [${card.en}] đang úp trên bàn!`,
+            );
+          }
+          if (enCompact.length >= 5 && ct === enReversed) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" viết ngược thẻ [${card.en}] đang úp trên bàn!`,
+            );
+          }
+          if (isAdjacentSwap(ct, enCompact)) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" đảo chữ thẻ [${card.en}] đang úp trên bàn!`,
+            );
+          }
+          if (isSingleEditBypass(ct, enCompact)) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" quá gần giống thẻ [${card.en}] đang úp trên bàn!`,
+            );
+          }
+        }
+
+        for (const sl of joinedNormSlices) {
+          if (enCompact.length >= 3 && sl === enCompact) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" tách chữ để lách thẻ [${card.en}] đang úp trên bàn!`,
+            );
+          }
+          if (enCompact.length >= 4 && sl.length >= enCompact.length && collapseRepeats(sl) === enCollapsed) {
+            return failCard(
+              card,
+              card.en,
+              `Từ gợi ý "${clean}" tách/lặp chữ để lách thẻ [${card.en}] đang úp trên bàn!`,
+            );
+          }
         }
       }
 
-      if (viNorm.length >= 3 && clueNorm.includes(viNorm)) {
+      if (viNorm.length >= 3 && clueVariants.some((v) => v.includes(viNorm))) {
         return failCard(
           card,
           card.vi || card.en,
           `Từ gợi ý "${clean}" trùng nghĩa tiếng Việt [${card.vi}] của thẻ chưa lật!`,
+        );
+      }
+      if (viCompact.length >= 3 && joinedNormSlices.includes(viCompact)) {
+        return failCard(
+          card,
+          card.vi || card.en,
+          `Từ gợi ý "${clean}" tách/ghép chữ trùng nghĩa [${card.vi}] của thẻ chưa lật!`,
         );
       }
 
@@ -197,14 +455,24 @@
       if (viTokens.length === 1) {
         const singleNorm = viTokens[0];
         const singleLower = viRawTokens[0].toLowerCase();
-        if (singleNorm.length >= 3 && clueTokens.includes(singleNorm)) {
-          return failCard(
-            card,
-            card.vi || card.en,
-            `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt [${card.vi}] trên thẻ chưa lật!`,
-          );
+        const singleCollapsed = collapseRepeats(singleNorm);
+        if (singleNorm.length >= 3) {
+          if (
+            clueTokens.includes(singleNorm) ||
+            joinedNormSlices.includes(singleNorm) ||
+            clueTokens.some((ct) => ct.length >= singleNorm.length && collapseRepeats(ct) === singleCollapsed)
+          ) {
+            return failCard(
+              card,
+              card.vi || card.en,
+              `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt [${card.vi}] trên thẻ chưa lật!`,
+            );
+          }
         }
-        if (singleNorm.length === 2 && clueLowerTokens.includes(singleLower)) {
+        if (
+          singleNorm.length === 2 &&
+          (clueLowerTokens.includes(singleLower) || lowerSingleSlices.includes(singleLower))
+        ) {
           return failCard(
             card,
             card.vi || card.en,
@@ -215,16 +483,35 @@
         for (let i = 0; i < viTokens.length; i += 1) {
           const vt = viTokens[i];
           const rawVt = viRawTokens[i] || vt;
-          if (vt.length < 3 || VI_CLASSIFIER_STOPWORDS.has(vt)) continue;
-          for (const ct of clueTokens) {
-            if (ct.length < 3 || VI_CLASSIFIER_STOPWORDS.has(ct)) continue;
-            if (ct === vt) {
+          const rawVtLower = rawVt.toLowerCase();
+          if (vt.length < 2 || VI_CLASSIFIER_STOPWORDS.has(vt) || VI_SHORT_STOPWORDS_EXACT.has(rawVtLower)) {
+            continue;
+          }
+          if (vt.length === 2) {
+            if (clueLowerTokens.includes(rawVtLower) || lowerSingleSlices.includes(rawVtLower)) {
               return failCard(
                 card,
                 rawVt,
                 `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt "${rawVt}" của thẻ [${card.en} • ${card.vi}] chưa lật!`,
               );
             }
+            continue;
+          }
+          const vtCollapsed = collapseRepeats(vt);
+          if (
+            joinedNormSlices.includes(vt) ||
+            clueTokens.some(
+              (ct) =>
+                ct.length >= 3 &&
+                !VI_CLASSIFIER_STOPWORDS.has(ct) &&
+                (ct === vt || (ct.length >= vt.length && collapseRepeats(ct) === vtCollapsed)),
+            )
+          ) {
+            return failCard(
+              card,
+              rawVt,
+              `Từ gợi ý "${clean}" trùng từ khóa tiếng Việt "${rawVt}" của thẻ [${card.en} • ${card.vi}] chưa lật!`,
+            );
           }
         }
       }
@@ -470,7 +757,7 @@
     const isAllTopics = selectedTopics.includes('all');
     if (el.cfgTopicsSummary) {
       if (isAllTopics) {
-        el.cfgTopicsSummary.textContent = `Tổng hợp (${cfg.totalWords || 546} từ)`;
+        el.cfgTopicsSummary.textContent = `Tổng hợp (${cfg.totalWords || 2000} từ)`;
       } else {
         const totalInSel = topicsList
           .filter((t) => selectedTopics.includes(t.id))
@@ -773,8 +1060,9 @@
     const len = clean.length;
 
     if (counterEl) {
+      const warnMargin = maxChars <= 10 ? 2 : 4;
       counterEl.textContent = `${len}/${maxChars}`;
-      counterEl.classList.toggle('near', len >= maxChars - 4 && len <= maxChars);
+      counterEl.classList.toggle('near', len >= maxChars - warnMargin && len <= maxChars);
       counterEl.classList.toggle('over', len > maxChars);
     }
 
@@ -817,8 +1105,9 @@
     const len = clean.length;
 
     if (el.forbiddenTestCounter) {
+      const warnMargin = maxChars <= 10 ? 2 : 4;
       el.forbiddenTestCounter.textContent = `${len}/${maxChars}`;
-      el.forbiddenTestCounter.classList.toggle('near', len >= maxChars - 4 && len <= maxChars);
+      el.forbiddenTestCounter.classList.toggle('near', len >= maxChars - warnMargin && len <= maxChars);
       el.forbiddenTestCounter.classList.toggle('over', len > maxChars);
     }
 
@@ -1230,7 +1519,7 @@
       el.viewRoot.classList.add(`cn-size-${boardSize}`);
     }
     if (el.boardScrollHint) {
-      el.boardScrollHint.classList.toggle('hidden', boardSize <= 5);
+      el.boardScrollHint.classList.add('hidden');
     }
 
     if (el.roomCode) el.roomCode.textContent = state.code || '-----';

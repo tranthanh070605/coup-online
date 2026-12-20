@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * Kho từ vựng song ngữ Anh–Việt (Top 1000 từ thông dụng) cho Codenames.
- * 10 chủ đề × ~55 từ = 550 từ duy nhất, không trùng `en` và không trùng `vi` trên toàn kho.
+ * Kho từ vựng song ngữ Anh–Việt (Oxford 3000 thông dụng, A1–B2) cho Codenames.
+ * 10 chủ đề × >200 từ (tổng >2.200 từ duy nhất), không trùng `en` và không trùng `vi` trên toàn kho.
+ * Dữ liệu mở rộng đặt trong `game/codenames/vocab/<topic>.js`.
  * Mỗi mục: [en, ipa, pos, vi, level, example]
  */
 
@@ -20,10 +21,11 @@ const CN_TOPICS = [
 ];
 
 const CN_LEVELS = [
-  { id: 'all', name: 'Tất cả Top 1000', shortName: 'Tất cả' },
+  { id: 'all', name: 'Tất cả Oxford 3000', shortName: 'Tất cả' },
   { id: 'A1', name: 'A1 • Cơ bản', shortName: 'A1' },
   { id: 'A2', name: 'A2 • Thông dụng', shortName: 'A2' },
-  { id: 'B1', name: 'B1 • Mở rộng', shortName: 'B1' },
+  { id: 'B1', name: 'B1 • Trung cấp', shortName: 'B1' },
+  { id: 'B2', name: 'B2 • Nâng cao', shortName: 'B2' },
 ];
 
 const CN_RAW_WORDS = {
@@ -654,7 +656,7 @@ function resolveTopicIds(selectedTopics) {
 function getCandidateWords(topics = ['all'], level = 'all') {
   const topicIds = resolveTopicIds(topics);
   const topicMap = new Map(CN_TOPICS.map((t) => [t.id, t]));
-  const lvl = ['A1', 'A2', 'B1'].includes(level) ? level : 'all';
+  const lvl = ['A1', 'A2', 'B1', 'B2'].includes(level) ? level : 'all';
   const list = [];
 
   for (const tid of topicIds) {
@@ -719,6 +721,14 @@ function pickBoardWords(topics = ['all'], level = 'all', usedSet = null, count =
     }
   }
   return picked;
+}
+
+// Mở rộng kho từ Oxford 3000 từ ./vocab/<topic>.js
+for (const topic of CN_TOPICS) {
+  const extra = require(`./vocab/${topic.id}`);
+  if (Array.isArray(extra) && Array.isArray(CN_RAW_WORDS[topic.id])) {
+    CN_RAW_WORDS[topic.id].push(...extra);
+  }
 }
 
 module.exports = {
