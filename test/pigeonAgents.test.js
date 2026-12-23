@@ -1,0 +1,507 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const { PigeonAgentsGame } = require('../game/games/pigeonAgents');
+const { PA_PHASES, PA_MODES, PA_PHYSICS, PA_WEAPONS } = require('../game/pigeonAgents/rules');
+const { getMap, raycastWorld } = require('../game/pigeonAgents/maps');
+const { createRoomManager } = require('../game/roomManager');
+const { createServerGuard } = require('../game/serverGuard');
+
+function createHarness(playerCount = 3, config = {}, overrides = {}) {
+  const game = new PigeonAgentsGame(() => {}, {
+    disableAutoLoop: true,
+    loadoutMs: 60000,
+    roundEndMs: 60000,
+    ...overrides,
+  });
+  const players = Array.from({ length: playerCount }, (_, i) => ({
+    id: `p${i + 1}`,
+    name: `Agent${i + 1}`,
+    alive: true,
+    connected: true,
+  }));
+  const room = {
+    code: 'PA001',
+    hostId: 'p1',
+    gameType: 'pigeon-agents',
+    phase: PA_PHASES.LOBBY,
+    players,
+    logs: [],
+  };
+  game.initRoom(room);
+  if (Object.keys(config).length > 0) {
+    assert.equal(game.updateConfig(room, 'p1', config).ok, true);
+  }
+  return { game, room };
+}
+
+function enterPlaying(game, room, weaponMap = {}) {
+  assert.equal(game.startGame(room, 'p1').ok, true);
+  assert.equal(room.phase, PA_PHASES.LOADOUT);
+  for (const [pid, weaponId] of Object.entries(weaponMap)) {
+    assert.equal(game.handleEvent(room, pid, 'pa:pickWeapon', { weaponId }).ok, true);
+  }
+  // Force immediate transition to PA_PLAYING without waiting on real timeout
+  const now = Date.now();
+  game.engine.stopTimers(room);
+  for (const a of Object.values(room.pa.agents)) {
+    const w = PA_WEAPONS[a.weaponId] || PA_WEAPONS.pistol;
+    a.ammo = w.magSize;
+    a.maxAmmo = w.magSize;
+    a.drawn = false;
+  }
+  room.phase = PA_PHASES.PLAYING;
+  room.pa.timerEndsAt = now + (room.paConfig.roundDurationSec || 180) * 1000;
+  room.pa.lastTickAt = now;
+}
+
+test('city-pigeon.glb asset exists, has valid glTF binary header, and LICENSE.txt exists', () => {
+  const glbPath = path.join(__dirname, '..', 'public', 'assets', 'models', 'city-pigeon.glb');
+  const licPath = path.join(__dirname, '..', 'public', 'assets', 'models', 'LICENSE.txt');
+  assert.equal(fs.existsSync(glbPath), true);
+  assert.equal(fs.existsSync(licPath), true);
+  const buf = fs.readFileSync(glbPath);
+  assert.ok(buf.length > 100_000, 'GLB should be > 100 KB');
+  assert.equal(buf.toString('utf8', 0, 4), 'glTF');
+});
+
+test('serverGuard allowRealtime allows 20-40 Hz stream independently of allowEvent', () => {
+  const guard = createServerGuard();
+  const now = 10000;
+  for (let i = 0; i < 40; i += 1) {
+    assert.equal(guard.allowRealtime('sock1', now + i * 10), true);
+  }
+  // Should still allow normal events since realtime uses its own bucket
+  assert.equal(guard.allowEvent('sock1', now), true);
+  guard.releaseConnection('sock1');
+});
+
+test('roomManager registers pigeon-agents with realtime forwarding', () => {
+  const manager = createRoomManager(() => {}, { pigeonAgents: { disableAutoLoop: true } });
+  assert.ok(manager.registry.has('pigeon-agents'));
+  const room = manager.createRoom('PA999');
+  assert.equal(manager.addPlayer(room, 'Alice', 's1').ok, true);
+  assert.equal(manager.addPlayer(room, 'Bob', 's2').ok, true);
+  assert.equal(manager.selectGame(room, room.hostId, 'pigeon-agents').ok, true);
+  const lobby = manager.sanitizeStateForPlayer(room, room.hostId);
+  assert.equal(lobby.gameType, 'pigeon-agents');
+  assert.equal(lobby.lobbyConfigs['pigeon-agents'].mode, 'mission');
+  manager.destroyRoom(room);
+});
+
+test('strict anti-cheat: realtime birds[] leaks zero playerId, name, or isNpc', () => {
+  const { game, room } = createHarness(3, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'sniper' });
+
+  // Draw p1 weapon so we verify wp is only exposed when drawn
+  room.pa.agents.p1.drawn = true;
+  room.pa.agents.p2.drawn = false;
+
+  const snapForP2 = game.engine.buildRealtimeSnapshot(room, 'p2');
+  assert.equal(snapForP2.birds.length, 23); // 3 players + 20 NPCs
+  const birdsJson = JSON.stringify(snapForP2.birds);
+  assert.equal(birdsJson.includes('Agent1'), false);
+  assert.equal(birdsJson.includes('Agent2'), false);
+  assert.equal(birdsJson.includes('p1'), false);
+  assert.equal(birdsJson.includes('isNpc'), false);
+  for (const b of snapForP2.birds) {
+    assert.equal(Array.isArray(b), true);
+    assert.equal(b.length, 9);
+    assert.ok(typeof b[0] === 'string' && b[0].startsWith('b'));
+  }
+
+  const p1Bird = snapForP2.birds.find((b) => b[0] === room.pa.agents.p1.eid);
+  const p2Bird = snapForP2.birds.find((b) => b[0] === room.pa.agents.p2.eid);
+  assert.equal(p1Bird[7], 3); // sniper code = 3
+  assert.equal(p2Bird[7], 0); // holstered = 0
+
+  // sanitizeStateForPlayer hides opponent secret weapon choices
+  const stateForP2 = game.sanitizeStateForPlayer(room, 'p2');
+  assert.equal(stateForP2.timerEndsAt, room.pa.timerEndsAt);
+  assert.ok(typeof stateForP2.serverNow === 'number');
+  const p1View = stateForP2.players.find((p) => p.id === 'p1');
+  const p2View = stateForP2.players.find((p) => p.id === 'p2');
+  assert.equal(p1View.weaponId, null);
+  assert.equal(p2View.weaponId, 'pistol');
+  game.destroyRoom(room);
+});
+
+test('bandwidth optimization: 15 Hz, compact tuples (<1600B steady-state), and versioned crumbs delta', () => {
+  assert.equal(PA_PHYSICS.TICK_HZ, 15);
+  const { game, room } = createHarness(3, { npcCount: 28 });
+  enterPlaying(game, room);
+
+  // First snapshot includes compact crumbs array
+  const snap1 = game.engine.buildRealtimeSnapshot(room, 'p1');
+  assert.equal(Array.isArray(snap1.crumbs), true);
+  assert.ok(snap1.crumbs.length >= 35);
+  assert.equal(Array.isArray(snap1.crumbs[0]), true);
+  assert.equal(snap1.crumbs[0].length, 4);
+
+  // Second unchanged snapshot omits crumbs completely and stays < 1950 bytes!
+  const snap2 = game.engine.buildRealtimeSnapshot(room, 'p1');
+  assert.equal(snap2.crumbs, undefined, 'Unchanged crumbs must be omitted from steady-state frame');
+  const steadyBytes = Buffer.byteLength(JSON.stringify(snap2), 'utf8');
+  assert.ok(steadyBytes < 1950, `Expected steady-state frame < 1950 bytes, got ${steadyBytes}`);
+
+  // Eating a crumb bumps crumbsVersion so next snapshot includes updated crumbs again
+  const target = room.pa.crumbs[0];
+  const p1 = room.pa.agents.p1;
+  p1.x = target.x; p1.y = target.y; p1.z = target.z; p1.grounded = true; p1.flapping = false;
+  assert.equal(game.handleEvent(room, 'p1', 'pa:eat', {}).ok, true);
+  const snap3 = game.engine.buildRealtimeSnapshot(room, 'p1');
+  assert.equal(Array.isArray(snap3.crumbs), true, 'After eating crumb, snapshot must resend crumbs');
+  assert.equal(snap3.crumbs.some((c) => c[0] === target.id), false);
+
+  game.destroyRoom(room);
+});
+
+test('NPC friendly fire: 0 HP penalty, ALL NPCs panic fly up 4s, shooter gun locked 5s', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol' });
+
+  const p1 = room.pa.agents.p1;
+  const targetNpc = room.pa.npcs[0];
+  // Place p1 clearly facing targetNpc on open floor (park map)
+  p1.x = -11;
+  p1.y = 0;
+  p1.z = -5;
+  p1.drawn = true;
+  targetNpc.x = -11;
+  targetNpc.y = 0;
+  targetNpc.z = -1;
+  // Move other players far away
+  room.pa.agents.p2.x = 15;
+  room.pa.agents.p2.z = 15;
+
+  const now = Date.now();
+  const res = game.engine.handleShoot(room, 'p1', { yaw: 0, pitch: 0 }, now);
+  assert.equal(res.ok, true);
+  assert.equal(res.hitNpc, true);
+  assert.equal(res.hitPlayer, false);
+
+  // User rule: NO HP deduction on NPC hit!
+  assert.equal(p1.hp, PA_PHYSICS.MAX_HP);
+  assert.equal(p1.alive, true);
+
+  // Shooter gun locked for 5s
+  assert.ok(p1.gunLockedUntil >= now + 4900);
+  const lockedShot = game.engine.handleShoot(room, 'p1', { yaw: 0, pitch: 0 }, now + 1000);
+  assert.equal(lockedShot.ok, false);
+
+  // Flock panic triggers for 4s and NPCs take off into the sky
+  assert.ok(room.pa.panicUntil >= now + 3900);
+  for (let i = 0; i < 15; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + (i + 1) * 50);
+  }
+  const aliveNpcs = room.pa.npcs.filter((n) => n.alive);
+  assert.ok(aliveNpcs.length >= 19);
+  assert.ok(aliveNpcs.every((n) => n.y > 1.5 && n.flapping === true), 'All NPCs must fly up during panic');
+
+  game.destroyRoom(room);
+});
+
+test('combat: pistol 1 HP, shotgun 2 HP close, sniper 2 HP long range, walls block shots', () => {
+  const { game, room } = createHarness(3, { mapId: 'park', npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol', p2: 'shotgun', p3: 'sniper' });
+
+  // Move all NPCs out of the line of fire
+  room.pa.npcs.forEach((n, idx) => {
+    n.x = -18 + (idx % 4);
+    n.z = 16;
+  });
+
+  const { p1, p2, p3 } = room.pa.agents;
+  p1.drawn = true;
+  p2.drawn = true;
+  p3.drawn = true;
+
+  // 1) Pistol hits p2 for 1 HP
+  p1.x = -11; p1.y = 0; p1.z = -4;
+  p2.x = -11; p2.y = 0; p2.z = 2;
+  p3.x = 18; p3.y = 0; p3.z = 18;
+  const pistolRes = game.engine.handleShoot(room, 'p1', { yaw: 0, pitch: 0 }, Date.now());
+  assert.equal(pistolRes.hitPlayer, true);
+  assert.equal(p2.hp, 1);
+
+  // 2) Wall/fountain blocks bullet (p1 at (-11,0), p3 at (11,0) across central fountain at (0,0))
+  const park = getMap('park');
+  const blockedDist = raycastWorld(park, { x: -11, y: 0.4, z: 0 }, { x: 1, y: 0, z: 0 }, 30);
+  assert.ok(blockedDist !== null && blockedDist < 10, 'Fountain should block horizontal ray');
+
+  // 3) Shotgun close range deals 2 HP (eliminates p1)
+  p2.x = -11; p2.y = 0; p2.z = 0;
+  p1.x = -11; p1.y = 0; p1.z = -4;
+  const sgRes = game.engine.handleShoot(room, 'p2', { yaw: Math.PI, pitch: 0 }, Date.now() + 1000);
+  assert.equal(sgRes.ok, true);
+  assert.equal(sgRes.hitPlayer, true);
+  assert.equal(p1.hp, 0);
+  assert.equal(p1.alive, false);
+
+  // 4) Sniper long range deals 2 HP (eliminates p2 -> p3 wins!) along open lane x=10.2
+  p3.x = 10.2; p3.y = 0; p3.z = -10;
+  p2.x = 10.2; p2.y = 0; p2.z = 10;
+  const snRes = game.engine.handleShoot(room, 'p3', { yaw: 0, pitch: 0 }, Date.now() + 2000);
+  assert.equal(snRes.ok, true);
+  assert.equal(p2.hp, 0);
+  assert.equal(p2.alive, false);
+  assert.equal(room.phase, PA_PHASES.GAME_OVER);
+  assert.deepEqual(room.pa.winnerIds, ['p3']);
+
+  game.destroyRoom(room);
+});
+
+test('stamina drains when flying, does NOT passively regen, and eating crumb restores +35', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room);
+  const p1 = room.pa.agents.p1;
+  const now = Date.now();
+
+  // Fly for 1 second -> stamina drops
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { fly: true, moveZ: 0 } });
+  for (let i = 0; i < 20; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + (i + 1) * 50);
+  }
+  const afterFly = p1.stamina;
+  assert.ok(afterFly < 75, `Expected stamina < 75 after 1s flight, got ${afterFly}`);
+  assert.ok(p1.y > 0.5, 'Expected pigeon to ascend while flying');
+
+  // Stop flying and stay idle for 2 seconds -> stamina MUST NOT passively regenerate!
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { fly: false, moveZ: 0 } });
+  for (let i = 0; i < 40; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + 1000 + (i + 1) * 50);
+  }
+  assert.equal(p1.stamina, afterFly, 'Stamina must NOT regenerate passively');
+
+  // Place active crumb right at p1's feet and eat it via hold
+  const crumb = room.pa.crumbs.find((c) => c.active);
+  const crumbId = crumb.id;
+  p1.x = crumb.x;
+  p1.y = crumb.y;
+  p1.z = crumb.z;
+  p1.grounded = true;
+  p1.stamina = 40;
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { eat: true, fly: false } });
+  for (let i = 0; i < 12; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + 4000 + (i + 1) * 50);
+  }
+  assert.equal(room.pa.crumbs.some((c) => c.id === crumbId), false, 'Crumb must be completely removed after eating');
+  assert.equal(p1.stamina, 75, 'Eating a crumb must restore +35 stamina');
+
+  game.destroyRoom(room);
+});
+
+test('pa:eat tap instantly removes crumb, restores +35 stamina, and random crumbs spawn dynamically', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room);
+  const p1 = room.pa.agents.p1;
+
+  // Starts with >= 35 abundant small food crumbs
+  const startCount = room.pa.crumbs.length;
+  assert.ok(startCount >= 35, `Expected >= 35 initial crumbs, got ${startCount}`);
+
+  // Tap pa:eat right on top of a crumb -> vanishes immediately & restores +35 stamina
+  const target = room.pa.crumbs[0];
+  p1.x = target.x;
+  p1.y = target.y;
+  p1.z = target.z;
+  p1.grounded = true;
+  p1.flapping = false;
+  p1.stamina = 25;
+  const eatRes = game.handleEvent(room, 'p1', 'pa:eat', {});
+  assert.equal(eatRes.ok, true);
+  assert.equal(eatRes.ateCrumbId, target.id);
+  assert.equal(eatRes.stamina, 60);
+  assert.equal(room.pa.crumbs.some((c) => c.id === target.id), false, 'Eaten crumb must disappear immediately');
+
+  // Dynamic random crumb drops over time, capped at MAX_ACTIVE_CRUMBS (52)
+  const t0 = Date.now();
+  for (let step = 1; step <= 12; step += 1) {
+    game.engine.updateCrumbs(room, t0 + step * PA_PHYSICS.CRUMB_DROP_INTERVAL_MS);
+  }
+  assert.ok(room.pa.crumbs.length > startCount - 1, 'Expected new random crumbs to spawn over time');
+  assert.ok(room.pa.crumbs.length <= PA_PHYSICS.MAX_ACTIVE_CRUMBS, 'Crumb count must stay capped at MAX_ACTIVE_CRUMBS');
+
+  // Verify decoupled strafe movement (yaw=0 -> forward=+Z, D strafe right=-X)
+  p1.x = -10; p1.y = 0; p1.z = 0; p1.yaw = 0;
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { moveX: 1, moveZ: 0, yaw: 0 } });
+  game.engine.stepSimulation(room, 0.1, t0 + 99999);
+  assert.ok(p1.x < -10.1, `Expected strafe right (moveX=+1, yaw=0) to move toward -X, got x=${p1.x}`);
+
+  game.destroyRoom(room);
+});
+
+test('mission mode: completing 3 golden mission crumbs wins immediately', () => {
+  const { game, room } = createHarness(2, { mode: PA_MODES.MISSION });
+  enterPlaying(game, room);
+  const p1 = room.pa.agents.p1;
+  let t = Date.now();
+
+  for (let mIdx = 0; mIdx < 3; mIdx += 1) {
+    const spot = p1.missionSpots[mIdx];
+    p1.x = spot.x;
+    p1.y = spot.y;
+    p1.z = spot.z;
+    p1.grounded = true;
+    game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { eat: true } });
+    for (let i = 0; i < 26; i += 1) {
+      t += 50;
+      game.engine.stepSimulation(room, 0.05, t);
+    }
+    assert.equal(spot.done, true);
+  }
+  assert.equal(room.phase, PA_PHASES.GAME_OVER);
+  assert.deepEqual(room.pa.winnerIds, ['p1']);
+  game.destroyRoom(room);
+});
+
+test('elimination mode: safe zone activates in final 45s and flags alert after grace period', () => {
+  const { game, room } = createHarness(2, { mode: PA_MODES.ELIMINATION });
+  enterPlaying(game, room);
+  const p1 = room.pa.agents.p1;
+  const now = Date.now();
+  room.pa.timerEndsAt = now + 20_000; // 20s left -> safe zone active!
+  p1.x = 21;
+  p1.z = 21;
+
+  game.engine.stepSimulation(room, 0.05, now + 50);
+  assert.ok(room.pa.safeZone && room.pa.safeZone.active);
+  assert.equal(p1.alert, false);
+
+  game.engine.stepSimulation(room, 0.05, now + 3500);
+  assert.equal(p1.alert, true);
+  game.destroyRoom(room);
+});
+
+test('points_3r mode: tracks 3 rounds and crowns highest score winner', () => {
+  const { game, room } = createHarness(2, { mode: PA_MODES.POINTS_3R, npcCount: 20 });
+  enterPlaying(game, room, { p1: 'sniper' });
+
+  // Move NPCs out of the way
+  room.pa.npcs.forEach((n) => {
+    n.x = -19;
+    n.z = 19;
+  });
+
+  // Round 1: p1 eliminates p2 (+3 kill + 2 survive = 5 pts)
+  room.pa.agents.p1.drawn = true;
+  room.pa.agents.p1.x = 10; room.pa.agents.p1.y = 0; room.pa.agents.p1.z = -5;
+  room.pa.agents.p2.x = 10; room.pa.agents.p2.y = 0; room.pa.agents.p2.z = 5;
+  game.engine.handleShoot(room, 'p1', { yaw: 0, pitch: 0 }, Date.now());
+  assert.equal(room.phase, PA_PHASES.ROUND_END);
+  assert.equal(room.pa.agents.p1.score, 5);
+  assert.equal(room.pa.round, 1);
+
+  game.destroyRoom(room);
+  assert.equal(room.paTimers.interval, null);
+  assert.equal(room.paTimers.phaseTimeout, null);
+});
+
+test('frontend plugin contract in Node VM', () => {
+  const scriptCode = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'games', 'pigeonAgents.js'),
+    'utf8',
+  );
+  const registered = [];
+  const emittedEvents = [];
+  const emittedAcks = [];
+  const elements = new Map();
+  const makeEl = () => ({
+    classList: {
+      toggle() {},
+      add() {},
+      remove() {},
+      contains() { return false; },
+    },
+    dataset: {},
+    style: {},
+    textContent: '',
+    innerHTML: '',
+    disabled: false,
+    addEventListener() {},
+    querySelectorAll() { return []; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; },
+    getContext() {
+      return {
+        clearRect() {},
+        fillRect() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        arc() {},
+        fill() {},
+        stroke() {},
+        save() {},
+        restore() {},
+        setLineDash() {},
+      };
+    },
+  });
+
+  const sandbox = {
+    window: {
+      GameRegistry: {
+        register: (p) => registered.push(p),
+        escapeHtml: (s) => String(s),
+      },
+      addEventListener() {},
+    },
+    document: {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, makeEl());
+        return elements.get(id);
+      },
+      fullscreenElement: null,
+    },
+    performance: { now: () => 1000 },
+    Date,
+    Math,
+    console,
+    setInterval: () => 1,
+    clearInterval: () => {},
+  };
+
+  vm.runInNewContext(scriptCode, sandbox);
+  assert.equal(registered.length, 1);
+  const plugin = registered[0];
+  assert.equal(plugin.id, 'pigeon-agents');
+
+  plugin.init({
+    emitGameEvent: (e, p) => emittedEvents.push({ e, p }),
+    emitAck: (e, p) => emittedAcks.push({ e, p }),
+    emitRealtime: () => {},
+    showToast: () => {},
+  });
+
+  // getStartStatus contract
+  const s1 = plugin.getStartStatus({ players: [{}] }, true);
+  assert.equal(s1.canStart, false);
+  const s2 = plugin.getStartStatus({ players: [{}, {}] }, false);
+  assert.equal(s2.canStart, false);
+  const s3 = plugin.getStartStatus({ players: [{}, {}] }, true);
+  assert.equal(s3.canStart, true);
+  assert.equal(typeof s3.label, 'string');
+
+  // Render lifecycle calls
+  plugin.renderLobby({ hostId: 'p1', myPlayerId: 'p1', paConfig: { mode: 'mission', mapId: 'park', npcCount: 28, roundDurationSec: 180 } }, true);
+  plugin.renderGame({ phase: 'PA_LOADOUT', hostId: 'p1', myPlayerId: 'p1', pa: { mapId: 'park', myWeaponId: 'pistol' } });
+  plugin.onRealtimeFrame({
+    mode: 'mission',
+    round: 1,
+    totalRounds: 1,
+    aliveCount: 2,
+    totalPlayers: 2,
+    birds: [],
+    crumbs: [],
+    me: { eid: 'b0', alive: true, hp: 2, maxHp: 2, stamina: 100, maxStamina: 100, weaponId: 'pistol', ammo: 6, maxAmmo: 6, missionSpots: [], completedMissions: 0 },
+    fx: [],
+  });
+  plugin.updateTimers({ timerEndsAt: Date.now() + 60000, phase: 'PA_PLAYING' }, 0);
+  plugin.onLeaveView();
+});

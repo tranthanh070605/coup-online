@@ -1,0 +1,22 @@
+# Pigeon Agents 3D (`pigeon-agents`) — Tài liệu tham chiếu
+
+## 1. Tổng quan & Files
+- **Class:** `PigeonAgentsGame extends BaseGame` (`id: 'pigeon-agents'`, `2–10` người + đàn `20 / 28 / 36` bồ câu NPC).
+- **Model 3D thật (CC0 1.0):** `public/assets/models/city-pigeon.glb` (`1.67 MB`, PBR BaseColor + MetallicRoughness + Normal, xem `LICENSE.txt`). Three.js được phục vụ nội bộ từ `node_modules/three` qua `/vendor/three/` & `/vendor/three/addons/`.
+- **Files chính:**
+  - Backend: `game/games/pigeonAgents.js`, `game/pigeonAgents/{rules,maps,ai,engine}.js`
+  - Frontend: `public/games/pigeonAgents{Maps,Audio,3d,}.js`, `public/games/pigeonAgents.css`
+  - Test: `test/pigeonAgents.test.js`
+
+## 2. Cơ chế cốt lõi
+- **3 Chế độ chơi:** `mission` (*Điệp Vụ Mật* — hạ hết hoặc hoàn thành 3 Bánh Vàng bí mật), `elimination` (*Sinh Tử Thuần* — 45s cuối thu vòng cảnh báo), `points_3r` (*Đấu 3 Hiệp* — hạ `+3đ`, sống sót `+2đ`).
+- **3 Bản đồ 3D:** `park` (*Quảng Trường Công Viên*), `rooftop` (*Sân Thượng Đô Thị*), `station` (*Sân Ga Tàu Điện*).
+- **2 HP & 3 Vũ khí (chọn bí mật 10s `PA_LOADOUT`):** `pistol` (1 HP, 6 viên), `shotgun` (5 tia, ≤8.5m 2 HP, 2 viên), `sniper` (zoom 3.2x, 2 HP, 2 viên) + Ống nhòm (zoom 2.5x không lộ súng).
+- **Phạt bắn nhầm NPC (không trừ HP):** Toàn bộ đàn bồ câu NPC hoảng loạn bay lên trong `4s` (`panicUntil`), ai không kịp bay lên cùng sẽ lộ vị trí dưới đất; người bắn bị **khóa súng `5s`** (`gunLockedUntil`).
+- **Thể lực bay & Ăn bánh vụn:** Bay/chạy nhanh tốn thể lực (`0–100`), **không tự hồi**. Đứng gần mẩu bánh vụn bấm giữ skill **Ăn bánh (`E`)** để hồi `+35` thể lực.
+- **Camera khóa theo hướng di chuyển:** Xoay trái/phải đồng bộ cả con bồ câu lẫn camera phía sau lưng.
+
+## 3. Socket.IO, Chống hack & Tối ưu Băng thông
+- Realtime `game:realtime` (`15 Hz`, no-ack, `volatile.emit`, giới hạn riêng `guard.allowRealtime`: 45 gói/s).
+- Mảng `birds[]` nén dạng tuple 9 phần tử `[id, x, y, z, yaw, pitch, animCode, wpCode, flags]` trộn lẫn người chơi và NPC dưới mã ẩn danh `eid` xáo trộn mỗi hiệp — **không có `playerId`, `name` hay `isNpc`**. Chỉ gửi `crumbs` (`[id, x, y, z]`) khi `crumbsVersion` thay đổi (ăn bánh / rơi thêm bánh / reconnect) → tiết kiệm ~80% băng thông trên Render Free.
+- Events: `pa:pickWeapon`, `pa:shoot`, `pa:eat`, `pa:reload`, `pa:chat`, `pa:hostEndGame`.

@@ -1,5 +1,5 @@
 ---
-description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 10 board game của coup-online."
+description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 12 board game của coup-online."
 ---
 
 # AGENTS.md — `coup-online`
@@ -7,11 +7,12 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 ## 1. Tổng quan, Test & Deploy
 - **Stack:** Node.js (`>=18.0.0`), Express `^4.21.2`, Socket.IO `^4.8.1`, Vanilla HTML/CSS/JS; state trên RAM.
 - **Repo / Live:** `https://github.com/tranthanh070605/coup-online` (`main`) · `https://coup-online-ey26.onrender.com` (`render.yaml`: `node`, `singapore`, `free`, `healthCheckPath: /health`, `autoDeploy: true`).
-- **Quy trình:** Chạy `node --test` (147 tests trong `test/*.test.js`), test local `node server.js` (`GET /health` → `{"ok":true}`), `git add . && git commit -m "..." && git push origin main` (Render auto-deploy ~1–2p).
+- **Quy trình:** Chạy test có timeout (vd `timeout 30s node --test` trên `test/*.test.js`), test local `node server.js` (`GET /health` → `{"ok":true}`), `git add . && git commit -m "..." && git push origin main` (Render auto-deploy ~1–2p).
+- **Chống treo test (bắt buộc):** Khi chạy test kiểm tra mà phát hiện test bị treo hoặc chạy vô hạn thời gian (hết timeout, timer/socket chưa dọn, vòng lặp vô hạn), **tuyệt đối không chờ mãi bên trong** — dừng ngay tiến trình test và **thông báo ngay cho người dùng** (nêu rõ file/tên test) hoặc **xóa bỏ test bị treo đó** để không chặn quy trình.
 
 ## 2. Hạ tầng dùng chung & Thêm game mới
 - `server.js`: Static (`public/`), `GET /health`, Socket.IO (`cors: '*'`), tự bind `engine.getRegisteredEvents()` + `game:event` (`{ event, payload }`).
-- `game/baseGame.js`, `game/registry.js`, `game/roomManager.js`, `game/serverGuard.js`, `game/fxQueue.js`: `BaseGame`, `createGameRegistry`, phòng tối đa `ROOM_MAX_PLAYERS = 10`, ủy quyền qua `registry.get(room.gameType)`.
+- `game/baseGame.js`, `game/registry.js`, `game/roomManager.js`, `game/serverGuard.js`, `game/fxQueue.js`: `BaseGame`, `createGameRegistry`, phòng tối đa `ROOM_MAX_PLAYERS = 12`, ủy quyền qua `registry.get(room.gameType)`.
 - `game/firstPlayerChallenge.js` + `public/games/firstPlayerUi.js`: Đấu trí chọn số `0–9` (8 câu, ưu tiên bấm nhanh) cho Coup (120s), Secret Hitler (15s), Love Letter, Mèo Nổ & King of Tokyo (90s).
 - `public/games/roundTable.js`, `tableFx.js`, `tableBase.css`: Bàn tròn & `BaseTableFX`.
 - `public/games/registry.js`, `videoGuide.js` (`VideoHuongDanChoi`: `codenames`, `love-letter`, `bang`, `king-of-tokyo`), `cardCatalog.js` (6 game), `public/client.js`, `public/index.html`, `public/style.css`.
@@ -21,7 +22,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 2. **Frontend:** Tạo `public/games/<game>.js` gọi `window.GameRegistry.register({ id, name, icon, minPlayers, maxPlayers, viewId, lobbyContainerId, renderLobby, getStartStatus, renderGame, updateTimers, getNoteRoles })` (`ctx.emitGameEvent(event, payload)`).
 3. **HTML:** Thêm view/config container và `<script src="/games/<game>.js"></script>` vào `public/index.html`.
 
-## 3. 10 Board Games (Đọc theo nhu cầu)
+## 3. 12 Board Games (Đọc theo nhu cầu)
 > Chỉ đọc `docs/games/<game>.md` tương ứng khi cần sửa, debug hoặc tra cứu logic/event/gotchas.
 
 | Game | Sĩ số | Code (`game/` & `public/games/`) | Test | Tài liệu |
@@ -36,6 +37,8 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 | BANG! (`bang`) | 4–7 | `games/bang.js`, `bang/`, `bang*.{js,css}` | `bang.test.js` | [bang.md](docs/games/bang.md) |
 | Chặn Đường (`blocade`) | 2–8 | `games/blocade.js`, `blocade/`, `blocade*.{js,css}` | `blocade.test.js` | [blocade.md](docs/games/blocade.md) |
 | King of Tokyo (`king-of-tokyo`) | 4–8 | `games/kingOfTokyo.js`, `kingOfTokyo/`, `kingOfTokyo*.{js,css}` | `kingOfTokyo.test.js` | [king-of-tokyo.md](docs/games/king-of-tokyo.md) |
+| Deception (`deception`) | 4–12 | `games/deception.js`, `deception/`, `deception*.{js,css}` | `deception.test.js` | [deception.md](docs/games/deception.md) |
+| Pigeon Agents 3D (`pigeon-agents`) | 2–10 | `games/pigeonAgents.js`, `pigeonAgents/`, `pigeonAgents*.{js,css}` | `pigeonAgents.test.js` | [pigeon-agents.md](docs/games/pigeon-agents.md) |
 
 ## 4. Socket.IO chung (`server.js` ↔ `public/client.js`)
 - **Client → Server** (ack `{ ok, error? }`): `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).
@@ -43,5 +46,11 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 
 ## 5. Gotchas chung & Giữ file gọn
 - Hằng số vai trò/lá bài/timer khai báo song song ở backend (`game/*/rules.js`, `game/rules.js`) và frontend (`public/games/*.js`) → sửa phải đồng bộ cả 2 phía.
-- Phòng tối đa `ROOM_MAX_PLAYERS = 10`; state trên RAM nên restart/redeploy hoặc Render Free sleep sau 15p sẽ xóa phòng ([docs/ops.md](docs/ops.md)).
-- Thêm/sửa chi tiết game ghi vào `docs/games/<game>.md`, giữ `AGENTS.md` dưới ~5 KB để tiết kiệm token và tránh chạm trần 24 KB.
+- **Hợp đồng Plugin bắt buộc** (luôn đối chiếu `public/client.js` & `public/games/tableFx.js`, không tự đoán tên hàm/payload):
+  - `getStartStatus(state, isHost)` phải trả về `{ canStart, label }` (không dùng `{ disabled }`) và kiểm tra `isHost`.
+  - `sanitizeStateForPlayer` phải expose `timerEndsAt` (và `serverNow`) ở top-level state thì vòng lặp `updateTimers` chung mới chạy.
+  - `lobby:updateConfig` truyền object cấu hình phẳng (`{ key: val }`), **không** bọc thêm `{ patch: { ... } }`.
+  - `BaseTableFX` chỉ có `enqueue(state.fxEvents, { replayAll })` (gọi trong `renderGame`), `setEnabled(loadPreference())`, `isEnabled()`, `reset()` — **không tồn tại** `fx.sync()` hay `fx.bindToggleButton()`.
+- **Asset SVG/XML & Review luật:** Script sinh SVG phải escape XML entities (`&` → `&amp;`, `<`, `>`, `"`, `'`) và có test kiểm tra parse SVG hợp lệ. Khi thêm game/vai mới, bắt buộc viết test phủ cả **hợp đồng plugin frontend** (`init`, `getStartStatus`, `lobby:updateConfig`, `renderGame`, `updateTimers`) lẫn **edge-case luật** (thứ tự challenge/block, tương tác nhiều vai cùng pha, `firstPlayerChallenge`).
+- Phòng tối đa `ROOM_MAX_PLAYERS = 12`; state trên RAM nên restart/redeploy hoặc Render Free sleep sau 15p sẽ xóa phòng ([docs/ops.md](docs/ops.md)).
+- Thêm/sửa chi tiết game ghi vào `docs/games/<game>.md`, giữ `AGENTS.md` gọn (~6–7 KB, tránh chạm trần 24 KB).

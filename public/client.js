@@ -28,6 +28,7 @@
     btnCopyCode: document.getElementById('btn-copy-code'),
     btnLeaveLobby: document.getElementById('btn-leave-lobby'),
     lobbyPlayerCount: document.getElementById('lobby-player-count'),
+    lobbyPlayerMax: document.getElementById('lobby-player-max'),
     lobbyMinHint: document.getElementById('lobby-min-hint'),
     lobbyPlayerList: document.getElementById('lobby-player-list'),
     lobbyHostBadge: document.getElementById('lobby-host-badge'),
@@ -82,6 +83,10 @@
 
   function emitGameEvent(event, payload = {}) {
     return emitAck('game:event', { event, payload });
+  }
+
+  function emitRealtime(event, payload = {}) {
+    socket.emit('game:realtime', { event, payload });
   }
 
   function showView(activeViewId) {
@@ -148,6 +153,18 @@
         if (d) d.classList.add('hidden');
       });
     }
+    if (activeViewId !== 'view-deception') {
+      ['dc-chat-drawer', 'dc-log-drawer', 'dc-history-drawer'].forEach((id) => {
+        const d = document.getElementById(id);
+        if (d) d.classList.add('hidden');
+      });
+    }
+    if (activeViewId !== 'view-pigeon-agents') {
+      const paPlugin = window.GameRegistry.get('pigeon-agents');
+      if (paPlugin && typeof paPlugin.onLeaveView === 'function') {
+        paPlugin.onLeaveView();
+      }
+    }
     if (activeViewId === 'view-home') {
       if (window.videoHuongDanChoi) window.videoHuongDanChoi.close();
       if (window.cardCatalog) window.cardCatalog.close();
@@ -159,6 +176,7 @@
     getState: () => state,
     emitAck,
     emitGameEvent,
+    emitRealtime,
     showToast,
   };
   for (const plugin of window.GameRegistry.list()) {
@@ -465,10 +483,13 @@
     const gameType = state.gameType || window.GameRegistry.list()[0]?.id;
     const activePlugin = window.GameRegistry.get(gameType);
     const minNeeded = activePlugin ? activePlugin.minPlayers : 2;
-    const maxAllowed = activePlugin ? activePlugin.maxPlayers : state.roomMaxPlayers || 10;
+    const maxAllowed = activePlugin ? activePlugin.maxPlayers : state.roomMaxPlayers || 12;
 
     el.lobbyRoomCode.textContent = state.code;
     el.lobbyPlayerCount.textContent = state.players.length;
+    if (el.lobbyPlayerMax) {
+      el.lobbyPlayerMax.textContent = state.roomMaxPlayers || 12;
+    }
     if (state.players.length < minNeeded) {
       el.lobbyMinHint.textContent = `Cần thêm ${minNeeded - state.players.length} người để chơi ${activePlugin ? activePlugin.name : gameType}`;
     } else if (state.players.length > maxAllowed) {
@@ -628,5 +649,13 @@
     }
 
     render();
+  });
+
+  socket.on('game:realtime', (frame) => {
+    if (!state || !frame) return;
+    const plugin = window.GameRegistry.get(state.gameType);
+    if (plugin && typeof plugin.onRealtimeFrame === 'function') {
+      plugin.onRealtimeFrame(frame);
+    }
   });
 })();

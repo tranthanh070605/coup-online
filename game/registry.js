@@ -10,12 +10,14 @@ const { CodenamesGame } = require('./games/codenames');
 const { BangGame } = require('./games/bang');
 const { BlocadeGame } = require('./games/blocade');
 const { KingOfTokyoGame } = require('./games/kingOfTokyo');
+const { DeceptionGame } = require('./games/deception');
+const { PigeonAgentsGame } = require('./games/pigeonAgents');
 
 /**
  * Tạo registry các board game có sẵn trong phòng.
  * Để thêm game mới: chỉ cần `require('./games/<game>')` và thêm vào danh sách khởi tạo.
  */
-function createGameRegistry(onStateChange = () => {}, timersOverride = {}, extraGames = []) {
+function createGameRegistry(onStateChange = () => {}, timersOverride = {}, extraGames = [], onRealtimeTick = () => {}) {
   const games = new Map();
 
   function register(game) {
@@ -35,6 +37,8 @@ function createGameRegistry(onStateChange = () => {}, timersOverride = {}, extra
   register(new BangGame(onStateChange, timersOverride.bang || {}));
   register(new BlocadeGame(onStateChange, timersOverride.blocade || {}));
   register(new KingOfTokyoGame(onStateChange, timersOverride.kingOfTokyo || {}));
+  register(new DeceptionGame(onStateChange, timersOverride.deception || {}));
+  register(new PigeonAgentsGame(onStateChange, timersOverride.pigeonAgents || {}, onRealtimeTick));
 
   for (const extra of extraGames) {
     register(extra);

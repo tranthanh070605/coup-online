@@ -17,6 +17,8 @@ const DEFAULT_LIMITS = {
   chatWindowMs: resolvePositiveInt(process.env.CHAT_RATE_WINDOW_MS, 10_000),
   eventMax: resolvePositiveInt(process.env.EVENT_RATE_MAX, 40),
   eventWindowMs: resolvePositiveInt(process.env.EVENT_RATE_WINDOW_MS, 5_000),
+  realtimeMax: resolvePositiveInt(process.env.REALTIME_RATE_MAX, 45),
+  realtimeWindowMs: resolvePositiveInt(process.env.REALTIME_RATE_WINDOW_MS, 1_000),
 };
 
 /**
@@ -51,12 +53,15 @@ function createServerGuard(overrides = {}) {
     chatWindowMs: resolvePositiveInt(overrides.chatWindowMs, DEFAULT_LIMITS.chatWindowMs),
     eventMax: resolvePositiveInt(overrides.eventMax, DEFAULT_LIMITS.eventMax),
     eventWindowMs: resolvePositiveInt(overrides.eventWindowMs, DEFAULT_LIMITS.eventWindowMs),
+    realtimeMax: resolvePositiveInt(overrides.realtimeMax, DEFAULT_LIMITS.realtimeMax),
+    realtimeWindowMs: resolvePositiveInt(overrides.realtimeWindowMs, DEFAULT_LIMITS.realtimeWindowMs),
   };
 
   const ipSocketCount = new Map(); // ip -> count
   const socketIp = new Map(); // socketId -> ip
   const roomCreateHits = new Map(); // ip -> number[]
   const eventHits = new Map(); // socketId -> number[]
+  const realtimeHits = new Map(); // socketId -> number[]
   const chatHits = new Map(); // socketId -> number[]
 
   function consumeWindow(map, key, max, windowMs, now = Date.now()) {
@@ -109,6 +114,7 @@ function createServerGuard(overrides = {}) {
       }
     }
     eventHits.delete(socketId);
+    realtimeHits.delete(socketId);
     chatHits.delete(socketId);
   }
 
@@ -118,6 +124,10 @@ function createServerGuard(overrides = {}) {
 
   function allowEvent(socketId, now = Date.now()) {
     return consumeWindow(eventHits, socketId, limits.eventMax, limits.eventWindowMs, now);
+  }
+
+  function allowRealtime(socketId, now = Date.now()) {
+    return consumeWindow(realtimeHits, socketId, limits.realtimeMax, limits.realtimeWindowMs, now);
   }
 
   function allowChat(socketId, now = Date.now()) {
@@ -131,6 +141,7 @@ function createServerGuard(overrides = {}) {
   function prune(now = Date.now()) {
     pruneWindowMap(roomCreateHits, limits.roomCreateWindowMs, now);
     pruneWindowMap(eventHits, limits.eventWindowMs, now);
+    pruneWindowMap(realtimeHits, limits.realtimeWindowMs, now);
     pruneWindowMap(chatHits, limits.chatWindowMs, now);
   }
 
@@ -145,6 +156,7 @@ function createServerGuard(overrides = {}) {
     releaseConnection,
     allowRoomCreate,
     allowEvent,
+    allowRealtime,
     allowChat,
     isChatEvent,
     prune,

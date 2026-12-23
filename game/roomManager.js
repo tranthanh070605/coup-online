@@ -13,11 +13,19 @@ const GAME_TYPES = {
   CODENAMES: 'codenames',
   BANG: 'bang',
   BLOCADE: 'blocade',
+  KING_OF_TOKYO: 'king-of-tokyo',
+  DECEPTION: 'deception',
+  PIGEON_AGENTS: 'pigeon-agents',
 };
 
 function createRoomManager(onStateChange = () => {}, timersOverride = {}, options = {}) {
-  const registry = createGameRegistry(onStateChange, timersOverride, options.extraGames || []);
-  const ROOM_MAX_PLAYERS = Math.max(10, ...registry.list().map((g) => g.maxPlayers));
+  const registry = createGameRegistry(
+    onStateChange,
+    timersOverride,
+    options.extraGames || [],
+    options.onRealtimeTick || (() => {}),
+  );
+  const ROOM_MAX_PLAYERS = Math.max(12, ...registry.list().map((g) => g.maxPlayers));
 
   function syncAllConfigs(room) {
     for (const game of registry.list()) {
@@ -174,6 +182,12 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     return game.handleEvent(room, playerId, eventName, payload);
   }
 
+  function handleRealtimeInput(room, playerId, payload = {}) {
+    const game = getActiveGame(room);
+    if (!game || typeof game.handleRealtimeInput !== 'function') return { ok: false };
+    return game.handleRealtimeInput(room, playerId, payload);
+  }
+
   function sanitizeStateForPlayer(room, viewerPlayerId) {
     const activeGame = getActiveGame(room);
     if (room.phase === 'LOBBY') {
@@ -233,6 +247,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     startGame,
     restartToLobby,
     handleGameEvent,
+    handleRealtimeInput,
     sanitizeStateForPlayer,
   };
 }

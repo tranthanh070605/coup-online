@@ -1,0 +1,5 @@
+City Pigeon 3D Model (`city-pigeon.glb`)
+Source: mintdotgg/free-3d-models (https://github.com/mintdotgg/free-3d-models)
+Artifact URL: https://cdn.mint.gg/owned-artifacts/14fad58789cba8054fb6346aa0735b4d01f60f1ba9045c472f7bda57d5217bbd
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/

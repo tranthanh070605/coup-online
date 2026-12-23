@@ -34,6 +34,18 @@ function createAppServer(options = {}) {
   const socketMeta = new Map(); // socket.id -> { roomCode, playerId }
 
   app.use(
+    '/vendor/three/addons',
+    express.static(path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm'), {
+      maxAge: '7d',
+    }),
+  );
+  app.use(
+    '/vendor/three',
+    express.static(path.join(__dirname, 'node_modules', 'three', 'build'), {
+      maxAge: '7d',
+    }),
+  );
+  app.use(
     '/assets',
     express.static(path.join(__dirname, 'public', 'assets'), {
       maxAge: '7d',
@@ -80,9 +92,31 @@ function createAppServer(options = {}) {
     }
   }
 
-  const engine = createRoomManager((room) => {
-    broadcastRoom(room);
-  }, options.timersOverride);
+  function broadcastRealtime(room, buildSnapshot) {
+    if (!room || typeof buildSnapshot !== 'function') return;
+    for (const player of room.players) {
+      if (!player.connected || !player.socketId) continue;
+      const targetSocket = io.sockets.sockets.get(player.socketId);
+      if (targetSocket) {
+        const frame = buildSnapshot(player.id);
+        if (frame) {
+          targetSocket.volatile.emit('game:realtime', frame);
+        }
+      }
+    }
+  }
+
+  const engine = createRoomManager(
+    (room) => {
+      broadcastRoom(room);
+    },
+    options.timersOverride,
+    {
+      onRealtimeTick: (room, buildSnapshot) => {
+        broadcastRealtime(room, buildSnapshot);
+      },
+    },
+  );
 
   function safeAck(cb, payload) {
     if (typeof cb === 'function') {
@@ -317,6 +351,14 @@ function createAppServer(options = {}) {
         (room, playerId) => engine.handleGameEvent(room, playerId, payload.event, payload.payload || {}),
         innerEvent,
       );
+    });
+
+    // High-frequency unreliable/no-ack realtime channel (e.g. 3D movement inputs)
+    socket.on('game:realtime', (payload = {}) => {
+      if (!guard.allowRealtime(socket.id)) return;
+      const ctx = getContext(socket);
+      if (!ctx) return;
+      engine.handleRealtimeInput(ctx.room, ctx.playerId, payload || {});
     });
 
     // Auto-bind all game-specific events declared by registered plugins

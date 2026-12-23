@@ -16,11 +16,13 @@
     7: [142, 185, 227, 270, 313, 355, 398],
     8: [136, 174, 212, 251, 289, 328, 366, 404],
     9: [132, 166, 201, 235, 270, 305, 339, 374, 408],
+    10: [128, 160, 191, 223, 254, 286, 317, 349, 380, 412],
+    11: [126, 155, 184, 212, 241, 270, 299, 328, 356, 385, 414],
   };
 
   function computeSeatPositions(opponentCount, opts = {}) {
-    const count = Math.max(1, Math.min(9, Number(opponentCount) || 1));
-    const angles = SEAT_ANGLE_PRESETS[count] || SEAT_ANGLE_PRESETS[9];
+    const count = Math.max(1, Math.min(11, Number(opponentCount) || 1));
+    const angles = SEAT_ANGLE_PRESETS[count] || SEAT_ANGLE_PRESETS[11];
     const cx = opts.cx ?? 50;
     const cy = opts.cy ?? 48;
     const rx = opts.rx ?? 42.5;

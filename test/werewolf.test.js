@@ -82,25 +82,28 @@ function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-test('1. Multi-game room manager: 10 players, switch coup <-> werewolf, enforce limits & restart', (t) => {
+test('1. Multi-game room manager: 12 players, switch coup <-> werewolf, enforce limits & restart', (t) => {
   const mgr = createRoomManager(() => {}, { werewolf: FAST_WW_TIMERS });
   const room = mgr.createRoom('MULTI1');
   t.after(() => mgr.destroyRoom(room));
 
   const players = [];
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const res = mgr.addPlayer(room, `P${i + 1}`, `s-${i}`);
     assert.equal(res.ok, true);
     players.push(res.player);
   }
-  assert.equal(mgr.addPlayer(room, 'P11', 's-11').ok, false);
+  assert.equal(mgr.addPlayer(room, 'P13', 's-13').ok, false);
 
   // Default game is Coup, which rejects >8 players
   const coupFail = mgr.startGame(room, players[0].id);
   assert.equal(coupFail.ok, false);
 
-  // Switch to Werewolf -> starts cleanly with 10 players
+  // Switch to Werewolf -> rejects 12 players (>10), starts cleanly after kicking to 10
   assert.equal(mgr.selectGame(room, players[0].id, GAME_TYPES.WEREWOLF).ok, true);
+  assert.equal(mgr.startGame(room, players[0].id).ok, false);
+  assert.equal(mgr.kickPlayerInLobby(room, players[0].id, players[11].id).ok, true);
+  assert.equal(mgr.kickPlayerInLobby(room, players[0].id, players[10].id).ok, true);
   const wwStart = mgr.startGame(room, players[0].id);
   assert.equal(wwStart.ok, true, wwStart.error);
   assert.equal(room.phase, WW_PHASES.WW_ROLE_REVEAL);

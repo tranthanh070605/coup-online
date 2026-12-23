@@ -1,0 +1,556 @@
+/* Pigeon Agents 3D HUD & Mobile Controls */
+.pa-view {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  padding: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #1b2836;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.pa-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.pa-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Crosshair & Scope Overlays */
+.pa-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 45;
+}
+.pa-crosshair::before,
+.pa-crosshair::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.85);
+}
+.pa-crosshair::before {
+  left: 50%;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  transform: translateX(-50%);
+}
+.pa-crosshair::after {
+  top: 50%;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+.pa-crosshair.locked::before,
+.pa-crosshair.locked::after {
+  background: #ff5252;
+}
+
+.pa-scope-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 44;
+  background: transparent;
+}
+.pa-scope-overlay.binocular {
+  background: transparent;
+}
+.pa-bino-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pa-scope-overlay.sniper {
+  background: radial-gradient(circle at center, transparent 32%, rgba(0, 0, 0, 0.92) 48%);
+}
+.pa-scope-overlay.sniper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to right, transparent calc(50% - 1px), rgba(255, 80, 80, 0.78) 50%, transparent calc(50% + 1px)),
+    linear-gradient(to bottom, transparent calc(50% - 1px), rgba(255, 80, 80, 0.78) 50%, transparent calc(50% + 1px));
+}
+
+/* Top HUD Bar */
+.pa-topbar {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.pa-hud-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+.pa-pill {
+  background: rgba(16, 24, 36, 0.78);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+}
+.pa-pill.timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+.pa-pill.mission {
+  color: #fde047;
+  border-color: rgba(253, 224, 71, 0.45);
+}
+.pa-icon-btn {
+  background: rgba(16, 24, 36, 0.78);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pa-icon-btn:active {
+  transform: scale(0.94);
+}
+
+/* Status Banners (Panic / Gun Lock / Eat Progress) */
+.pa-banner {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 52;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  color: #fff;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.pa-banner.panic {
+  background: linear-gradient(90deg, #dc2626, #ea580c);
+  animation: paPulse 0.6s infinite alternate;
+}
+.pa-banner.lock {
+  background: rgba(153, 27, 27, 0.92);
+  border: 1px solid rgba(255, 200, 200, 0.5);
+  top: 88px;
+}
+.pa-eat-bar {
+  position: absolute;
+  top: 58%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 140px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+  z-index: 48;
+  pointer-events: none;
+}
+.pa-eat-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+  transition: width 0.06s linear;
+}
+
+@keyframes paPulse {
+  from { transform: translateX(-50%) scale(1); }
+  to { transform: translateX(-50%) scale(1.04); }
+}
+
+/* Stamina + Ammo Compact Strip (Bottom-Center) */
+.pa-bottom-center {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.pa-stamina-wrap {
+  width: 168px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pa-stamina-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #e2e8f0;
+  min-width: 30px;
+}
+.pa-stamina-track {
+  flex: 1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.pa-stamina-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+  transition: width 0.08s linear;
+}
+.pa-stamina-fill.low {
+  background: linear-gradient(90deg, #ef4444, #f97316);
+}
+.pa-ammo-pill {
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f8fafc;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Left Virtual Joystick */
+.pa-joystick {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.36);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  z-index: 50;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pa-joystick-knob {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  border: 2px solid rgba(15, 23, 42, 0.35);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* Right Skill Grid (Always visible on mobile & desktop!) */
+.pa-skills {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: repeat(3, 66px);
+  gap: 8px;
+  touch-action: none;
+}
+.pa-skill-btn {
+  position: relative;
+  height: 62px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.05;
+  cursor: pointer;
+  backdrop-filter: blur(5px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  touch-action: none;
+  overflow: hidden;
+  padding: 2px;
+}
+.pa-skill-btn .ico {
+  font-size: 20px;
+}
+.pa-skill-btn.active {
+  background: rgba(14, 165, 233, 0.85);
+  border-color: #bae6fd;
+}
+.pa-skill-btn.fly {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+.pa-skill-btn.fly.low {
+  border-color: #ef4444;
+  animation: paBtnWarn 0.8s infinite alternate;
+}
+.pa-skill-btn.eat {
+  border-color: rgba(251, 191, 36, 0.6);
+}
+.pa-skill-btn.eat.ready {
+  background: rgba(217, 119, 6, 0.92);
+  border-color: #fef08a;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.7);
+  animation: paBtnWarn 0.55s infinite alternate;
+}
+.pa-skill-btn.fire {
+  background: rgba(185, 28, 28, 0.82);
+  border-color: rgba(254, 202, 202, 0.7);
+}
+.pa-skill-btn.fire.locked {
+  background: rgba(55, 65, 81, 0.88);
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+.pa-skill-btn:active {
+  transform: scale(0.93);
+}
+.pa-skill-mini-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.pa-skill-mini-bar > div {
+  height: 100%;
+  background: #38bdf8;
+}
+
+@keyframes paBtnWarn {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+/* Full-screen drag zone behind UI controls for smooth aiming */
+.pa-aim-zone {
+  position: absolute;
+  inset: 0;
+  z-index: 43;
+  touch-action: none;
+}
+
+/* Loadout / Round End / Game Over Overlays */
+.pa-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  background: rgba(10, 16, 26, 0.82);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  overflow-y: auto;
+}
+.pa-card {
+  width: min(760px, 100%);
+  background: #162030;
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.pa-card h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  text-align: center;
+}
+.pa-sub {
+  margin: 0 0 14px;
+  text-align: center;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+.pa-weapon-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pa-weapon-card {
+  background: rgba(30, 41, 59, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 12px 10px;
+  color: #f8fafc;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.12s;
+}
+.pa-weapon-card:hover {
+  transform: translateY(-2px);
+}
+.pa-weapon-card.selected {
+  border-color: #facc15;
+  background: rgba(51, 65, 85, 0.95);
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.25);
+}
+.pa-weapon-card .w-ico {
+  font-size: 30px;
+}
+.pa-weapon-card .w-name {
+  font-weight: 800;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.pa-weapon-card .w-desc {
+  font-size: 12px;
+  color: #cbd5e1;
+  margin-top: 4px;
+}
+
+.pa-scoreboard {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.pa-scoreboard th,
+.pa-scoreboard td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  text-align: left;
+}
+.pa-scoreboard th {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.pa-spectate-bar {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pa-pc-hint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(15, 23, 42, 0.52);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* Compact Top-Left Minimap */
+.pa-minimap {
+  position: absolute;
+  top: 48px;
+  left: 10px;
+  z-index: 49;
+  width: 112px;
+  height: 112px;
+  border-radius: 14px;
+  background: rgba(12, 19, 30, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* Mobile landscape tightening */
+@media (max-width: 720px) {
+  .pa-minimap {
+    width: 88px;
+    height: 88px;
+    top: 44px;
+    left: 8px;
+    border-radius: 11px;
+  }
+  .pa-weapon-grid {
+    grid-template-columns: 1fr;
+  }
+  .pa-joystick {
+    width: 106px;
+    height: 106px;
+    left: 12px;
+    bottom: 12px;
+  }
+  .pa-joystick-knob {
+    width: 44px;
+    height: 44px;
+  }
+  .pa-skills {
+    grid-template-columns: repeat(3, 58px);
+    gap: 6px;
+    right: 10px;
+    bottom: 10px;
+  }
+  .pa-skill-btn {
+    height: 54px;
+    border-radius: 13px;
+    font-size: 10px;
+  }
+  .pa-skill-btn .ico {
+    font-size: 18px;
+  }
+  .pa-pc-hint {
+    display: none;
+  }
+  .pa-stamina-wrap {
+    width: 132px;
+  }
+}
+
+.hidden {
+  display: none !important;
+}

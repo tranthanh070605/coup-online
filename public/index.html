@@ -3,7 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ, Ai Là Gián Điệp, Codenames, BANG!, Chặn Đường &amp; King of Tokyo</title>
+  <title>Board Game Online — Coup, Ma Sói, Secret Hitler, Love Letter, Mèo Nổ, Ai Là Gián Điệp, Codenames, BANG!, Chặn Đường, King of Tokyo, Deception &amp; Pigeon Agents 3D</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/three.module.js",
+        "three/addons/": "/vendor/three/addons/"
+      }
+    }
+  </script>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
@@ -16,6 +24,8 @@
   <link rel="stylesheet" href="/games/bang.css" />
   <link rel="stylesheet" href="/games/blocade.css" />
   <link rel="stylesheet" href="/games/kingOfTokyo.css" />
+  <link rel="stylesheet" href="/games/deception.css" />
+  <link rel="stylesheet" href="/games/pigeonAgents.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -24,8 +34,8 @@
   <main id="view-home" class="view active">
     <div class="home-card">
       <div class="brand-badge">BOARD GAME ONLINE</div>
-      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp • Codenames • BANG! • Chặn Đường • King of Tokyo</h1>
-      <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–10 người), tối ưu cho điện thoại &amp; máy tính.</p>
+      <h1>Coup • Ma Sói • Secret Hitler • Love Letter • Mèo Nổ • Ai Là Gián Điệp • Codenames • BANG! • Chặn Đường • King of Tokyo • Deception • Pigeon Agents 3D</h1>
+      <p class="subtitle">Vào cùng 1 phòng và chọn game muốn chơi (2–12 người), tối ưu cho điện thoại &amp; máy tính.</p>
 
       <div class="form-group">
         <label for="input-player-name">Tên của bạn</label>
@@ -63,7 +73,7 @@
     <div class="lobby-grid">
       <section class="panel">
         <div class="panel-header">
-          <h2>Người chơi (<span id="lobby-player-count">0</span>/10)</h2>
+          <h2>Người chơi (<span id="lobby-player-count">0</span>/<span id="lobby-player-max">12</span>)</h2>
           <span class="hint" id="lobby-min-hint">Cần tối thiểu 2 người</span>
         </div>
         <ul id="lobby-player-list" class="player-list"></ul>
@@ -554,6 +564,103 @@
           </div>
 
           <div id="kot-lobby-scaling-summary" class="kot-lobby-summary"></div>
+        </div>
+
+        <div id="lobby-config-deception" class="hidden">
+          <div class="config-block">
+            <div class="config-label"><span>🧑‍🔬 Chọn người làm Pháp y</span></div>
+            <div class="seg-group" id="dc-cfg-forensic-mode">
+              <button type="button" class="seg-btn active" data-dcfmode="random">🎲 Ngẫu nhiên</button>
+              <button type="button" class="seg-btn" data-dcfmode="host_pick">👑 Chủ phòng chỉ định</button>
+            </div>
+            <select id="dc-cfg-forensic-player" class="dc-forensic-select hidden"></select>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>🃏 Số thẻ mỗi loại (Hung khí + Tang vật)</span></div>
+            <div class="seg-group" id="dc-cfg-cards-group">
+              <button type="button" class="seg-btn" data-dccards="3">3 + 3 thẻ (Nhanh)</button>
+              <button type="button" class="seg-btn active" data-dccards="4">4 + 4 thẻ (Chuẩn)</button>
+              <button type="button" class="seg-btn" data-dccards="5">5 + 5 thẻ (Khó)</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>⏱️ Tổng thời gian điều tra</span></div>
+            <div class="seg-group seg-group-4" id="dc-cfg-timer-group">
+              <button type="button" class="seg-btn active" data-dctimer="0">∞ Tự do (Voice)</button>
+              <button type="button" class="seg-btn" data-dctimer="180">3 phút</button>
+              <button type="button" class="seg-btn" data-dctimer="300">5 phút</button>
+              <button type="button" class="seg-btn" data-dctimer="600">10 phút</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>📝 Ô Ghi chú gợi ý cho Pháp y (Chống lộ)</span></div>
+            <div class="seg-group" id="dc-cfg-note-toggle">
+              <button type="button" class="seg-btn active" data-dcnote="false">🔒 TẮT (Chuẩn im lặng)</button>
+              <button type="button" class="seg-btn" data-dcnote="true">📝 BẬT (1 ghi chú / đợt)</button>
+            </div>
+            <div id="dc-cfg-note-limit-wrap" class="hidden" style="margin-top:8px;">
+              <div class="seg-group" id="dc-cfg-note-limit">
+                <button type="button" class="seg-btn" data-dcnotelimit="25">Tối đa 25 ký tự</button>
+                <button type="button" class="seg-btn active" data-dcnotelimit="30">Tối đa 30 ký tự</button>
+              </div>
+              <p class="config-note">Bộ lọc tự động chặn tên thẻ/từ gốc trên bàn, tên nghi phạm, vị trí/số ghế/màu thẻ, vai trò, lách dấu &amp; leetspeak.</p>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>🎭 Gói vai trò &amp; Mở rộng Undercover Allies (4–12 người)</span></div>
+            <div class="seg-group seg-group-4" id="dc-cfg-preset-group">
+              <button type="button" class="seg-btn active" data-dcpreset="recommended">✨ Đề xuất</button>
+              <button type="button" class="seg-btn" data-dcpreset="classic">⚖️ Bản gốc</button>
+              <button type="button" class="seg-btn" data-dcpreset="allies">🔥 Allies</button>
+              <button type="button" class="seg-btn" data-dcpreset="custom">🛠️ Tùy chỉnh</button>
+            </div>
+            <div id="dc-cfg-role-toggles" class="dc-role-toggles"></div>
+            <p class="config-note" id="dc-lobby-summary"></p>
+            <p id="dc-lobby-validation" class="alert-warn hidden"></p>
+          </div>
+        </div>
+
+        <div id="lobby-config-pigeon-agents" class="hidden">
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ chơi</span></div>
+            <div class="seg-group" id="pa-cfg-mode">
+              <button type="button" class="seg-btn" data-pamode="mission">🍞 Điệp Vụ Mật</button>
+              <button type="button" class="seg-btn" data-pamode="elimination">🎯 Sinh Tử Thuần</button>
+              <button type="button" class="seg-btn" data-pamode="points_3r">🏆 Đấu 3 Hiệp</button>
+            </div>
+            <p class="config-note">Điệp Vụ Mật: hạ hết đối thủ hoặc mổ xong 3 mẩu bánh vàng. Sinh Tử: 45s cuối thu vòng. 3 Hiệp: hạ +3đ, sống sót +2đ.</p>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Bản đồ 3D</span></div>
+            <div class="seg-group" id="pa-cfg-map">
+              <button type="button" class="seg-btn" data-pamap="park">⛲ Công Viên</button>
+              <button type="button" class="seg-btn" data-pamap="rooftop">🏙️ Sân Thượng</button>
+              <button type="button" class="seg-btn" data-pamap="station">🚆 Sân Ga</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Số bồ câu NPC</span></div>
+            <div class="seg-group" id="pa-cfg-npc">
+              <button type="button" class="seg-btn" data-panpc="20">20 con</button>
+              <button type="button" class="seg-btn" data-panpc="28">28 con</button>
+              <button type="button" class="seg-btn" data-panpc="36">36 con</button>
+            </div>
+          </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>Thời gian mỗi hiệp</span></div>
+            <div class="seg-group" id="pa-cfg-dur">
+              <button type="button" class="seg-btn" data-padur="120">2 phút</button>
+              <button type="button" class="seg-btn" data-padur="180">3 phút</button>
+              <button type="button" class="seg-btn" data-padur="240">4 phút</button>
+            </div>
+          </div>
         </div>
 
         <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" disabled>
@@ -1275,6 +1382,185 @@
     <div id="kot-inspect-popover" class="kot-inspect-popover hidden"></div>
   </main>
 
+  <!-- DECEPTION: KỲ ÁN HỒNG KÔNG VIEW -->
+  <main id="view-deception" class="view">
+    <header class="topbar dc-topbar">
+      <div class="topbar-left">
+        <span class="pill-code" id="dc-room-code">-----</span>
+        <span class="dc-pill dc-pill-wave" id="dc-wave-badge">Đợt #1 • 6 bảng • 0/2 sai</span>
+        <span class="dc-pill dc-pill-timer" id="dc-timer-pill">∞ Tự do</span>
+      </div>
+      <div class="topbar-right">
+        <button type="button" id="btn-dc-toggle-fx" class="btn btn-xs btn-ghost">✨ FX</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-open-notes>📝 Ghi chú</button>
+        <button type="button" id="btn-dc-open-history" class="btn btn-xs btn-ghost">🗂️ Lịch sử</button>
+        <button type="button" id="btn-dc-open-chat" class="btn btn-xs btn-ghost">💬 Chat <span id="dc-chat-badge" class="badge hidden">0</span></button>
+        <button type="button" id="btn-dc-open-logs" class="btn btn-xs btn-ghost">📜 Nhật ký <span id="dc-log-badge" class="badge hidden">0</span></button>
+        <button type="button" class="btn btn-xs btn-ghost" data-open-rules>📖 Luật</button>
+        <button type="button" id="btn-dc-leave" class="btn btn-xs btn-danger-outline">Rời</button>
+      </div>
+    </header>
+
+    <div id="dc-stage-wrap" class="dc-stage-wrap">
+      <div id="dc-fx-layer" class="fx-layer" aria-hidden="true"></div>
+      <section id="dc-role-strip" class="dc-role-strip"></section>
+
+      <div class="dc-workspace">
+        <aside id="dc-scene-panel" class="dc-scene-panel" aria-label="Bảng Hiện trường">
+          <div class="dc-scene-header">
+            <h3>📌 Bảng Hiện trường</h3>
+            <button type="button" id="btn-dc-toggle-scene" class="btn btn-xs btn-ghost dc-scene-toggle-btn">Thu gọn</button>
+          </div>
+          <div id="dc-scene-body" class="dc-scene-body"></div>
+        </aside>
+
+        <section class="dc-suspects-panel" aria-label="Hồ sơ Nghi phạm">
+          <div id="dc-phase-banner" class="dc-phase-banner"></div>
+          <div id="dc-suspects-grid" class="dc-suspects-grid"></div>
+        </section>
+      </div>
+
+      <footer id="dc-bottom-bar" class="dc-bottom-bar hidden"></footer>
+    </div>
+  </main>
+
+  <!-- PIGEON AGENTS 3D VIEW -->
+  <main id="view-pigeon-agents" class="view pa-view">
+    <div id="pa-canvas-wrap" class="pa-canvas-wrap"></div>
+    <div id="pa-scope-overlay" class="pa-scope-overlay hidden">
+      <svg id="pa-bino-svg" class="pa-bino-svg hidden" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <mask id="pa-bino-mask">
+            <rect x="0" y="0" width="1000" height="560" fill="white" />
+            <circle cx="385" cy="280" r="215" fill="black" />
+            <circle cx="615" cy="280" r="215" fill="black" />
+          </mask>
+        </defs>
+        <rect x="0" y="0" width="1000" height="560" fill="rgba(5,8,12,0.94)" mask="url(#pa-bino-mask)" />
+        <circle cx="385" cy="280" r="215" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" />
+        <circle cx="615" cy="280" r="215" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" />
+        <line x1="470" y1="280" x2="530" y2="280" stroke="rgba(255,255,255,0.55)" stroke-width="1.5" />
+        <line x1="500" y1="250" x2="500" y2="310" stroke="rgba(255,255,255,0.55)" stroke-width="1.5" />
+      </svg>
+    </div>
+    <div id="pa-crosshair" class="pa-crosshair"></div>
+    <div id="pa-aim-zone" class="pa-aim-zone" aria-hidden="true"></div>
+
+    <header class="pa-topbar">
+      <div class="pa-hud-group">
+        <span id="pa-hud-hp" class="pa-pill">❤️❤️</span>
+        <span id="pa-hud-alive" class="pa-pill">0/0</span>
+        <span id="pa-hud-mode" class="pa-pill mission">🍞 0/3</span>
+      </div>
+      <div class="pa-hud-group">
+        <span id="pa-hud-timer" class="pa-pill timer">3:00</span>
+      </div>
+      <div class="pa-hud-group">
+        <span class="pa-pc-hint">WASD • Space Bay • E Ăn • Q Súng • F Nhòm • R Nạp</span>
+        <button type="button" id="pa-btn-mute" class="pa-icon-btn" title="Âm thanh">🔊</button>
+        <button type="button" id="pa-btn-fullscreen" class="pa-icon-btn" title="Toàn màn hình">⛶</button>
+        <button type="button" id="pa-btn-end-game" class="pa-icon-btn hidden" title="Kết thúc ván">⏹</button>
+      </div>
+    </header>
+
+    <canvas id="pa-minimap" class="pa-minimap" width="128" height="128" aria-label="Bản đồ nhỏ"></canvas>
+
+    <div id="pa-panic-banner" class="pa-banner panic hidden">🕊️ ĐÀN BỒ CÂU HOẢNG LOẠN — BAY LÊN NGAY!</div>
+    <div id="pa-lock-banner" class="pa-banner lock hidden">🔒 Khóa súng 5.0s</div>
+
+    <div id="pa-eat-bar" class="pa-eat-bar hidden">
+      <div id="pa-eat-bar-fill" class="pa-eat-bar-fill"></div>
+    </div>
+
+    <div id="pa-joystick" class="pa-joystick" aria-label="Cần điều khiển di chuyển">
+      <div id="pa-joystick-knob" class="pa-joystick-knob"></div>
+    </div>
+
+    <div class="pa-bottom-center">
+      <div class="pa-stamina-wrap">
+        <span class="pa-stamina-label">🪶 <span id="pa-stamina-text">100</span></span>
+        <div class="pa-stamina-track">
+          <div id="pa-stamina-fill" class="pa-stamina-fill"></div>
+        </div>
+      </div>
+      <div id="pa-ammo-pill" class="pa-ammo-pill">🔫 6/6 (Cất)</div>
+    </div>
+
+    <div id="pa-skills" class="pa-skills" aria-label="Ô kỹ năng">
+      <button type="button" id="pa-btn-scope" class="pa-skill-btn">
+        <span class="ico">🔭</span><span>Nhòm</span>
+      </button>
+      <button type="button" id="pa-btn-eat" class="pa-skill-btn eat">
+        <span class="ico">🍞</span><span>Ăn bánh</span>
+      </button>
+      <button type="button" id="pa-btn-fly" class="pa-skill-btn fly">
+        <span class="ico">🪶</span><span>Bay</span>
+        <div class="pa-skill-mini-bar"><div id="pa-fly-mini-fill" style="width:100%"></div></div>
+      </button>
+      <button type="button" id="pa-btn-reload" class="pa-skill-btn">
+        <span class="ico">🔄</span><span>Nạp</span>
+      </button>
+      <button type="button" id="pa-btn-draw" class="pa-skill-btn">
+        <span class="ico">🔫</span><span>Súng</span>
+      </button>
+      <button type="button" id="pa-btn-fire" class="pa-skill-btn fire">
+        <span class="ico">💥</span><span id="pa-fire-label">Bắn</span>
+      </button>
+    </div>
+
+    <div id="pa-spectate-bar" class="pa-spectate-bar hidden">
+      <span>👁️ Bạn đã bị loại — Đang theo dõi</span>
+      <button type="button" id="pa-btn-spectate-next" class="btn btn-xs btn-secondary">Chuyển góc nhìn</button>
+    </div>
+
+    <!-- Loadout Overlay -->
+    <div id="pa-loadout-overlay" class="pa-overlay hidden">
+      <div class="pa-card">
+        <h2>🕊️ Chọn bí mật vũ khí (<span id="pa-loadout-timer">10s</span>)</h2>
+        <p class="pa-sub">Không ai biết bạn chọn súng gì. Lúc cất súng, bạn nhìn y hệt bồ câu thường!</p>
+        <div id="pa-weapon-grid" class="pa-weapon-grid">
+          <button type="button" class="pa-weapon-card selected" data-weapon="pistol">
+            <div class="w-ico">🔫</div>
+            <div class="w-name">Súng lục giảm thanh</div>
+            <div class="w-desc">Tầm trung • 1 HP/viên • 6 viên/băng • Ít lộ tiếng</div>
+          </button>
+          <button type="button" class="pa-weapon-card" data-weapon="shotgun">
+            <div class="w-ico">💥</div>
+            <div class="w-name">Shotgun</div>
+            <div class="w-desc">Bắn chùm 5 tia • Áp sát ≤8.5m gây 2 HP • 2 viên</div>
+          </button>
+          <button type="button" class="pa-weapon-card" data-weapon="sniper">
+            <div class="w-ico">🎯</div>
+            <div class="w-name">Súng tỉa</div>
+            <div class="w-desc">Ngắm zoom 3.2x • 2 HP hạ ngay • 2 viên • Vệt khói dài</div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Round End / Game Over Overlay -->
+    <div id="pa-result-overlay" class="pa-overlay hidden">
+      <div class="pa-card">
+        <h2 id="pa-result-title">🏆 Kết thúc trận đấu!</h2>
+        <p id="pa-result-sub" class="pa-sub"></p>
+        <table class="pa-scoreboard">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Điệp viên</th>
+              <th>Hạ</th>
+              <th>Nhầm NPC</th>
+              <th>Bánh vàng</th>
+              <th>Điểm</th>
+            </tr>
+          </thead>
+          <tbody id="pa-result-tbody"></tbody>
+        </table>
+        <button type="button" id="pa-btn-back-lobby" class="btn btn-primary btn-block hidden">Về sảnh chờ chơi lại</button>
+      </div>
+    </div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -1517,6 +1803,40 @@
           <li><strong>♻️ Hồi sinh Đua điểm:</strong> Không loại người giữa ván — thắng ở <strong>20⭐</strong> (4–6p) hoặc <strong>25⭐</strong> (7–8p). Tụt 0❤️ sẽ mất -2⭐ và hồi sinh ngoài rìa với <strong>6❤️</strong>; kẻ hạ gục ăn thưởng <strong>+2⭐ +2⚡</strong> nếu nạn nhân có ≥ 4⭐ hoặc đang đứng trong Tokyo.</li>
         </ul>
       </div>
+
+      <div id="rules-content-deception" class="rules-content hidden">
+        <p><strong>Tổng quan (4–12 người):</strong> Suy luận vụ án mạng Hồng Kông. Ngoại trừ <strong>Pháp y</strong>, mỗi nghi phạm có <strong>4 Hung khí (đỏ)</strong> + <strong>4 Tang vật (xanh)</strong> (chọn được 3/4/5) và <strong>1 Huy hiệu (1 lượt phá án duy nhất)</strong>.</p>
+        <h4>🎭 Vai trò (Bản gốc + Undercover Allies)</h4>
+        <ul>
+          <li><strong>🧑‍🔬 Pháp y (Quản trò):</strong> Biết đáp án &amp; các vai chính. <strong>Giữ im lặng</strong> (khóa chat &amp; ping), chỉ đặt viên đạn lên Bảng Hiện trường (và ghi chú ngắn nếu chủ phòng bật chế độ chống lộ).</li>
+          <li><strong>🔪 Sát thủ:</strong> Đầu ván bí mật chọn 1 Hung khí + 1 Tang vật của mình làm Đáp án thật.</li>
+          <li><strong>👮 Cảnh sát:</strong> Giải mã manh mối &amp; dùng Huy hiệu gọi đúng cặp Hung khí + Tang vật cùng 1 nghi phạm.</li>
+          <li><strong>🤝 Đồng phạm (6+):</strong> Biết Sát thủ &amp; Đáp án thật, giúp đánh lạc hướng.</li>
+          <li><strong>🦊 Đồng phạm tinh ranh (thay Đồng phạm):</strong> Cài thêm 1 cặp <strong>Đáp án giả</strong> — nếu Cảnh sát đoán trúng cặp bẫy đó, Phe Sát thủ thắng ngay!</li>
+          <li><strong>👁️ Nhân chứng (6+):</strong> Biết 2 người gồm Sát thủ &amp; Đồng phạm (không rõ ai giữ vai nào, không thấy Nội gián). Khi Cảnh sát đoán đúng đáp án, <strong>Sát thủ &amp; Đồng phạm hội ý kênh mật</strong> để bắn Nhân chứng: trúng → Sát thủ lật kèo thắng!</li>
+          <li><strong>🧪 Kỹ thuật viên (7+):</strong> Đêm 0 được soi 1 thẻ bất kỳ để biết có thuộc Đáp án thật không.</li>
+          <li><strong>🕵️ Nội gián (8+):</strong> Thuộc Phe Sát thủ; Đêm 0 tước Huy hiệu của 1 nghi phạm trước khi điều tra.</li>
+        </ul>
+        <h4>🧩 Gợi ý tăng dần &amp; 7 Thẻ Sự kiện</h4>
+        <ul>
+          <li>Bắt đầu với <strong>6 bảng Hiện trường</strong>. Cứ mỗi <strong>2 lượt đoán sai</strong> → Pháp y được bốc <strong>thêm 1 bảng Hiện trường mới</strong> (giữ nguyên toàn bộ bảng cũ!).</li>
+          <li>Khi bật <strong>7 Thẻ Sự kiện</strong>: từ đợt 2 có thể rút trúng <em>Vụ Án Hoàn Hảo</em> (cơ hội đổi Pháp y sang Phe Sát thủ!), <em>Manh Mối Bổ Sung</em>, <em>Xóa Nghi Ngờ</em>, <em>Lật Lại Hồ Sơ</em>, <em>Cú Bẻ Lái</em>, <em>Đánh Lạc Hướng</em>, <em>Cặp Mắt Mới</em>.</li>
+          <li><strong>Ô Ghi chú Pháp y (tùy chọn sảnh chờ):</strong> Giới hạn 25–30 ký tự, 1 lần mỗi đợt gợi ý, bộ lọc chống lộ chặn tên thẻ/từ gốc, tên nghi phạm, vị trí/số ghế/màu thẻ, vai trò, lách dấu &amp; leetspeak.</li>
+          <li><strong>Hỗ trợ chơi Voice:</strong> 3 chế độ bấm thẻ trong lúc điều tra — <strong>Phá án</strong>, <strong>Đánh dấu cá nhân (⭐/✕)</strong>, và <strong>Chỉ điểm nhanh (Ping 5s)</strong>.</li>
+        </ul>
+      </div>
+
+      <div id="rules-pigeon-agents" class="rules-content hidden">
+        <p><strong>Pigeon Agents 3D (2–10 người):</strong> Hóa thân thành bồ câu điệp viên thật trà trộn giữa đàn 20–36 bồ câu NPC trên 3 bản đồ đô thị (Công Viên, Sân Thượng, Sân Ga).</p>
+        <ul>
+          <li><strong>Ngụy trang &amp; Góc nhìn:</strong> Góc nhìn khóa chặt theo hướng di chuyển. Lúc cất súng bạn giống hệt bồ câu thường (không hiện tên).</li>
+          <li><strong>Bắn nhầm NPC:</strong> <strong>Không mất máu!</strong> Nhưng <strong>toàn bộ đàn bồ câu NPC hoảng loạn bay vút lên trong 4 giây</strong> (ai không kịp bay sẽ lộ ngay dưới đất), và người bắn bị <strong>khóa súng 5 giây</strong>.</li>
+          <li><strong>Thể lực bay &amp; Ăn bánh vụn:</strong> Bay và chạy nhanh tốn thể lực (<strong>không tự hồi</strong>). Đứng gần mẩu bánh vụn và bấm giữ <strong>🍞 Ăn bánh (E)</strong> để hồi <strong>+35 thể lực</strong>.</li>
+          <li><strong>3 Chế độ chơi:</strong> <em>Điệp Vụ Mật</em> (hạ hết hoặc ăn đủ 3 Bánh Vàng bí mật), <em>Sinh Tử Thuần</em> (45s cuối thu vòng cảnh báo), <em>Đấu 3 Hiệp</em> (hạ +3đ, sống sót +2đ).</li>
+          <li><strong>3 Vũ khí (chọn bí mật 10s đầu trận):</strong> Súng lục giảm thanh (1 HP, 6 viên), Shotgun (áp sát 2 HP, 2 viên), Súng tỉa (zoom 3.2x, 2 HP, 2 viên) + Ống nhòm (zoom 2.5x không lộ súng).</li>
+        </ul>
+      </div>
+
     </div>
   </div>
 
@@ -1892,6 +2212,44 @@
     <ul id="kot-log-list" class="log-list"></ul>
   </aside>
 
+  <!-- DECEPTION DRAWERS -->
+  <aside id="dc-chat-drawer" class="chat-drawer hidden" aria-label="Khung chat Deception">
+    <div class="notes-header">
+      <div>
+        <h3>💬 Thảo luận Kỳ Án</h3>
+        <p class="hint" id="dc-chat-lock-hint">Thảo luận cùng nhóm điều tra (Pháp y bị khóa chat).</p>
+      </div>
+      <button type="button" id="btn-dc-close-chat" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="dc-chat-messages" class="chat-messages"></div>
+    <form id="dc-chat-form" class="chat-form">
+      <input id="dc-chat-input" type="text" maxlength="220" placeholder="Nhập suy luận..." autocomplete="off" />
+      <button type="submit" id="dc-chat-send-btn" class="btn btn-sm btn-primary">Gửi</button>
+    </form>
+  </aside>
+
+  <aside id="dc-log-drawer" class="chat-drawer hidden" aria-label="Nhật ký Deception">
+    <div class="notes-header">
+      <div>
+        <h3>📜 Nhật ký Kỳ Án</h3>
+        <p class="hint">Theo dõi manh mối, sự kiện &amp; các lần phá án.</p>
+      </div>
+      <button type="button" id="btn-dc-close-logs" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <ul id="dc-log-list" class="log-list"></ul>
+  </aside>
+
+  <aside id="dc-history-drawer" class="chat-drawer hidden" aria-label="Lịch sử Deception">
+    <div class="notes-header">
+      <div>
+        <h3>🗂️ Lịch sử Phá án &amp; Bảng cũ</h3>
+        <p class="hint">Xem lại các cặp đã đoán sai và bảng đã gỡ.</p>
+      </div>
+      <button type="button" id="btn-dc-close-history" class="btn btn-xs btn-ghost">Đóng</button>
+    </div>
+    <div id="dc-history-body" style="padding:10px;overflow-y:auto;flex:1;"></div>
+  </aside>
+
   <!-- PRIVATE NOTES DRAWER (Client-only localStorage, positioned below sticky banner) -->
   <aside id="notes-drawer" class="notes-drawer hidden" aria-label="Ghi chú cá nhân">
     <div class="notes-header">
@@ -1924,6 +2282,7 @@
   <script src="/games/bangFx.js"></script>
   <script src="/games/blocadeFx.js"></script>
   <script src="/games/kingOfTokyoFx.js"></script>
+  <script src="/games/deceptionFx.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolfVoice.js"></script>
   <script src="/games/werewolf.js"></script>
@@ -1935,6 +2294,11 @@
   <script src="/games/bang.js"></script>
   <script src="/games/blocade.js"></script>
   <script src="/games/kingOfTokyo.js"></script>
+  <script src="/games/deception.js"></script>
+  <script src="/games/pigeonAgentsMaps.js"></script>
+  <script src="/games/pigeonAgentsAudio.js"></script>
+  <script src="/games/pigeonAgents3d.js"></script>
+  <script src="/games/pigeonAgents.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>
