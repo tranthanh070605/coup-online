@@ -360,22 +360,92 @@ test('mission mode: completing 3 golden mission crumbs wins immediately', () => 
   game.destroyRoom(room);
 });
 
-test('elimination mode: safe zone activates in final 45s and flags alert after grace period', () => {
-  const { game, room } = createHarness(2, { mode: PA_MODES.ELIMINATION });
-  enterPlaying(game, room);
+test('elimination mode: random safe zone activates at 45s, reveals immediately on touch, and continues overtime until 1 survivor', () => {
+  // 1) Verify safeZoneCenter is randomized within map interior bounds
+  const centers = new Set();
+  const park = getMap('park');
+  for (let i = 0; i < 12; i += 1) {
+    const { game: g, room: r } = createHarness(2, { mode: PA_MODES.ELIMINATION, mapId: 'park' });
+    enterPlaying(g, r);
+    const c = r.pa.safeZoneCenter;
+    assert.ok(c && typeof c.x === 'number' && typeof c.z === 'number');
+    assert.ok(Math.abs(c.x) <= park.width / 2 - 6);
+    assert.ok(Math.abs(c.z) <= park.depth / 2 - 6);
+    centers.add(`${c.x},${c.z}`);
+    g.destroyRoom(r);
+  }
+  assert.ok(centers.size >= 3, `Expected randomized safeZoneCenter across rounds, got ${centers.size} unique`);
+
+  // 2) Verify immediate reveal upon touching/exiting safe zone & overtime behavior
+  const { game, room } = createHarness(2, { mode: PA_MODES.ELIMINATION, npcCount: 20 });
+  enterPlaying(game, room, { p1: 'sniper' });
   const p1 = room.pa.agents.p1;
+  const p2 = room.pa.agents.p2;
   const now = Date.now();
-  room.pa.timerEndsAt = now + 20_000; // 20s left -> safe zone active!
+  room.pa.safeZoneCenter = { x: 4, z: -3 };
+  room.pa.timerEndsAt = now + 10_000; // 10s left -> safe zone well shrunk
+
+  // Place p1 outside safe zone, p2 inside safe zone
   p1.x = 21;
   p1.z = 21;
+  p2.x = 4;
+  p2.z = -3;
 
   game.engine.stepSimulation(room, 0.05, now + 50);
   assert.ok(room.pa.safeZone && room.pa.safeZone.active);
-  assert.equal(p1.alert, false);
+  assert.equal(room.pa.safeZone.x, 4);
+  assert.equal(room.pa.safeZone.z, -3);
+  assert.equal(p1.alert, true, 'Touching/exiting safe zone must reveal immediately with 0ms grace');
+  assert.equal(p2.alert, false, 'Player safely inside zone must remain hidden');
 
-  game.engine.stepSimulation(room, 0.05, now + 3500);
-  assert.equal(p1.alert, true);
+  const snapP1 = game.engine.buildRealtimeSnapshot(room, 'p1');
+  assert.equal(snapP1.me.outsideZone, true);
+
+  // 3) Timer expiry MUST NOT stop elimination while >= 2 players are alive
+  game.engine.stepSimulation(room, 0.05, now + 11_000);
+  assert.equal(room.phase, PA_PHASES.PLAYING, 'Elimination must NOT end on timeout with >= 2 alive');
+  assert.equal(room.pa.safeZone.overtime, true);
+  assert.ok(room.pa.safeZone.radius < PA_PHYSICS.SAFE_ZONE_END_RADIUS);
+
+  // After full overtime close (10s past timerEndsAt), radius collapses to 0 and reveals EVERY survivor
+  game.engine.stepSimulation(room, 0.05, now + 22_000);
+  assert.equal(room.pa.safeZone.radius, 0);
+  assert.equal(p2.alert, true, 'At radius 0, all remaining survivors must be revealed on minimap');
+  assert.equal(room.phase, PA_PHASES.PLAYING, 'Match still waits for 1 survivor');
+
+  // Eliminating p2 immediately ends the match with p1 winning
+  p1.drawn = true;
+  p1.x = 4; p1.y = 0; p1.z = -6;
+  p2.x = 4; p2.y = 0; p2.z = -3;
+  room.pa.npcs.forEach((n) => { n.x = -19; n.z = 19; });
+  game.engine.handleShoot(room, 'p1', { yaw: 0, pitch: 0 }, now + 22_500);
+  assert.equal(room.phase, PA_PHASES.GAME_OVER);
+  assert.deepEqual(room.pa.winnerIds, ['p1']);
+
   game.destroyRoom(room);
+});
+
+test('pigeonAgentsMaps.js client physics prediction handles ground height and wall collision', () => {
+  const mapsCode = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'games', 'pigeonAgentsMaps.js'),
+    'utf8',
+  );
+  const sandbox = { window: {}, Math };
+  vm.runInNewContext(mapsCode, sandbox);
+  const mapsApi = sandbox.window.PigeonAgentsMaps;
+  assert.ok(mapsApi && typeof mapsApi.resolveMovementClient === 'function');
+
+  const park = mapsApi.getMap('park');
+  const entity = { x: 21.5, y: 0, z: 0, vy: 0, grounded: true };
+  // Push toward east wall (+X) -> must clamp cleanly inside map perimeter
+  for (let i = 0; i < 20; i += 1) {
+    mapsApi.resolveMovementClient(park, entity, 6, 0, 0.05, false);
+  }
+  assert.ok(entity.x <= park.width / 2 - 1.2 + 0.01, `Expected wall clamp, got x=${entity.x}`);
+
+  // Flying lifts entity off ground
+  mapsApi.resolveMovementClient(park, entity, 0, 0, 0.2, true);
+  assert.ok(entity.y > 0.2 && entity.grounded === false);
 });
 
 test('points_3r mode: tracks 3 rounds and crowns highest score winner', () => {
@@ -426,22 +496,25 @@ test('frontend plugin contract in Node VM', () => {
     addEventListener() {},
     querySelectorAll() { return []; },
     getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; },
-    getContext() {
-      return {
-        clearRect() {},
-        fillRect() {},
-        beginPath() {},
-        moveTo() {},
-        lineTo() {},
-        closePath() {},
-        arc() {},
-        fill() {},
-        stroke() {},
-        save() {},
-        restore() {},
-        setLineDash() {},
-      };
-    },
+      getContext() {
+        return {
+          clearRect() {},
+          fillRect() {},
+          drawImage() {},
+          beginPath() {},
+          moveTo() {},
+          lineTo() {},
+          closePath() {},
+          arc() {},
+          rect() {},
+          ellipse() {},
+          fill() {},
+          stroke() {},
+          save() {},
+          restore() {},
+          setLineDash() {},
+        };
+      },
   });
 
   const sandbox = {
@@ -492,16 +565,19 @@ test('frontend plugin contract in Node VM', () => {
   plugin.renderLobby({ hostId: 'p1', myPlayerId: 'p1', paConfig: { mode: 'mission', mapId: 'park', npcCount: 28, roundDurationSec: 180 } }, true);
   plugin.renderGame({ phase: 'PA_LOADOUT', hostId: 'p1', myPlayerId: 'p1', pa: { mapId: 'park', myWeaponId: 'pistol' } });
   plugin.onRealtimeFrame({
-    mode: 'mission',
+    mode: 'elimination',
     round: 1,
     totalRounds: 1,
     aliveCount: 2,
     totalPlayers: 2,
-    birds: [],
+    safeZone: { x: 3, z: -2, radius: 6.5, active: true, overtime: false },
+    birds: [['b0', 3, 0, -2, 0, 0, 0, 0, 0], ['b1', 15, 0, 15, 0, 0, 0, 0, 2]],
     crumbs: [],
-    me: { eid: 'b0', alive: true, hp: 2, maxHp: 2, stamina: 100, maxStamina: 100, weaponId: 'pistol', ammo: 6, maxAmmo: 6, missionSpots: [], completedMissions: 0 },
+    me: { eid: 'b0', alive: true, hp: 2, maxHp: 2, stamina: 100, maxStamina: 100, weaponId: 'pistol', ammo: 6, maxAmmo: 6, missionSpots: [], completedMissions: 0, outsideZone: false },
     fx: [],
   });
-  plugin.updateTimers({ timerEndsAt: Date.now() + 60000, phase: 'PA_PLAYING' }, 0);
+  plugin.updateTimers({ timerEndsAt: Date.now() + 60000, phase: 'PA_PLAYING', pa: { mode: 'elimination' } }, 0);
+  plugin.updateTimers({ timerEndsAt: Date.now() - 5000, phase: 'PA_PLAYING', pa: { mode: 'elimination' } }, 0);
+  assert.equal(elements.get('pa-hud-timer').textContent, '🔴 BO CUỐI');
   plugin.onLeaveView();
 });

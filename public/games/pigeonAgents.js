@@ -36,7 +36,20 @@
   let lastState = null;
   let latestFrame = null;
   let cachedCrumbs = [];
-  let inputLoopTimer = null;
+  let autoLandscapeAttempted = false;
+  let portraitDismissed = false;
+  let minimapBgCache = { mapId: null, size: 0, canvas: null };
+  let lastHudCache = {
+    alive: '',
+    mode: '',
+    hp: '',
+    stamina: '',
+    ammo: '',
+    panic: '',
+    lock: '',
+    zone: '',
+    timer: '',
+  };
 
   // Local input state (camera yaw is strictly locked to pigeon facing direction!)
   const keys = {
@@ -89,12 +102,51 @@
     return renderer3d;
   }
 
-  function emitInput(force = false) {
-    if (!ctx || !lastState || lastState.phase !== PA_PHASES.PLAYING) return;
-    const now = performance.now();
-    if (!force && now - lastInputSentAt < 65) return;
-    lastInputSentAt = now;
+  function isMobileDevice() {
+    if (typeof window === 'undefined') return false;
+    try {
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+    } catch {}
+    if (typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
+      return true;
+    }
+    return false;
+  }
 
+  async function requestLandscapeFullscreen() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    try {
+      if (!document.fullscreenElement && document.documentElement && typeof document.documentElement.requestFullscreen === 'function') {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {}
+    try {
+      const orient = window.screen && window.screen.orientation;
+      if (orient && typeof orient.lock === 'function') {
+        await orient.lock('landscape');
+      }
+    } catch {}
+    setTimeout(() => {
+      if (renderer3d && typeof renderer3d.handleResize === 'function') {
+        renderer3d.handleResize();
+      }
+      updateOrientationPrompt();
+    }, 120);
+  }
+
+  function updateOrientationPrompt() {
+    const overlay = qs('pa-rotate-overlay');
+    if (!overlay) return;
+    const inGameView = Boolean(lastState && lastState.gameType === 'pigeon-agents' && lastState.phase !== PA_PHASES.LOBBY);
+    const isPortrait = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+    const shouldShow = inGameView && isMobileDevice() && isPortrait && !portraitDismissed;
+    overlay.classList.toggle('hidden', !shouldShow);
+    if (!isPortrait && renderer3d && typeof renderer3d.handleResize === 'function') {
+      renderer3d.handleResize();
+    }
+  }
+
+  function getCurrentMoveInput() {
     let moveX = 0;
     let moveZ = 0;
     if (keys.forward) moveZ += 1;
@@ -105,7 +157,16 @@
       moveX = joyState.moveX;
       moveZ = joyState.moveZ;
     }
+    return { moveX, moveZ };
+  }
 
+  function emitInput(force = false) {
+    if (!ctx || !lastState || lastState.phase !== PA_PHASES.PLAYING) return;
+    const now = performance.now();
+    if (!force && now - lastInputSentAt < 55) return;
+    lastInputSentAt = now;
+
+    const { moveX, moveZ } = getCurrentMoveInput();
     const payload = {
       moveX,
       moveZ,
@@ -129,6 +190,7 @@
     const me = latestFrame && latestFrame.me;
     if (!me || !me.alive) return;
 
+    const { moveX, moveZ } = getCurrentMoveInput();
     if (renderer3d) {
       if (typeof renderer3d.setLocalViewState === 'function') {
         renderer3d.setLocalViewState({
@@ -140,6 +202,14 @@
         });
       } else {
         renderer3d.setLocalYawPitch(localYaw, localPitch);
+      }
+      if (typeof renderer3d.setLocalInput === 'function') {
+        renderer3d.setLocalInput({
+          moveX,
+          moveZ,
+          sprint: keys.sprint,
+          fly: keys.fly,
+        });
       }
     }
 
@@ -282,6 +352,55 @@
     }
   }
 
+  function drawStaticMinimapBg(targetCtx, mapDef, size) {
+    const mapW = mapDef.width || 46;
+    const mapD = mapDef.depth || 46;
+    const toPxX = (wx) => (0.5 + wx / mapW) * size;
+    const toPxY = (wz) => (0.5 + wz / mapD) * size;
+
+    targetCtx.fillStyle = 'rgba(15, 25, 38, 0.82)';
+    targetCtx.fillRect(0, 0, size, size);
+
+    // Subtle center crosshair grid
+    targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    targetCtx.lineWidth = 1;
+    targetCtx.beginPath();
+    targetCtx.moveTo(size / 2, 0);
+    targetCtx.lineTo(size / 2, size);
+    targetCtx.moveTo(0, size / 2);
+    targetCtx.lineTo(size, size / 2);
+    targetCtx.stroke();
+
+    // Map obstacles & landmarks (skip perimeter walls)
+    for (const c of mapDef.colliders || []) {
+      if (c.type === 'wall') continue;
+      const rw = Math.max(2, (c.w / mapW) * size);
+      const rh = Math.max(2, (c.d / mapD) * size);
+      const rx = toPxX(c.x) - rw / 2;
+      const ry = toPxY(c.z) - rh / 2;
+      targetCtx.fillStyle = c.perchable ? 'rgba(148, 163, 184, 0.44)' : 'rgba(71, 85, 105, 0.72)';
+      targetCtx.fillRect(rx, ry, rw, rh);
+    }
+  }
+
+  function getMinimapBg(mapDef, size) {
+    const mapId = mapDef.id || 'park';
+    if (minimapBgCache.mapId === mapId && minimapBgCache.size === size && minimapBgCache.canvas) {
+      return minimapBgCache.canvas;
+    }
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return null;
+    }
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const oCtx = off.getContext && off.getContext('2d');
+    if (!oCtx) return null;
+    drawStaticMinimapBg(oCtx, mapDef, size);
+    minimapBgCache = { mapId, size, canvas: off };
+    return off;
+  }
+
   function renderMinimap(frame) {
     const canvas = qs('pa-minimap');
     if (!canvas || typeof canvas.getContext !== 'function' || !frame) return;
@@ -295,46 +414,62 @@
     const mapDef =
       window.PigeonAgentsMaps && typeof window.PigeonAgentsMaps.getMap === 'function'
         ? window.PigeonAgentsMaps.getMap(frame.mapId || 'park')
-        : { width: 46, depth: 46, colliders: [] };
+        : { id: frame.mapId || 'park', width: 46, depth: 46, colliders: [] };
     const mapW = mapDef.width || 46;
     const mapD = mapDef.depth || 46;
     const toPxX = (wx) => (0.5 + wx / mapW) * size;
     const toPxY = (wz) => (0.5 + wz / mapD) * size;
 
     mCtx.clearRect(0, 0, size, size);
-    mCtx.fillStyle = 'rgba(15, 25, 38, 0.72)';
-    mCtx.fillRect(0, 0, size, size);
-
-    // Subtle center crosshair grid
-    mCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    mCtx.lineWidth = 1;
-    mCtx.beginPath();
-    mCtx.moveTo(size / 2, 0);
-    mCtx.lineTo(size / 2, size);
-    mCtx.moveTo(0, size / 2);
-    mCtx.lineTo(size, size / 2);
-    mCtx.stroke();
-
-    // Map obstacles & landmarks (skip perimeter walls)
-    for (const c of mapDef.colliders || []) {
-      if (c.type === 'wall') continue;
-      const rw = Math.max(2, (c.w / mapW) * size);
-      const rh = Math.max(2, (c.d / mapD) * size);
-      const rx = toPxX(c.x) - rw / 2;
-      const ry = toPxY(c.z) - rh / 2;
-      mCtx.fillStyle = c.perchable ? 'rgba(148, 163, 184, 0.42)' : 'rgba(71, 85, 105, 0.68)';
-      mCtx.fillRect(rx, ry, rw, rh);
+    const bg = getMinimapBg(mapDef, size);
+    if (bg && typeof mCtx.drawImage === 'function') {
+      mCtx.drawImage(bg, 0, 0);
+    } else {
+      drawStaticMinimapBg(mCtx, mapDef, size);
     }
 
-    // Safe zone circle in Elimination mode
+    // Safe zone circle in Elimination mode (shade danger area outside zone!)
     if (frame.safeZone && frame.safeZone.active) {
-      const rPx = (frame.safeZone.radius / mapW) * size;
+      const zcx = toPxX(frame.safeZone.x || 0);
+      const zcy = toPxY(frame.safeZone.z || 0);
+      const rPxX = Math.max(0.5, (frame.safeZone.radius / mapW) * size);
+      const rPxY = Math.max(0.5, (frame.safeZone.radius / mapD) * size);
+
       mCtx.save();
-      mCtx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
-      mCtx.lineWidth = 1.6;
+      // Danger overlay outside the safe circle via even-odd rule
+      if (typeof mCtx.rect === 'function' && typeof mCtx.ellipse === 'function') {
+        mCtx.fillStyle = frame.safeZone.overtime ? 'rgba(220, 38, 38, 0.34)' : 'rgba(220, 38, 38, 0.22)';
+        mCtx.beginPath();
+        mCtx.rect(0, 0, size, size);
+        mCtx.ellipse(zcx, zcy, rPxX, rPxY, 0, 0, Math.PI * 2);
+        try {
+          mCtx.fill('evenodd');
+        } catch {
+          mCtx.fill();
+        }
+      }
+
+      // Dashed shrinking boundary ring
+      mCtx.strokeStyle = frame.safeZone.overtime ? 'rgba(254, 202, 202, 0.95)' : 'rgba(248, 113, 113, 0.95)';
+      mCtx.lineWidth = 1.8;
       if (typeof mCtx.setLineDash === 'function') mCtx.setLineDash([4, 3]);
       mCtx.beginPath();
-      mCtx.arc(toPxX(frame.safeZone.x || 0), toPxY(frame.safeZone.z || 0), Math.max(2, rPx), 0, Math.PI * 2);
+      if (typeof mCtx.ellipse === 'function') {
+        mCtx.ellipse(zcx, zcy, rPxX, rPxY, 0, 0, Math.PI * 2);
+      } else {
+        mCtx.arc(zcx, zcy, Math.max(1, rPxX), 0, Math.PI * 2);
+      }
+      mCtx.stroke();
+      if (typeof mCtx.setLineDash === 'function') mCtx.setLineDash([]);
+
+      // Random zone center crosshair marker
+      mCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      mCtx.lineWidth = 1.2;
+      mCtx.beginPath();
+      mCtx.moveTo(zcx - 4, zcy);
+      mCtx.lineTo(zcx + 4, zcy);
+      mCtx.moveTo(zcx, zcy - 4);
+      mCtx.lineTo(zcx, zcy + 4);
       mCtx.stroke();
       mCtx.restore();
     }
@@ -343,7 +478,7 @@
     mCtx.fillStyle = 'rgba(251, 191, 36, 0.85)';
     for (const c of cachedCrumbs) {
       mCtx.beginPath();
-      mCtx.arc(toPxX(c[1]), toPxY(c[3]), 1.6, 0, Math.PI * 2);
+      mCtx.arc(toPxX(c[1]), toPxY(c[3]), 1.5, 0, Math.PI * 2);
       mCtx.fill();
     }
 
@@ -363,7 +498,8 @@
       }
     }
 
-    // Anti-cheat stealth rule: ONLY show alerted birds (outside safe zone) as red dots
+    // Anti-cheat stealth rule: ONLY show alerted birds (touching/outside safe zone) as pulsing red dots
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() * 0.012);
     const myEid = frame.me ? frame.me.eid : null;
     let myBirdData = null;
     for (const raw of frame.birds || []) {
@@ -372,18 +508,25 @@
       const z = Array.isArray(raw) ? raw[3] : raw.z;
       const al = Array.isArray(raw) ? Boolean(raw[8] & 2) : Boolean(raw.al);
       if (id === myEid) {
-        myBirdData = { x, z };
+        myBirdData = { x, z, al };
         continue;
       }
       if (al) {
+        const ax = toPxX(x);
+        const ay = toPxY(z);
+        mCtx.strokeStyle = `rgba(255, 255, 255, ${0.45 + pulse * 0.5})`;
+        mCtx.lineWidth = 1.4;
+        mCtx.beginPath();
+        mCtx.arc(ax, ay, 4.4 + pulse * 2.2, 0, Math.PI * 2);
+        mCtx.stroke();
         mCtx.fillStyle = '#ef4444';
         mCtx.beginPath();
-        mCtx.arc(toPxX(x), toPxY(z), 3.6, 0, Math.PI * 2);
+        mCtx.arc(ax, ay, 3.5, 0, Math.PI * 2);
         mCtx.fill();
       }
     }
 
-    // Player self directional arrow + subtle FOV wedge
+    // Player self directional arrow + subtle FOV wedge (+ red warning halo if touching bo)
     if (myBirdData && frame.me && frame.me.alive) {
       const sx = toPxX(myBirdData.x);
       const sy = toPxY(myBirdData.z);
@@ -391,6 +534,14 @@
       const fz = Math.cos(localYaw);
       const rx = -fz;
       const rz = fx;
+
+      if (myBirdData.al || frame.me.outsideZone) {
+        mCtx.strokeStyle = `rgba(239, 68, 68, ${0.55 + pulse * 0.45})`;
+        mCtx.lineWidth = 2;
+        mCtx.beginPath();
+        mCtx.arc(sx, sy, 7.5 + pulse * 2.5, 0, Math.PI * 2);
+        mCtx.stroke();
+      }
 
       // Subtle FOV wedge
       const spread = 0.55;
@@ -422,46 +573,58 @@
     const now = Date.now();
     const me = frame.me;
 
-    const aliveEl = qs('pa-hud-alive');
-    if (aliveEl) aliveEl.textContent = `${frame.aliveCount}/${frame.totalPlayers}`;
+    const aliveText = `${frame.aliveCount}/${frame.totalPlayers}`;
+    if (aliveText !== lastHudCache.alive) {
+      lastHudCache.alive = aliveText;
+      const aliveEl = qs('pa-hud-alive');
+      if (aliveEl) aliveEl.textContent = aliveText;
+    }
 
     const modeEl = qs('pa-hud-mode');
     if (modeEl && me) {
-      if (frame.mode === 'mission') {
-        modeEl.textContent = `🍞 ${me.completedMissions}/3`;
-        modeEl.classList.remove('hidden');
-      } else if (frame.mode === 'points_3r') {
-        modeEl.textContent = `Hiệp ${frame.round}/${frame.totalRounds}`;
-        modeEl.classList.remove('hidden');
-      } else {
-        modeEl.textContent = '🎯 Sinh tử';
+      const modeText =
+        frame.mode === 'mission'
+          ? `🍞 ${me.completedMissions}/3`
+          : frame.mode === 'points_3r'
+          ? `Hiệp ${frame.round}/${frame.totalRounds}`
+          : '🎯 Sinh tử';
+      if (modeText !== lastHudCache.mode) {
+        lastHudCache.mode = modeText;
+        modeEl.textContent = modeText;
         modeEl.classList.remove('hidden');
       }
     }
 
     if (me) {
-      const hpEl = qs('pa-hud-hp');
-      if (hpEl) {
-        hpEl.textContent = '❤️'.repeat(Math.max(0, me.hp)) + '🖤'.repeat(Math.max(0, me.maxHp - me.hp));
+      const hpText = '❤️'.repeat(Math.max(0, me.hp)) + '🖤'.repeat(Math.max(0, me.maxHp - me.hp));
+      if (hpText !== lastHudCache.hp) {
+        lastHudCache.hp = hpText;
+        const hpEl = qs('pa-hud-hp');
+        if (hpEl) hpEl.textContent = hpText;
       }
 
-      const stamFill = qs('pa-stamina-fill');
-      const stamText = qs('pa-stamina-text');
-      const pct = Math.max(0, Math.min(100, (me.stamina / me.maxStamina) * 100));
-      if (stamFill) {
-        stamFill.style.width = `${pct}%`;
-        stamFill.classList.toggle('low', me.stamina < 20);
-      }
-      if (stamText) stamText.textContent = `${me.stamina}`;
-
-      const ammoEl = qs('pa-ammo-pill');
-      if (ammoEl) {
-        const w = PA_WEAPONS_META[me.weaponId] || PA_WEAPONS_META.pistol;
-        if (me.reloadingUntil && now < me.reloadingUntil) {
-          ammoEl.textContent = `${w.icon} Đang nạp...`;
-        } else {
-          ammoEl.textContent = `${w.icon} ${me.ammo}/${me.maxAmmo}${drawn ? ' (Rút)' : ' (Cất)'}`;
+      const stamTextVal = `${me.stamina}`;
+      if (stamTextVal !== lastHudCache.stamina) {
+        lastHudCache.stamina = stamTextVal;
+        const stamFill = qs('pa-stamina-fill');
+        const stamText = qs('pa-stamina-text');
+        const pct = Math.max(0, Math.min(100, (me.stamina / me.maxStamina) * 100));
+        if (stamFill) {
+          stamFill.style.width = `${pct}%`;
+          stamFill.classList.toggle('low', me.stamina < 20);
         }
+        if (stamText) stamText.textContent = stamTextVal;
+      }
+
+      const w = PA_WEAPONS_META[me.weaponId] || PA_WEAPONS_META.pistol;
+      const ammoText =
+        me.reloadingUntil && now < me.reloadingUntil
+          ? `${w.icon} Đang nạp...`
+          : `${w.icon} ${me.ammo}/${me.maxAmmo}${drawn ? ' (Rút)' : ' (Cất)'}`;
+      if (ammoText !== lastHudCache.ammo) {
+        lastHudCache.ammo = ammoText;
+        const ammoEl = qs('pa-ammo-pill');
+        if (ammoEl) ammoEl.textContent = ammoText;
       }
 
       const eatBar = qs('pa-eat-bar');
@@ -469,7 +632,7 @@
       if (eatBar && eatFill) {
         const show = me.eatingProgress > 0.02;
         eatBar.classList.toggle('hidden', !show);
-        eatFill.style.width = `${Math.round(me.eatingProgress * 100)}%`;
+        if (show) eatFill.style.width = `${Math.round(me.eatingProgress * 100)}%`;
       }
 
       const specBar = qs('pa-spectate-bar');
@@ -483,18 +646,49 @@
     const panicBanner = qs('pa-panic-banner');
     if (panicBanner) {
       const rem = frame.panicRemainingMs || 0;
-      panicBanner.classList.toggle('hidden', rem <= 0);
-      if (rem > 0) {
-        panicBanner.textContent = `🕊️ ĐÀN BỒ CÂU HOẢNG LOẠN — BAY LÊN NGAY! (${(rem / 1000).toFixed(1)}s)`;
+      const panicText = rem > 0 ? `🕊️ ĐÀN BỒ CÂU HOẢNG LOẠN — BAY LÊN NGAY! (${(rem / 1000).toFixed(1)}s)` : '';
+      if (panicText !== lastHudCache.panic) {
+        lastHudCache.panic = panicText;
+        panicBanner.classList.toggle('hidden', !panicText);
+        if (panicText) panicBanner.textContent = panicText;
       }
     }
 
     const lockBanner = qs('pa-lock-banner');
     if (lockBanner && me) {
       const lockRem = Math.max(0, (me.gunLockedUntil || 0) - now);
-      lockBanner.classList.toggle('hidden', lockRem <= 0);
-      if (lockRem > 0) {
-        lockBanner.textContent = `🔒 Bắn nhầm NPC! Khóa súng ${(lockRem / 1000).toFixed(1)}s`;
+      const lockText = lockRem > 0 ? `🔒 Bắn nhầm NPC! Khóa súng ${(lockRem / 1000).toFixed(1)}s` : '';
+      if (lockText !== lastHudCache.lock) {
+        lastHudCache.lock = lockText;
+        lockBanner.classList.toggle('hidden', !lockText);
+        if (lockText) lockBanner.textContent = lockText;
+      }
+    }
+
+    // Safe zone alert banner & red screen border vignette
+    const zoneBanner = qs('pa-zone-banner');
+    const viewEl = qs('view-pigeon-agents');
+    const zoneActive = Boolean(frame.safeZone && frame.safeZone.active);
+    const outsideZone = Boolean(me && me.alive && me.outsideZone && zoneActive);
+    if (viewEl) viewEl.classList.toggle('zone-hit', outsideZone);
+    if (zoneBanner) {
+      let zoneKey = '';
+      if (outsideZone) {
+        zoneKey = 'danger';
+      } else if (zoneActive && me && me.alive) {
+        zoneKey = frame.safeZone.overtime ? 'overtime' : 'safe';
+      }
+      if (zoneKey !== lastHudCache.zone) {
+        lastHudCache.zone = zoneKey;
+        zoneBanner.classList.toggle('hidden', !zoneKey);
+        zoneBanner.classList.toggle('safe-hint', zoneKey === 'safe');
+        if (zoneKey === 'danger') {
+          zoneBanner.textContent = '⚠️ CHẠM BO — VỊ TRÍ CỦA BẠN ĐANG LỘ TRÊN MINIMAP!';
+        } else if (zoneKey === 'overtime') {
+          zoneBanner.textContent = '🔴 BO CUỐI ĐANG KHÉP — HẠ ĐỐI THỦ CUỐI CÙNG!';
+        } else if (zoneKey === 'safe') {
+          zoneBanner.textContent = '🌀 Bo an toàn đang thu hẹp — chạm bo sẽ lộ minimap!';
+        }
       }
     }
 
@@ -668,13 +862,38 @@
     qs('pa-btn-fullscreen')?.addEventListener('click', async () => {
       try {
         if (!document.fullscreenElement) {
-          await document.documentElement.requestFullscreen?.();
-          await screen.orientation?.lock?.('landscape')?.catch(() => {});
+          await requestLandscapeFullscreen();
         } else {
           await document.exitFullscreen?.();
         }
       } catch {
         // Ignore if unsupported
+      }
+    });
+
+    qs('pa-btn-enter-landscape')?.addEventListener('click', async () => {
+      await requestLandscapeFullscreen();
+      updateOrientationPrompt();
+    });
+
+    qs('pa-btn-dismiss-rotate')?.addEventListener('click', () => {
+      portraitDismissed = true;
+      updateOrientationPrompt();
+    });
+
+    // Auto-landscape on first touch gesture inside Pigeon Agents view on mobile
+    qs('view-pigeon-agents')?.addEventListener('pointerdown', () => {
+      if (isMobileDevice() && !autoLandscapeAttempted) {
+        autoLandscapeAttempted = true;
+        requestLandscapeFullscreen();
+      }
+    });
+
+    // Auto-landscape when host taps Start Game from lobby on mobile
+    qs('btn-start-game')?.addEventListener('click', () => {
+      if (lastState && lastState.gameType === 'pigeon-agents' && isMobileDevice()) {
+        autoLandscapeAttempted = true;
+        requestLandscapeFullscreen();
       }
     });
 
@@ -690,12 +909,16 @@
       if (ctx) ctx.emitAck('game:restart', {});
     });
 
-    // Weapon selection cards in PA_LOADOUT
+    // Weapon selection cards in PA_LOADOUT (also triggers mobile auto-landscape!)
     const wGrid = qs('pa-weapon-grid');
     if (wGrid) {
       wGrid.addEventListener('click', (e) => {
         const card = e.target.closest('button[data-weapon]');
         if (!card || !ctx) return;
+        if (isMobileDevice()) {
+          autoLandscapeAttempted = true;
+          requestLandscapeFullscreen();
+        }
         ctx.emitGameEvent('pa:pickWeapon', { weaponId: card.dataset.weapon });
       });
     }
@@ -754,6 +977,17 @@
         else if (code === 'ShiftLeft' || code === 'ShiftRight') keys.sprint = false;
         else if (code === 'Space') keys.fly = false;
         else if (code === 'KeyE') keys.eat = false;
+      });
+
+      window.addEventListener('resize', () => {
+        updateOrientationPrompt();
+      });
+      window.addEventListener('orientationchange', () => {
+        updateOrientationPrompt();
+        setTimeout(() => {
+          updateOrientationPrompt();
+          if (renderer3d && typeof renderer3d.handleResize === 'function') renderer3d.handleResize();
+        }, 180);
       });
     }
   }
@@ -876,14 +1110,21 @@
         drawn = false;
         scoping = false;
         cachedCrumbs = [];
+        autoLandscapeAttempted = false;
+        portraitDismissed = false;
         qs('pa-weapon-grid')?.querySelectorAll('button[data-weapon]').forEach((card) => {
           card.classList.toggle('selected', card.dataset.weapon === pa.myWeaponId);
         });
       }
 
-      if (state.phase === PA_PHASES.PLAYING && !inputLoopTimer && typeof setInterval === 'function') {
-        inputLoopTimer = setInterval(() => emitInput(false), 75);
+      if (isMobileDevice()) {
+        try {
+          if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === 'function') {
+            window.screen.orientation.lock('landscape').catch(() => {});
+          }
+        } catch {}
       }
+      updateOrientationPrompt();
     },
 
     onRealtimeFrame(frame) {
@@ -911,7 +1152,17 @@
       const timerEl = qs('pa-hud-timer');
       if (!state || !state.timerEndsAt) return;
       const rem = state.timerEndsAt - (Date.now() + (serverOffsetMs || 0));
-      if (timerEl) timerEl.textContent = formatTime(rem);
+      const isElimOvertime = Boolean(
+        state.pa && state.pa.mode === 'elimination' && state.phase === PA_PHASES.PLAYING && rem <= 0,
+      );
+      if (timerEl) {
+        const nextText = isElimOvertime ? '🔴 BO CUỐI' : formatTime(rem);
+        if (nextText !== lastHudCache.timer) {
+          lastHudCache.timer = nextText;
+          timerEl.textContent = nextText;
+          timerEl.classList.toggle('overtime', isElimOvertime);
+        }
+      }
       const loTimer = qs('pa-loadout-timer');
       if (loTimer && state.phase === PA_PHASES.LOADOUT) {
         loTimer.textContent = `${Math.max(0, Math.ceil(rem / 1000))}s`;
@@ -922,9 +1173,11 @@
       if (typeof document !== 'undefined' && document.pointerLockElement && document.exitPointerLock) {
         try { document.exitPointerLock(); } catch {}
       }
-      if (inputLoopTimer) {
-        clearInterval(inputLoopTimer);
-        inputLoopTimer = null;
+      if (typeof window !== 'undefined' && window.screen && window.screen.orientation && typeof window.screen.orientation.unlock === 'function') {
+        try { window.screen.orientation.unlock(); } catch {}
+      }
+      if (typeof document !== 'undefined' && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+        try { document.exitFullscreen().catch?.(() => {}); } catch {}
       }
       Object.keys(keys).forEach((k) => {
         keys[k] = false;
@@ -933,8 +1186,14 @@
       drawn = false;
       scoping = false;
       yawSynced = false;
+      autoLandscapeAttempted = false;
+      portraitDismissed = false;
       latestFrame = null;
       cachedCrumbs = [];
+      lastHudCache = { alive: '', mode: '', hp: '', stamina: '', ammo: '', panic: '', lock: '', zone: '', timer: '' };
+      qs('pa-rotate-overlay')?.classList.add('hidden');
+      qs('pa-zone-banner')?.classList.add('hidden');
+      qs('view-pigeon-agents')?.classList.remove('zone-hit');
       if (renderer3d) renderer3d.unmount();
     },
 

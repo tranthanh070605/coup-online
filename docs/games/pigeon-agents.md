@@ -9,12 +9,12 @@
   - Test: `test/pigeonAgents.test.js`
 
 ## 2. Cơ chế cốt lõi
-- **3 Chế độ chơi:** `mission` (*Điệp Vụ Mật* — hạ hết hoặc hoàn thành 3 Bánh Vàng bí mật), `elimination` (*Sinh Tử Thuần* — 45s cuối thu vòng cảnh báo), `points_3r` (*Đấu 3 Hiệp* — hạ `+3đ`, sống sót `+2đ`).
+- **3 Chế độ chơi:** `mission` (*Điệp Vụ Mật* — hạ hết hoặc hoàn thành 3 Bánh Vàng bí mật), `elimination` (*Sinh Tử Thuần* — 45s cuối random tâm bo thu hẹp, hết giờ vẫn đấu overtime đến khi còn **1 người sống sót**, chạm bo sẽ lộ vị trí ngay trên minimap), `points_3r` (*Đấu 3 Hiệp* — hạ `+3đ`, sống sót `+2đ`).
 - **3 Bản đồ 3D:** `park` (*Quảng Trường Công Viên*), `rooftop` (*Sân Thượng Đô Thị*), `station` (*Sân Ga Tàu Điện*).
 - **2 HP & 3 Vũ khí (chọn bí mật 10s `PA_LOADOUT`):** `pistol` (1 HP, 6 viên), `shotgun` (5 tia, ≤8.5m 2 HP, 2 viên), `sniper` (zoom 3.2x, 2 HP, 2 viên) + Ống nhòm (zoom 2.5x không lộ súng).
 - **Phạt bắn nhầm NPC (không trừ HP):** Toàn bộ đàn bồ câu NPC hoảng loạn bay lên trong `4s` (`panicUntil`), ai không kịp bay lên cùng sẽ lộ vị trí dưới đất; người bắn bị **khóa súng `5s`** (`gunLockedUntil`).
 - **Thể lực bay & Ăn bánh vụn:** Bay/chạy nhanh tốn thể lực (`0–100`), **không tự hồi**. Đứng gần mẩu bánh vụn bấm giữ skill **Ăn bánh (`E`)** để hồi `+35` thể lực.
-- **Camera khóa theo hướng di chuyển:** Xoay trái/phải đồng bộ cả con bồ câu lẫn camera phía sau lưng.
+- **Tối ưu 3D, Map & Mobile:** `THREE.InstancedMesh` cho toàn bộ đàn bồ câu (`city-pigeon.glb`) và bánh vụn (giảm mạnh draw call & triangle shadow pass), static shadow baking (`shadowMap.autoUpdate = false`), dự đoán chuyển động 60 FPS cục bộ (`resolveMovementClient`) + ngoại suy nhẹ cho chim khác. Đã xử lý triệt để Z-fighting ở khớp nối tường/cỏ/cầu và thêm texture thủ tục giàu chi tiết cho cả 3 map. Trên điện thoại tự kích hoạt toàn màn hình + khóa xoay ngang khi vào trận / chọn vũ khí / chạm đầu tiên kèm overlay nhắc xoay ngang cho iOS Safari.
 
 ## 3. Socket.IO, Chống hack & Tối ưu Băng thông
 - Realtime `game:realtime` (`15 Hz`, no-ack, `volatile.emit`, giới hạn riêng `guard.allowRealtime`: 45 gói/s).

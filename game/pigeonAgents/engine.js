@@ -53,6 +53,40 @@ function round2(v) {
   return Math.round(v * 100) / 100;
 }
 
+function pickRandomSafeZoneCenter(map) {
+  const margin = 6;
+  const minX = -map.width / 2 + margin;
+  const maxX = map.width / 2 - margin;
+  const minZ = -map.depth / 2 + margin;
+  const maxZ = map.depth / 2 - margin;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const x = minX + Math.random() * Math.max(1, maxX - minX);
+    const z = minZ + Math.random() * Math.max(1, maxZ - minZ);
+    let blocked = false;
+    for (const c of map.colliders || []) {
+      if (c.perchable) continue;
+      const pad = 1.2;
+      if (
+        x >= c.x - c.w / 2 - pad &&
+        x <= c.x + c.w / 2 + pad &&
+        z >= c.z - c.d / 2 - pad &&
+        z <= c.z + c.d / 2 + pad
+      ) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!blocked) {
+      return { x: round2(x), z: round2(z) };
+    }
+  }
+  if (Array.isArray(map.waypoints) && map.waypoints.length > 0) {
+    const wp = map.waypoints[Math.floor(Math.random() * map.waypoints.length)];
+    return { x: round2(wp.x), z: round2(wp.z) };
+  }
+  return { x: 0, z: 0 };
+}
+
 function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {}, onRealtimeTick = () => {}) {
   const loadoutMs = Number(timersOverride.loadoutMs) > 0 ? Number(timersOverride.loadoutMs) : 10000;
   const roundEndMs = Number(timersOverride.roundEndMs) > 0 ? Number(timersOverride.roundEndMs) : 6000;
@@ -291,6 +325,8 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     pa.nextCrumbDropAt = Date.now() + PA_PHYSICS.CRUMB_DROP_INTERVAL_MS;
     pa.panicUntil = 0;
     pa.safeZone = null;
+    pa.safeZoneCenter = pickRandomSafeZoneCenter(map);
+    pa.safeZoneOvertime = false;
     pa.pendingFx = [];
     pa.roundEnded = false;
     pa.lastTickAt = Date.now();
@@ -327,6 +363,16 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     }
   }
 
+  function enterSafeZoneOvertime(room) {
+    if (!room.pa || room.phase !== PA_PHASES.PLAYING || room.pa.mode !== PA_MODES.ELIMINATION || room.pa.roundEnded) {
+      return;
+    }
+    if (room.pa.safeZoneOvertime) return;
+    room.pa.safeZoneOvertime = true;
+    pushLog(room, '🔴 HẾT GIỜ! Bo cuối đang khép hoàn toàn — chỉ dừng khi còn 1 điệp viên sống sót!');
+    onStateChange(room);
+  }
+
   function enterPlayingPhase(room, now = Date.now()) {
     const cfg = sanitizeLobbyConfig(room);
     // Sync weapon magazines for players who picked during loadout
@@ -348,7 +394,11 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     startRealtimeLoop(room);
     schedulePhase(room, cfg.roundDurationSec * 1000, () => {
       if (room.phase === PA_PHASES.PLAYING && room.pa) {
-        handleTimeUp(room, Date.now());
+        if (room.pa.mode === PA_MODES.ELIMINATION) {
+          enterSafeZoneOvertime(room);
+        } else {
+          handleTimeUp(room, Date.now());
+        }
       }
     });
   }
@@ -455,6 +505,10 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
   }
 
   function handleTimeUp(room, now) {
+    if (room.pa.mode === PA_MODES.ELIMINATION) {
+      enterSafeZoneOvertime(room);
+      return;
+    }
     const alive = Object.values(room.pa.agents).filter((a) => a.alive);
     if (room.pa.mode === PA_MODES.POINTS_3R) {
       const names = alive.map((a) => a.name).join(', ') || 'Không ai';
@@ -540,19 +594,33 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       room.pa.safeZone = null;
       return;
     }
-    const remSec = Math.max(0, (room.pa.timerEndsAt - now) / 1000);
+    const remSec = (room.pa.timerEndsAt - now) / 1000;
     if (remSec > PA_PHYSICS.SAFE_ZONE_TRIGGER_SEC) {
       room.pa.safeZone = null;
       return;
     }
-    const progress = clamp(1 - remSec / PA_PHYSICS.SAFE_ZONE_TRIGGER_SEC, 0, 1);
-    const startR = room.pa.map.safeZoneStartRadius || 24;
-    const endR = 5.5;
+    if (!room.pa.safeZoneCenter) {
+      room.pa.safeZoneCenter = pickRandomSafeZoneCenter(room.pa.map);
+    }
+    const cx = room.pa.safeZoneCenter.x;
+    const cz = room.pa.safeZoneCenter.z;
+    const maxCorner = Math.hypot(Math.abs(cx) + room.pa.map.width / 2, Math.abs(cz) + room.pa.map.depth / 2);
+    const startR = Math.max(room.pa.map.safeZoneStartRadius || 24, maxCorner * 0.92);
+    const endR = PA_PHYSICS.SAFE_ZONE_END_RADIUS;
+    let radius = startR;
+    if (remSec >= 0) {
+      const progress = clamp(1 - remSec / PA_PHYSICS.SAFE_ZONE_TRIGGER_SEC, 0, 1);
+      radius = startR + (endR - startR) * progress;
+    } else {
+      const overtimeProgress = clamp((-remSec) / PA_PHYSICS.SAFE_ZONE_FINAL_CLOSE_SEC, 0, 1);
+      radius = endR * (1 - overtimeProgress);
+    }
     room.pa.safeZone = {
-      x: 0,
-      z: 0,
-      radius: startR + (endR - startR) * progress,
+      x: round2(cx),
+      z: round2(cz),
+      radius: round2(Math.max(0, radius)),
       active: true,
+      overtime: remSec <= 0,
     };
   }
 
@@ -712,13 +780,15 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       else agent.anim = 'idle';
     }
 
-    // Elimination mode safe-zone alert check
+    // Elimination mode safe-zone alert check (touching zone reveals immediately!)
     const zone = room.pa.safeZone;
     if (zone && zone.active) {
       const distFromCenter = Math.hypot(agent.x - zone.x, agent.z - zone.z);
-      if (distFromCenter > zone.radius) {
+      if (distFromCenter >= zone.radius) {
         if (!agent.outsideZoneSince) agent.outsideZoneSince = now;
-        agent.alert = now - agent.outsideZoneSince >= PA_PHYSICS.SAFE_ZONE_GRACE_MS;
+        agent.alert = PA_PHYSICS.SAFE_ZONE_GRACE_MS <= 0
+          ? true
+          : now - agent.outsideZoneSince >= PA_PHYSICS.SAFE_ZONE_GRACE_MS;
       } else {
         agent.outsideZoneSince = 0;
         agent.alert = false;
@@ -751,7 +821,11 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
 
     // Check timer expiry (for deterministic tests calling stepSimulation manually)
     if (room.pa.timerEndsAt && now >= room.pa.timerEndsAt && !room.pa.roundEnded) {
-      handleTimeUp(room, now);
+      if (room.pa.mode === PA_MODES.ELIMINATION) {
+        enterSafeZoneOvertime(room);
+      } else {
+        handleTimeUp(room, now);
+      }
     }
   }
 
@@ -1166,6 +1240,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
               : 0,
           nearCrumbId: meAgent.nearCrumbId,
           nearMissionId: meAgent.nearMissionId,
+          outsideZone: Boolean(meAgent.alert),
           completedMissions: meAgent.completedMissions,
           missionSpots: meAgent.missionSpots.map((m) => ({
             id: m.id,

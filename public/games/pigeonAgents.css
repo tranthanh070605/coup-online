@@ -172,10 +172,91 @@
   background: linear-gradient(90deg, #dc2626, #ea580c);
   animation: paPulse 0.6s infinite alternate;
 }
+.pa-view.zone-hit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+  box-shadow: inset 0 0 42px rgba(239, 68, 68, 0.72), inset 0 0 12px rgba(220, 38, 38, 0.85);
+  animation: paZoneVignette 0.8s infinite alternate;
+}
+@keyframes paZoneVignette {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+.pa-pill.timer.overtime {
+  background: rgba(185, 28, 28, 0.92);
+  border-color: #fca5a5;
+  color: #fff;
+  animation: paBtnWarn 0.6s infinite alternate;
+}
+
 .pa-banner.lock {
   background: rgba(153, 27, 27, 0.92);
   border: 1px solid rgba(255, 200, 200, 0.5);
   top: 88px;
+}
+.pa-banner.zone {
+  background: linear-gradient(90deg, rgba(185, 28, 28, 0.94), rgba(234, 88, 12, 0.94));
+  border: 1px solid rgba(254, 202, 202, 0.65);
+  top: 50px;
+  padding: 4px 12px;
+  font-size: 12px;
+  animation: paPulse 0.65s infinite alternate;
+}
+.pa-banner.zone.safe-hint {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+  animation: none;
+}
+
+/* Mobile Portrait Rotate Prompt */
+.pa-rotate-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background: rgba(8, 13, 22, 0.92);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.pa-rotate-card {
+  width: min(340px, 100%);
+  background: #162030;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  padding: 24px 18px;
+  text-align: center;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+}
+.pa-rotate-card h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.pa-rotate-card p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+.pa-rotate-ico {
+  font-size: 46px;
+  line-height: 1;
+  animation: paRotateHint 1.8s ease-in-out infinite;
+}
+@keyframes paRotateHint {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 65% { transform: rotate(-90deg); }
 }
 .pa-eat-bar {
   position: absolute;

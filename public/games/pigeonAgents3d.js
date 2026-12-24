@@ -3,6 +3,22 @@
 
   const PIGEON_MODEL_URL = '/assets/models/city-pigeon.glb';
   const PIGEON_TARGET_HEIGHT = 0.56;
+  const MAX_BIRD_INSTANCES = 64;
+  const MAX_CRUMB_INSTANCES = 64;
+
+  // Physics constants mirrored from game/pigeonAgents/rules.js
+  const WALK_SPEED = 4.2;
+  const BACK_SPEED = 2.8;
+  const SPRINT_SPEED = 7.4;
+  const FLY_SPEED = 6.4;
+
+  function detectMobile() {
+    if (typeof window === 'undefined') return false;
+    try {
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+    } catch {}
+    return typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  }
 
   function createPigeonAgents3D(containerEl) {
     let THREE = null;
@@ -11,45 +27,229 @@
     let scene = null;
     let camera = null;
     let mapGroup = null;
-    let crumbGroup = null;
     let missionGroup = null;
     let fxGroup = null;
     let birdGroup = null;
-    let safeZoneMesh = null;
-    let pigeonTemplate = null; // normalized Group wrapping city-pigeon.glb
+    let safeZoneGroup = null;
+    let safeZoneCyl = null;
+    let safeZoneRing = null;
+    let safeZoneBeacon = null;
+
+    // Instanced rendering assets
+    let birdInstancedMesh = null;
+    let birdFallbackGeo = null;
+    let birdFallbackMat = null;
+    let birdGlbGeo = null;
+    let birdGlbMat = null;
+    let instanceSlotToEid = [];
+    let myInstanceSlot = -1;
+
+    let crumbBodyInstanced = null;
+    let crumbHaloInstanced = null;
+    const crumbPositions = new Map(); // id -> { x, y, z }
+
+    // Shared geometries/materials (zero per-entity allocations)
+    let shared = null;
     let modelReady = false;
     let modelLoadPromise = null;
     let currentMapId = null;
     let currentMapDef = null;
+    let fountainJetMesh = null;
 
-    const birdRigs = new Map(); // eid -> rig
-    const crumbMeshes = new Map(); // id -> mesh
+    const birdRigs = new Map(); // eid -> lightweight rig (wings, weapons, alert, shadow)
     const missionMeshes = new Map(); // id -> mesh
     const particles = [];
     const tracers = [];
     const seenFxIds = new Set();
+    const localHiddenCrumbs = new Set();
+
+    // Reusable scratch objects (zero GC in animate loop)
+    let tmpObj = null;
+    let tmpMatrix = null;
+    let tmpZeroMatrix = null;
+    let tmpVecA = null;
+    let tmpVecB = null;
+    let tmpVecC = null;
 
     let mounted = false;
     let rafId = 0;
     let lastTime = 0;
     let latestFrame = null;
+    let lastFrameArrivalMs = 0;
     let myPredicted = null; // { yaw, pitch, scoping, drawn, weaponId }
+    let localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false };
+    let localSim = { initialized: false, eid: null, x: 0, y: 0, z: 0, vy: 0, grounded: true };
     let spectateIdx = 0;
     let onFrameTick = null;
-    const localHiddenCrumbs = new Set();
 
-    function createSkyDome(topHex, bottomHex) {
-      const geo = new THREE.SphereGeometry(120, 24, 16);
+    function initSharedAssets() {
+      if (shared || !THREE) return;
+
+      const buildWingGeo = (s) => {
+        const geo = new THREE.BufferGeometry();
+        const verts = new Float32Array([
+          0, 0.02, 0.14,
+          s * 0.42, 0.04, 0.02,
+          0, 0, -0.14,
+
+          s * 0.42, 0.04, 0.02,
+          s * 0.62, -0.02, -0.18,
+          0, 0, -0.14,
+        ]);
+        geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+        geo.computeVertexNormals();
+        return geo;
+      };
+
+      const alertCanvas = document.createElement('canvas');
+      alertCanvas.width = 64;
+      alertCanvas.height = 64;
+      const aCtx = alertCanvas.getContext('2d');
+      aCtx.fillStyle = '#e53935';
+      aCtx.beginPath();
+      aCtx.arc(32, 32, 26, 0, Math.PI * 2);
+      aCtx.fill();
+      aCtx.strokeStyle = '#ffffff';
+      aCtx.lineWidth = 4;
+      aCtx.stroke();
+      aCtx.fillStyle = '#ffffff';
+      aCtx.font = 'bold 40px sans-serif';
+      aCtx.textAlign = 'center';
+      aCtx.textBaseline = 'middle';
+      aCtx.fillText('!', 32, 34);
+      const alertTex = new THREE.CanvasTexture(alertCanvas);
+      alertTex.colorSpace = THREE.SRGBColorSpace;
+
+      const shadowGeo = new THREE.CircleGeometry(0.26, 12);
+      shadowGeo.rotateX(-Math.PI / 2);
+
+      const haloGeo = new THREE.RingGeometry(0.095, 0.145, 14);
+      haloGeo.rotateX(-Math.PI / 2);
+
+      shared = {
+        wingGeoL: buildWingGeo(1),
+        wingGeoR: buildWingGeo(-1),
+        wingMat: new THREE.MeshStandardMaterial({
+          color: 0x6f7a87,
+          roughness: 0.72,
+          metalness: 0.08,
+          side: THREE.DoubleSide,
+        }),
+        shadowGeo,
+        shadowMat: new THREE.MeshBasicMaterial({
+          color: 0x000000,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+        alertMat: new THREE.SpriteMaterial({ map: alertTex, depthTest: true }),
+        steelMat: new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.4, metalness: 0.7 }),
+        woodMat: new THREE.MeshStandardMaterial({ color: 0x6d4729, roughness: 0.75 }),
+        accentMat: new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.3, metalness: 0.8 }),
+        // Weapon shared geometries
+        sgStockGeo: new THREE.BoxGeometry(0.06, 0.08, 0.22),
+        sgBodyGeo: new THREE.BoxGeometry(0.07, 0.08, 0.24),
+        sgBarrelGeo: new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8),
+        snBodyGeo: new THREE.BoxGeometry(0.055, 0.075, 0.38),
+        snBarrelGeo: new THREE.CylinderGeometry(0.014, 0.018, 0.66, 8),
+        snScopeGeo: new THREE.CylinderGeometry(0.024, 0.024, 0.18, 10),
+        piGripGeo: new THREE.BoxGeometry(0.04, 0.09, 0.055),
+        piSlideGeo: new THREE.BoxGeometry(0.045, 0.05, 0.18),
+        piSilencerGeo: new THREE.CylinderGeometry(0.016, 0.016, 0.16, 8),
+        // Particles
+        featherGeo: new THREE.PlaneGeometry(0.14, 0.06),
+        featherMats: [0x9aa4b0, 0x6f7b89, 0xdbe1e8, 0x3b605c].map(
+          (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }),
+        ),
+        crumbPopGeo: new THREE.DodecahedronGeometry(0.032, 0),
+        crumbPopMats: [0xd99b4e, 0xe8b972, 0xc47e35].map(
+          (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.95 }),
+        ),
+        // Mission spots
+        missionStarGeo: new THREE.OctahedronGeometry(0.28, 0),
+        missionStarMat: new THREE.MeshStandardMaterial({
+          color: 0xffd54f,
+          emissive: 0xff9800,
+          emissiveIntensity: 0.75,
+          roughness: 0.25,
+        }),
+        missionBeamGeo: new THREE.CylinderGeometry(0.18, 0.45, 5.5, 12, 1, true),
+        missionBeamMat: new THREE.MeshBasicMaterial({
+          color: 0xffd54f,
+          transparent: true,
+          opacity: 0.16,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+        // Instanced crumbs
+        crumbBodyGeo: new THREE.DodecahedronGeometry(0.055, 0),
+        crumbBodyMat: new THREE.MeshStandardMaterial({ color: 0xe3a854, roughness: 0.82, emissive: 0x3e2609 }),
+        crumbHaloGeo: haloGeo,
+        crumbHaloMat: new THREE.MeshBasicMaterial({
+          color: 0xf7d070,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+      };
+
+      shared.sgBarrelGeo.rotateX(Math.PI / 2);
+      shared.snBarrelGeo.rotateX(Math.PI / 2);
+      shared.snScopeGeo.rotateX(Math.PI / 2);
+      shared.piSilencerGeo.rotateX(Math.PI / 2);
+      shared.crumbBodyGeo.scale(1.25, 0.72, 1.0);
+      shared.crumbBodyGeo.translate(0, 0.04, 0);
+
+      tmpObj = new THREE.Object3D();
+      tmpMatrix = new THREE.Matrix4();
+      tmpZeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+      tmpVecA = new THREE.Vector3();
+      tmpVecB = new THREE.Vector3();
+      tmpVecC = new THREE.Vector3();
+    }
+
+    function createSkyDome(topHex, midHex, bottomHex, hasSun = false) {
+      const geo = new THREE.SphereGeometry(125, 24, 16);
       const canvas = document.createElement('canvas');
-      canvas.width = 16;
+      canvas.width = 256;
       canvas.height = 128;
       const ctx = canvas.getContext('2d');
       const g = ctx.createLinearGradient(0, 0, 0, 128);
       g.addColorStop(0, '#' + topHex.toString(16).padStart(6, '0'));
-      g.addColorStop(0.55, '#' + bottomHex.toString(16).padStart(6, '0'));
+      g.addColorStop(0.45, '#' + midHex.toString(16).padStart(6, '0'));
+      g.addColorStop(0.62, '#' + bottomHex.toString(16).padStart(6, '0'));
       g.addColorStop(1, '#' + bottomHex.toString(16).padStart(6, '0'));
       ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 16, 128);
+      ctx.fillRect(0, 0, 256, 128);
+
+      // Soft painted cloud wisps
+      for (let i = 0; i < 16; i += 1) {
+        const cx = (i * 43 + 18) % 256;
+        const cy = 24 + (i % 5) * 8;
+        const rw = 18 + (i % 4) * 10;
+        const rh = 4 + (i % 3) * 2;
+        ctx.fillStyle = hasSun ? 'rgba(255,232,202,0.22)' : 'rgba(255,255,255,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (hasSun) {
+        const sg = ctx.createRadialGradient(180, 56, 2, 180, 56, 28);
+        sg.addColorStop(0, 'rgba(255,248,214,0.95)');
+        sg.addColorStop(0.35, 'rgba(255,198,125,0.5)');
+        sg.addColorStop(1, 'rgba(255,160,90,0)');
+        ctx.fillStyle = sg;
+        ctx.fillRect(148, 24, 64, 64);
+      }
+
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false });
@@ -58,113 +258,102 @@
       return mesh;
     }
 
-    function createWingMesh(side) {
-      const geo = new THREE.BufferGeometry();
-      const s = side; // -1 right, +1 left
-      const verts = new Float32Array([
-        0, 0.02, 0.14,
-        s * 0.42, 0.04, 0.02,
-        0, 0, -0.14,
+    function createFallbackBirdGeometry() {
+      // Compact capsule-like silhouette merged as a single BufferGeometry
+      const geo = new THREE.SphereGeometry(0.18, 10, 8);
+      geo.scale(0.85, 0.85, 1.3);
+      geo.translate(0, 0.28, 0);
+      return geo;
+    }
 
-        s * 0.42, 0.04, 0.02,
-        s * 0.62, -0.02, -0.18,
-        0, 0, -0.14,
-      ]);
-      geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-      geo.computeVertexNormals();
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x6f7a87,
-        roughness: 0.72,
-        metalness: 0.08,
-        side: THREE.DoubleSide,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      return mesh;
+    function ensureBirdInstancedMesh() {
+      if (birdInstancedMesh) return birdInstancedMesh;
+      const geo = birdGlbGeo || birdFallbackGeo || (birdFallbackGeo = createFallbackBirdGeometry());
+      const mat =
+        birdGlbMat ||
+        birdFallbackMat ||
+        (birdFallbackMat = new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.7, metalness: 0.08 }));
+      birdInstancedMesh = new THREE.InstancedMesh(geo, mat, MAX_BIRD_INSTANCES);
+      birdInstancedMesh.count = 0;
+      birdInstancedMesh.castShadow = false;
+      birdInstancedMesh.receiveShadow = false;
+      birdInstancedMesh.frustumCulled = false;
+      birdGroup.add(birdInstancedMesh);
+      return birdInstancedMesh;
+    }
+
+    function ensureCrumbInstancedMeshes() {
+      if (crumbBodyInstanced && crumbHaloInstanced) return;
+      crumbBodyInstanced = new THREE.InstancedMesh(shared.crumbBodyGeo, shared.crumbBodyMat, MAX_CRUMB_INSTANCES);
+      crumbBodyInstanced.count = 0;
+      crumbBodyInstanced.castShadow = false;
+      crumbBodyInstanced.receiveShadow = false;
+      crumbBodyInstanced.frustumCulled = false;
+
+      crumbHaloInstanced = new THREE.InstancedMesh(shared.crumbHaloGeo, shared.crumbHaloMat, MAX_CRUMB_INSTANCES);
+      crumbHaloInstanced.count = 0;
+      crumbHaloInstanced.castShadow = false;
+      crumbHaloInstanced.receiveShadow = false;
+      crumbHaloInstanced.frustumCulled = false;
+
+      scene.add(crumbBodyInstanced, crumbHaloInstanced);
+    }
+
+    function updateCrumbInstances() {
+      if (!crumbBodyInstanced || !crumbHaloInstanced) return;
+      let idx = 0;
+      for (const pos of crumbPositions.values()) {
+        if (idx >= MAX_CRUMB_INSTANCES) break;
+        tmpObj.position.set(pos.x, pos.y, pos.z);
+        tmpObj.rotation.set(0, idx * 1.13, 0);
+        tmpObj.scale.set(1, 1, 1);
+        tmpObj.updateMatrix();
+        crumbBodyInstanced.setMatrixAt(idx, tmpObj.matrix);
+
+        tmpObj.position.set(pos.x, pos.y + 0.018, pos.z);
+        tmpObj.rotation.set(0, 0, 0);
+        tmpObj.scale.set(1, 1, 1);
+        tmpObj.updateMatrix();
+        crumbHaloInstanced.setMatrixAt(idx, tmpObj.matrix);
+        idx += 1;
+      }
+      crumbBodyInstanced.count = idx;
+      crumbHaloInstanced.count = idx;
+      crumbBodyInstanced.instanceMatrix.needsUpdate = true;
+      crumbHaloInstanced.instanceMatrix.needsUpdate = true;
     }
 
     function createWeaponMesh(weaponId) {
       const g = new THREE.Group();
-      const steel = new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.4, metalness: 0.7 });
-      const wood = new THREE.MeshStandardMaterial({ color: 0x6d4729, roughness: 0.75 });
-      const accent = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.3, metalness: 0.8 });
-
       if (weaponId === 'shotgun') {
-        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.22), wood);
+        const stock = new THREE.Mesh(shared.sgStockGeo, shared.woodMat);
         stock.position.set(0, -0.02, -0.12);
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.24), steel);
+        const body = new THREE.Mesh(shared.sgBodyGeo, shared.steelMat);
         body.position.set(0, 0.01, 0.08);
-        const barrel1 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), steel);
-        barrel1.rotation.x = Math.PI / 2;
+        const barrel1 = new THREE.Mesh(shared.sgBarrelGeo, shared.steelMat);
         barrel1.position.set(-0.018, 0.02, 0.34);
-        const barrel2 = barrel1.clone();
-        barrel2.position.x = 0.018;
+        const barrel2 = new THREE.Mesh(shared.sgBarrelGeo, shared.steelMat);
+        barrel2.position.set(0.018, 0.02, 0.34);
         g.add(stock, body, barrel1, barrel2);
       } else if (weaponId === 'sniper') {
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.075, 0.38), wood);
+        const body = new THREE.Mesh(shared.snBodyGeo, shared.woodMat);
         body.position.set(0, 0, -0.04);
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.66, 8), steel);
-        barrel.rotation.x = Math.PI / 2;
+        const barrel = new THREE.Mesh(shared.snBarrelGeo, shared.steelMat);
         barrel.position.set(0, 0.025, 0.36);
-        const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.18, 10), accent);
-        scope.rotation.x = Math.PI / 2;
+        const scope = new THREE.Mesh(shared.snScopeGeo, shared.accentMat);
         scope.position.set(0, 0.08, 0.08);
         g.add(body, barrel, scope);
       } else {
-        // Silenced pistol
-        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.09, 0.055), accent);
+        const grip = new THREE.Mesh(shared.piGripGeo, shared.accentMat);
         grip.position.set(0, -0.04, -0.02);
         grip.rotation.x = 0.2;
-        const slide = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.18), steel);
+        const slide = new THREE.Mesh(shared.piSlideGeo, shared.steelMat);
         slide.position.set(0, 0.02, 0.04);
-        const silencer = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 8), accent);
-        silencer.rotation.x = Math.PI / 2;
+        const silencer = new THREE.Mesh(shared.piSilencerGeo, shared.accentMat);
         silencer.position.set(0, 0.02, 0.2);
         g.add(grip, slide, silencer);
       }
       g.position.set(-0.19, 0.32, 0.12);
-      return g;
-    }
-
-    function createAlertSprite() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 64;
-      canvas.height = 64;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#e53935';
-      ctx.beginPath();
-      ctx.arc(32, 32, 26, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 40px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('!', 32, 34);
-      const tex = new THREE.CanvasTexture(canvas);
-      const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
-      const sp = new THREE.Sprite(mat);
-      sp.scale.set(0.45, 0.45, 0.45);
-      sp.position.set(0, 0.92, 0);
-      sp.renderOrder = 10;
-      return sp;
-    }
-
-    function createFallbackPigeon() {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.7 });
-      const neckMat = new THREE.MeshStandardMaterial({ color: 0x3f6d68, roughness: 0.5, metalness: 0.3 });
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), bodyMat);
-      body.scale.set(0.85, 0.85, 1.3);
-      body.position.set(0, 0.24, 0);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), neckMat);
-      head.position.set(0, 0.42, 0.16);
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 6), new THREE.MeshStandardMaterial({ color: 0x333333 }));
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 0.41, 0.28);
-      g.add(body, head, beak);
       return g;
     }
 
@@ -173,16 +362,11 @@
       const bodyPivot = new THREE.Group();
       root.add(bodyPivot);
 
-      const model = pigeonTemplate ? pigeonTemplate.clone(true) : createFallbackPigeon();
-      bodyPivot.add(model);
-
       // Articulated wings (visible when flapping/flying)
-      const wingL = new THREE.Group();
+      const wingL = new THREE.Mesh(shared.wingGeoL, shared.wingMat);
       wingL.position.set(0.12, 0.32, 0.02);
-      wingL.add(createWingMesh(1));
-      const wingR = new THREE.Group();
+      const wingR = new THREE.Mesh(shared.wingGeoR, shared.wingMat);
       wingR.position.set(-0.12, 0.32, 0.02);
-      wingR.add(createWingMesh(-1));
       wingL.visible = false;
       wingR.visible = false;
       bodyPivot.add(wingL, wingR);
@@ -198,15 +382,15 @@
         bodyPivot.add(w);
       });
 
-      const alertSprite = createAlertSprite();
+      const alertSprite = new THREE.Sprite(shared.alertMat);
+      alertSprite.scale.set(0.28, 0.28, 0.28);
+      alertSprite.position.set(0, 0.86, 0);
+      alertSprite.renderOrder = 10;
       alertSprite.visible = false;
       root.add(alertSprite);
 
-      // Ground contact shadow disc
-      const shadowGeo = new THREE.CircleGeometry(0.26, 12);
-      shadowGeo.rotateX(-Math.PI / 2);
-      const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
-      const blobShadow = new THREE.Mesh(shadowGeo, shadowMat);
+      // Ground contact shadow disc (polygonOffset prevents ground Z-fighting)
+      const blobShadow = new THREE.Mesh(shared.shadowGeo, shared.shadowMat);
       blobShadow.position.y = 0.02;
       root.add(blobShadow);
 
@@ -229,6 +413,8 @@
         tx: 0,
         ty: 0,
         tz: 0,
+        vx: 0,
+        vz: 0,
         tyaw: 0,
         tpitch: 0,
         anim: 'idle',
@@ -241,270 +427,712 @@
       return rig;
     }
 
+    function disposeObjectTree(group) {
+      if (!group) return;
+      const seenGeos = new Set();
+      const seenMats = new Set();
+      const seenTexs = new Set();
+      group.traverse((obj) => {
+        if (obj.geometry && !seenGeos.has(obj.geometry)) {
+          seenGeos.add(obj.geometry);
+          obj.geometry.dispose?.();
+        }
+        const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+        for (const m of mats) {
+          if (seenMats.has(m)) continue;
+          seenMats.add(m);
+          if (m.map && !seenTexs.has(m.map)) {
+            seenTexs.add(m.map);
+            m.map.dispose?.();
+          }
+          m.dispose?.();
+        }
+      });
+      while (group.children.length > 0) {
+        group.remove(group.children[0]);
+      }
+    }
+
+    function addCornerPillars(parent, hw, hd, height, mat, capMat) {
+      const pSize = 1.24;
+      const pGeo = new THREE.BoxGeometry(pSize, height + 0.34, pSize);
+      const cGeo = new THREE.BoxGeometry(pSize + 0.22, 0.22, pSize + 0.22);
+      const corners = [
+        [-hw + 0.5, -hd + 0.5],
+        [hw - 0.5, -hd + 0.5],
+        [-hw + 0.5, hd - 0.5],
+        [hw - 0.5, hd - 0.5],
+      ];
+      for (const [cx, cz] of corners) {
+        const pillar = new THREE.Mesh(pGeo, mat);
+        pillar.position.set(cx, (height + 0.34) / 2, cz);
+        pillar.castShadow = true;
+        pillar.receiveShadow = true;
+        const cap = new THREE.Mesh(cGeo, capMat);
+        cap.position.set(cx, height + 0.45, cz);
+        cap.castShadow = true;
+        parent.add(pillar, cap);
+      }
+    }
+
+    function addBenchMesh(g, c, woodMat, ironMat) {
+      const isAlongZ = c.d > c.w;
+      const len = isAlongZ ? c.d : c.w;
+      const wid = isAlongZ ? c.w : c.d;
+      const seatY = c.baseY + c.h - 0.08;
+
+      const benchLocal = new THREE.Group();
+      benchLocal.position.set(c.x, 0, c.z);
+      if (isAlongZ) benchLocal.rotation.y = Math.PI / 2;
+
+      // Slatted wooden seat
+      const slatGeo = new THREE.BoxGeometry(len, 0.07, wid * 0.26);
+      [-wid * 0.28, 0, wid * 0.28].forEach((oz) => {
+        const slat = new THREE.Mesh(slatGeo, woodMat);
+        slat.position.set(0, seatY, oz);
+        slat.castShadow = true;
+        slat.receiveShadow = true;
+        benchLocal.add(slat);
+      });
+
+      // Iron leg frames
+      const legGeo = new THREE.BoxGeometry(0.12, c.h - 0.1, wid * 0.82);
+      [-len * 0.38, len * 0.38].forEach((ox) => {
+        const leg = new THREE.Mesh(legGeo, ironMat);
+        leg.position.set(ox, c.baseY + (c.h - 0.1) / 2, 0);
+        leg.castShadow = true;
+        benchLocal.add(leg);
+      });
+
+      g.add(benchLocal);
+    }
+
     function buildMapMesh(mapDef) {
       if (!mapGroup) return;
-      while (mapGroup.children.length > 0) {
-        mapGroup.remove(mapGroup.children[0]);
-      }
+      disposeObjectTree(mapGroup);
+      fountainJetMesh = null;
 
       const textures = window.PigeonAgentsMaps.createTextures(THREE, mapDef.id);
       scene.background = new THREE.Color(mapDef.fogColor);
       scene.fog = new THREE.Fog(mapDef.fogColor, mapDef.fogNear, mapDef.fogFar);
 
+      const hw = mapDef.width / 2;
+      const hd = mapDef.depth / 2;
+
       // Sky dome
-      mapGroup.add(createSkyDome(mapDef.skyTop, mapDef.skyBottom));
+      if (mapDef.id === 'rooftop') {
+        mapGroup.add(createSkyDome(0x284369, 0xd88b6d, mapDef.skyBottom, true));
+      } else if (mapDef.id === 'station') {
+        mapGroup.add(createSkyDome(0x4b6b84, 0x8fa7ba, mapDef.skyBottom, false));
+      } else {
+        mapGroup.add(createSkyDome(0x3f8bd6, 0x9ecbf2, mapDef.skyBottom, false));
+      }
 
       // Ground plane
       const groundMat = new THREE.MeshStandardMaterial({
         map: textures.ground,
-        roughness: mapDef.id === 'rooftop' ? 0.92 : 0.85,
-        metalness: 0.04,
+        roughness: mapDef.id === 'rooftop' ? 0.92 : 0.86,
+        metalness: 0.03,
       });
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(mapDef.width + 6, mapDef.depth + 6), groundMat);
       ground.rotation.x = -Math.PI / 2;
       ground.receiveShadow = true;
       mapGroup.add(ground);
 
-      // Park perimeter lawn strips
-      if (mapDef.id === 'park' && textures.grass) {
-        const grassMat = new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.95 });
-        const stripN = new THREE.Mesh(new THREE.PlaneGeometry(mapDef.width, 7.5), grassMat);
-        stripN.rotation.x = -Math.PI / 2;
-        stripN.position.set(0, 0.015, -18.5);
-        stripN.receiveShadow = true;
-        const stripS = stripN.clone();
-        stripS.position.z = 18.5;
-        const stripW = new THREE.Mesh(new THREE.PlaneGeometry(7.5, mapDef.depth), grassMat);
-        stripW.rotation.x = -Math.PI / 2;
-        stripW.position.set(-18.5, 0.015, 0);
-        stripW.receiveShadow = true;
-        const stripE = stripW.clone();
-        stripE.position.x = 18.5;
-        mapGroup.add(stripN, stripS, stripW, stripE);
+      // Shared map materials to keep draw setup tidy
+      const ironDark = new THREE.MeshStandardMaterial({ color: 0x262b32, metalness: 0.65, roughness: 0.42 });
+      const stoneTrim = new THREE.MeshStandardMaterial({
+        map: textures.stone || null,
+        color: 0xd9d3c8,
+        roughness: 0.78,
+      });
+      const woodTexMat = new THREE.MeshStandardMaterial({
+        map: textures.wood || null,
+        color: textures.wood ? 0xffffff : 0x8a5b35,
+        roughness: 0.82,
+      });
+
+      // --- PARK UNIQUE DETAILS (ZERO OVERLAP!) ---
+      if (mapDef.id === 'park') {
+        // Disjoint lawn strips: N/S span full 44m, W/E trimmed cleanly between N/S (29.2m)
+        if (textures.grass) {
+          const grassMat = new THREE.MeshStandardMaterial({
+            map: textures.grass,
+            roughness: 0.96,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          });
+          const stripN = new THREE.Mesh(new THREE.PlaneGeometry(44.0, 7.4), grassMat);
+          stripN.rotation.x = -Math.PI / 2;
+          stripN.position.set(0, 0.018, -18.3);
+          stripN.receiveShadow = true;
+
+          const stripS = new THREE.Mesh(new THREE.PlaneGeometry(44.0, 7.4), grassMat);
+          stripS.rotation.x = -Math.PI / 2;
+          stripS.position.set(0, 0.018, 18.3);
+          stripS.receiveShadow = true;
+
+          const stripW = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 29.2), grassMat);
+          stripW.rotation.x = -Math.PI / 2;
+          stripW.position.set(-18.3, 0.018, 0);
+          stripW.receiveShadow = true;
+
+          const stripE = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 29.2), grassMat);
+          stripE.rotation.x = -Math.PI / 2;
+          stripE.position.set(18.3, 0.018, 0);
+          stripE.receiveShadow = true;
+
+          mapGroup.add(stripN, stripS, stripW, stripE);
+
+          // Crisp stone lawn border curbs (disjoint, inset cleanly along lawn inner edges)
+          const curbMat = new THREE.MeshStandardMaterial({ color: 0xc4beb2, roughness: 0.85 });
+          const curbN = new THREE.Mesh(new THREE.BoxGeometry(29.2, 0.12, 0.28), curbMat);
+          curbN.position.set(0, 0.06, -14.6);
+          const curbS = curbN.clone();
+          curbS.position.z = 14.6;
+          const curbW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 29.0), curbMat);
+          curbW.position.set(-14.6, 0.06, 0);
+          const curbE = curbW.clone();
+          curbE.position.x = 14.6;
+          mapGroup.add(curbN, curbS, curbW, curbE);
+        }
+
+        // Decorative central circular stone medallion around fountain
+        const medMat = new THREE.MeshStandardMaterial({
+          color: 0xc4b59d,
+          roughness: 0.8,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        });
+        const medallion = new THREE.Mesh(new THREE.RingGeometry(4.4, 7.2, 32), medMat);
+        medallion.rotation.x = -Math.PI / 2;
+        medallion.position.y = 0.022;
+        medallion.receiveShadow = true;
+        mapGroup.add(medallion);
+
+        addCornerPillars(mapGroup, hw, hd, 4.5, stoneTrim, new THREE.MeshStandardMaterial({ color: 0xbcb5a8, roughness: 0.72 }));
       }
 
-      // Station recessed train tracks
+      // --- ROOFTOP UNIQUE DETAILS ---
+      if (mapDef.id === 'rooftop') {
+        const skylineMat = new THREE.MeshStandardMaterial({
+          map: textures.skyline || null,
+          color: textures.skyline ? 0xffffff : 0x3b475a,
+          roughness: 0.88,
+        });
+        for (let i = 0; i < 20; i += 1) {
+          const ang = (i / 20) * Math.PI * 2;
+          const dist = 42 + (i % 3) * 11;
+          const bw = 9 + (i % 4) * 4;
+          const bh = 18 + (i % 5) * 9;
+          const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bw), skylineMat);
+          b.position.set(Math.cos(ang) * dist, bh / 2 - 12, Math.sin(ang) * dist);
+          mapGroup.add(b);
+        }
+        const parapetCap = new THREE.MeshStandardMaterial({ color: 0x86837e, roughness: 0.78 });
+        const parapetMat = new THREE.MeshStandardMaterial({
+          map: textures.parapet || null,
+          color: textures.parapet ? 0xffffff : 0x5c5b59,
+          roughness: 0.86,
+        });
+        addCornerPillars(mapGroup, hw, hd, 3.8, parapetMat, parapetCap);
+      }
+
+      // --- STATION UNIQUE DETAILS ---
       if (mapDef.id === 'station') {
-        const railMat = new THREE.MeshStandardMaterial({ color: 0x8f9aa3, metalness: 0.85, roughness: 0.35 });
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b0, metalness: 0.85, roughness: 0.32 });
         const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.9 });
         [-1.1, 1.1].forEach((rz) => {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(mapDef.width, 0.14, 0.16), railMat);
-          rail.position.set(0, 0.12, rz);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(mapDef.width - 2.0, 0.14, 0.16), railMat);
+          rail.position.set(0, 0.13, rz);
           rail.receiveShadow = true;
           mapGroup.add(rail);
         });
-        for (let x = -23; x <= 23; x += 1.4) {
+        for (let x = -22.5; x <= 22.5; x += 1.4) {
           const sl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 3.2), sleeperMat);
           sl.position.set(x, 0.04, 0);
           sl.receiveShadow = true;
           mapGroup.add(sl);
         }
+        // Overhead steel canopy trusses & warm suspended station lamps
+        const beamMat = new THREE.MeshStandardMaterial({ color: 0x3b4652, metalness: 0.65, roughness: 0.45 });
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
+        [-13, 13].forEach((cz) => {
+          const girder = new THREE.Mesh(new THREE.BoxGeometry(46, 0.36, 0.46), beamMat);
+          girder.position.set(0, 7.1, cz);
+          mapGroup.add(girder);
+          for (let lx = -16; lx <= 16; lx += 8) {
+            const led = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 0.28), ledMat);
+            led.position.set(lx, 6.86, cz);
+            mapGroup.add(led);
+          }
+        });
+        const wallCap = new THREE.MeshStandardMaterial({ color: 0x3b4652, roughness: 0.65, metalness: 0.4 });
+        addCornerPillars(mapGroup, hw, hd, 5.5, ironDark, wallCap);
       }
 
-      // Rooftop distant skyline silhouettes
-      if (mapDef.id === 'rooftop') {
-        const skylineMat = new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 0.9 });
-        for (let i = 0; i < 20; i += 1) {
-          const ang = (i / 20) * Math.PI * 2;
-          const dist = 42 + (i % 3) * 11;
-          const bw = 9 + (i % 4) * 4;
-          const bh = 16 + (i % 5) * 8;
-          const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bw), skylineMat);
-          b.position.set(Math.cos(ang) * dist, bh / 2 - 12, Math.sin(ang) * dist);
-          mapGroup.add(b);
-        }
-      }
-
-      // Build collider props with crisp visual detail
+      // Build collider props with ZERO overlapping corner/coplanar faces
       for (const c of mapDef.colliders) {
         const kind = (c.visual && c.visual.kind) || c.type;
         const g = new THREE.Group();
         const cy = c.baseY + c.h / 2;
 
+        // Perimeter walls: trim east/west walls by 2.02m so they butt cleanly inside north/south walls
+        const isEWPerimeter =
+          c.type === 'wall' && (c.id.endsWith('-w') || c.id.endsWith('-e'));
+        const visW = c.w;
+        const visD = isEWPerimeter ? Math.max(0.5, c.d - 2.02) : c.d;
+
         if (kind === 'hedge') {
-          const m = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w, c.h, c.d),
-            new THREE.MeshStandardMaterial({ color: 0x3f6a3b, roughness: 0.95 }),
+          const baseH = 0.95;
+          const baseWall = new THREE.Mesh(
+            new THREE.BoxGeometry(visW, baseH, visD),
+            stoneTrim,
           );
-          m.position.set(c.x, cy, c.z);
-          m.castShadow = true;
-          m.receiveShadow = true;
-          g.add(m);
+          baseWall.position.set(c.x, baseH / 2, c.z);
+          baseWall.castShadow = true;
+          baseWall.receiveShadow = true;
+
+          const bushH = Math.max(0.5, c.h - baseH);
+          const bushMat = new THREE.MeshStandardMaterial({
+            map: textures.hedge || null,
+            color: textures.hedge ? 0xffffff : 0x3f6a3b,
+            roughness: 0.96,
+          });
+          const bush = new THREE.Mesh(new THREE.BoxGeometry(visW - 0.08, bushH, visD - 0.08), bushMat);
+          bush.position.set(c.x, baseH + bushH / 2, c.z);
+          bush.castShadow = true;
+          bush.receiveShadow = true;
+
+          const copingW = isEWPerimeter ? visW + 0.12 : Math.max(1, visW - 1.24);
+          const copingD = isEWPerimeter ? Math.max(1, visD - 0.2) : visD + 0.12;
+          const coping = new THREE.Mesh(
+            new THREE.BoxGeometry(copingW, 0.14, copingD),
+            stoneTrim,
+          );
+          coping.position.set(c.x, baseH + 0.02, c.z);
+          g.add(baseWall, bush, coping);
+        } else if (kind === 'parapet') {
+          const pMat = new THREE.MeshStandardMaterial({
+            map: textures.parapet || null,
+            color: textures.parapet ? 0xffffff : 0x5c5b59,
+            roughness: 0.88,
+          });
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(visW, c.h, visD), pMat);
+          wall.position.set(c.x, cy, c.z);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          const capW = isEWPerimeter ? visW + 0.14 : Math.max(1, visW - 1.24);
+          const capD = isEWPerimeter ? Math.max(1, visD - 0.1) : visD + 0.14;
+          const cap = new THREE.Mesh(
+            new THREE.BoxGeometry(capW, 0.2, capD),
+            new THREE.MeshStandardMaterial({ color: 0x908c86, roughness: 0.78 }),
+          );
+          cap.position.set(c.x, c.baseY + c.h + 0.1, c.z);
+          g.add(wall, cap);
+        } else if (kind === 'station_wall') {
+          const wMat = new THREE.MeshStandardMaterial({
+            map: textures.stationWall || null,
+            color: textures.stationWall ? 0xffffff : 0x586674,
+            roughness: 0.78,
+          });
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(visW, c.h, visD), wMat);
+          wall.position.set(c.x, cy, c.z);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(
+              isEWPerimeter ? visW + 0.12 : Math.max(1, visW - 1.24),
+              0.24,
+              isEWPerimeter ? Math.max(1, visD - 0.1) : visD + 0.12,
+            ),
+            ironDark,
+          );
+          trim.position.set(c.x, c.baseY + c.h + 0.12, c.z);
+          g.add(wall, trim);
         } else if (kind === 'fountain_rim') {
-          const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd0cac0, roughness: 0.78 });
-          const rim = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), stoneMat);
-          rim.position.set(c.x, cy, c.z);
-          rim.castShadow = true;
-          rim.receiveShadow = true;
+          // Hollow 4-wall stone basin (zero overlapping corners!)
+          const thick = 0.68;
+          const rimN = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, thick), stoneTrim);
+          rimN.position.set(c.x, cy, c.z - c.d / 2 + thick / 2);
+          rimN.castShadow = true;
+          rimN.receiveShadow = true;
+          const rimS = rimN.clone();
+          rimS.position.z = c.z + c.d / 2 - thick / 2;
+          const rimW = new THREE.Mesh(new THREE.BoxGeometry(thick, c.h, c.d - thick * 2 - 0.01), stoneTrim);
+          rimW.position.set(c.x - c.w / 2 + thick / 2, cy, c.z);
+          rimW.castShadow = true;
+          rimW.receiveShadow = true;
+          const rimE = rimW.clone();
+          rimE.position.x = c.x + c.w / 2 - thick / 2;
+
           const water = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w - 0.9, 0.12, c.d - 0.9),
-            new THREE.MeshStandardMaterial({ color: 0x3a9bd5, roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.88 }),
+            new THREE.PlaneGeometry(c.w - thick * 2 - 0.04, c.d - thick * 2 - 0.04),
+            new THREE.MeshStandardMaterial({
+              color: 0x359cd6,
+              roughness: 0.14,
+              metalness: 0.28,
+              transparent: true,
+              opacity: 0.9,
+            }),
           );
-          water.position.set(c.x, c.h + 0.01, c.z);
-          g.add(rim, water);
+          water.rotation.x = -Math.PI / 2;
+          water.position.set(c.x, c.h - 0.1, c.z);
+
+          const ripple = new THREE.Mesh(
+            new THREE.RingGeometry(1.15, 1.4, 24),
+            new THREE.MeshBasicMaterial({ color: 0xbce6fc, transparent: true, opacity: 0.55, depthWrite: false }),
+          );
+          ripple.rotation.x = -Math.PI / 2;
+          ripple.position.set(c.x, c.h - 0.085, c.z);
+          g.add(rimN, rimS, rimW, rimE, water, ripple);
         } else if (kind === 'fountain_pedestal') {
-          const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c7, roughness: 0.72 });
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, c.h, 16), stoneMat);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, c.h, 16), stoneTrim);
           col.position.set(c.x, cy, c.z);
           col.castShadow = true;
-          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.7, 0.38, 16), stoneMat);
-          bowl.position.set(c.x, c.h - 0.12, c.z);
+          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 0.72, 0.36, 16), stoneTrim);
+          bowl.position.set(c.x, c.h - 0.18, c.z);
           bowl.castShadow = true;
-          const spout = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.28, 0.35, 0.5, 12),
-            new THREE.MeshStandardMaterial({ color: 0x8ed1f5, transparent: true, opacity: 0.65 }),
+          const jet = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.18, 0.42, 0.72, 12),
+            new THREE.MeshBasicMaterial({ color: 0x9ce0ff, transparent: true, opacity: 0.72 }),
           );
-          spout.position.set(c.x, c.h + 0.2, c.z);
-          g.add(col, bowl, spout);
+          jet.position.set(c.x, c.h + 0.34, c.z);
+          fountainJetMesh = jet;
+          g.add(col, bowl, jet);
         } else if (kind === 'bench') {
-          const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5b35, roughness: 0.8 });
-          const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c3036, metalness: 0.65, roughness: 0.45 });
-          const seat = new THREE.Mesh(new THREE.BoxGeometry(c.w, 0.18, c.d), woodMat);
-          seat.position.set(c.x, c.baseY + c.h - 0.09, c.z);
-          seat.castShadow = true;
-          seat.receiveShadow = true;
-          const base = new THREE.Mesh(new THREE.BoxGeometry(c.w * 0.86, c.h - 0.18, c.d * 0.7), ironMat);
-          base.position.set(c.x, c.baseY + (c.h - 0.18) / 2, c.z);
-          base.castShadow = true;
-          g.add(seat, base);
+          addBenchMesh(g, c, woodTexMat, ironDark);
         } else if (kind === 'kiosk') {
           const bodyMat = new THREE.MeshStandardMaterial({ color: c.visual.color || 0x3b6e5c, roughness: 0.68 });
-          const roofMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.6 });
-          const body = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h - 0.25, c.d), bodyMat);
-          body.position.set(c.x, c.baseY + (c.h - 0.25) / 2, c.z);
+          const roofMat = new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.58, metalness: 0.2 });
+          const body = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h - 0.28, c.d), bodyMat);
+          body.position.set(c.x, c.baseY + (c.h - 0.28) / 2, c.z);
           body.castShadow = true;
           body.receiveShadow = true;
-          const roof = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.45, 0.28, c.d + 0.45), roofMat);
-          roof.position.set(c.x, c.baseY + c.h - 0.12, c.z);
+
+          // Recessed-style dark window & warm counter ledge (offset cleanly outside body face)
+          const win = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w * 0.72, 0.95, 0.08),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x4b3b1f, emissiveIntensity: 0.55, roughness: 0.2 }),
+          );
+          win.position.set(c.x, c.baseY + 1.5, c.z + c.d / 2 + 0.042);
+
+          const awning = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w + 0.3, 0.14, 0.75),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 }),
+          );
+          awning.position.set(c.x, c.baseY + 2.15, c.z + c.d / 2 + 0.36);
+          awning.rotation.x = 0.28;
+
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.5, 0.28, c.d + 0.5), roofMat);
+          roof.position.set(c.x, c.baseY + c.h - 0.14, c.z);
           roof.castShadow = true;
           roof.receiveShadow = true;
-          g.add(body, roof);
+          g.add(body, win, awning, roof);
         } else if (kind === 'planter') {
-          const brickMat = new THREE.MeshStandardMaterial({ color: 0xa6634b, roughness: 0.88 });
-          const soilMat = new THREE.MeshStandardMaterial({ color: 0x4b7f3e, roughness: 0.95 });
+          const brickMat = new THREE.MeshStandardMaterial({
+            map: textures.brick || null,
+            color: textures.brick ? 0xffffff : 0xa6634b,
+            roughness: 0.88,
+          });
           const box = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), brickMat);
           box.position.set(c.x, cy, c.z);
           box.castShadow = true;
           box.receiveShadow = true;
-          const top = new THREE.Mesh(new THREE.BoxGeometry(c.w - 0.35, 0.08, c.d - 0.35), soilMat);
-          top.position.set(c.x, c.baseY + c.h + 0.01, c.z);
-          g.add(box, top);
-        } else if (kind === 'tree') {
-          const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.42, 0.56, 3.6, 10),
-            new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.95 }),
+          const rimCap = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w + 0.14, 0.09, c.d + 0.14),
+            stoneTrim,
           );
-          trunk.position.set(c.x, 1.8, c.z);
+          rimCap.position.set(c.x, c.baseY + c.h - 0.04, c.z);
+          const shrubMat = new THREE.MeshStandardMaterial({ color: 0x3e7e38, roughness: 0.94 });
+          const flowerColors = [0xf43f5e, 0xfacc15, 0xc084fc];
+          for (let i = -1; i <= 1; i += 1) {
+            const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), shrubMat);
+            bush.position.set(c.x + i * 0.95, c.baseY + c.h + 0.18, c.z);
+            g.add(bush);
+            const fl = new THREE.Mesh(
+              new THREE.SphereGeometry(0.11, 6, 6),
+              new THREE.MeshBasicMaterial({ color: flowerColors[(i + 1) % 3] }),
+            );
+            fl.position.set(c.x + i * 0.95 + 0.2, c.baseY + c.h + 0.45, c.z + 0.15);
+            g.add(fl);
+          }
+          g.add(box, rimCap);
+        } else if (kind === 'tree') {
+          const trunkMat = new THREE.MeshStandardMaterial({ color: 0x614229, roughness: 0.95 });
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.56, 3.8, 10), trunkMat);
+          trunk.position.set(c.x, 1.9, c.z);
           trunk.castShadow = true;
-          const foliageMat = new THREE.MeshStandardMaterial({ color: 0x3f7d3a, roughness: 0.9 });
-          const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.5, 1), foliageMat);
-          crown1.position.set(c.x, 4.9, c.z);
-          crown1.castShadow = true;
-          const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75, 1), new THREE.MeshStandardMaterial({ color: 0x569648, roughness: 0.9 }));
-          crown2.position.set(c.x + 1.0, 5.7, c.z - 0.6);
-          crown2.castShadow = true;
-          g.add(trunk, crown1, crown2);
+          const fol1 = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(2.35, 1),
+            new THREE.MeshStandardMaterial({ color: 0x366f32, roughness: 0.9 }),
+          );
+          fol1.position.set(c.x, 4.85, c.z);
+          fol1.castShadow = true;
+          const fol2 = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(1.7, 1),
+            new THREE.MeshStandardMaterial({ color: 0x4f8e42, roughness: 0.9 }),
+          );
+          fol2.position.set(c.x + 1.05, 5.65, c.z - 0.55);
+          fol2.castShadow = true;
+          const fol3 = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(1.45, 1),
+            new THREE.MeshStandardMaterial({ color: 0x64a34f, roughness: 0.88 }),
+          );
+          fol3.position.set(c.x - 0.95, 5.4, c.z + 0.7);
+          g.add(trunk, fol1, fol2, fol3);
         } else if (kind === 'lamp') {
-          const poleMat = new THREE.MeshStandardMaterial({ color: 0x22262b, metalness: 0.75, roughness: 0.35 });
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, c.h, 8), poleMat);
+          const basePed = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.55, 8), ironDark);
+          basePed.position.set(c.x, 0.275, c.z);
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, c.h, 8), ironDark);
           pole.position.set(c.x, cy, c.z);
           pole.castShadow = true;
           const globe = new THREE.Mesh(
-            new THREE.SphereGeometry(0.32, 12, 10),
-            new THREE.MeshBasicMaterial({ color: 0xfff5cc }),
+            new THREE.SphereGeometry(0.3, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0xfff3bf }),
           );
           globe.position.set(c.x, c.h + 0.25, c.z);
-          g.add(pole, globe);
+          const hat = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.22, 8), ironDark);
+          hat.position.set(c.x, c.h + 0.54, c.z);
+          g.add(basePed, pole, globe, hat);
+        } else if (kind === 'roof_deck') {
+          const deckMat = new THREE.MeshStandardMaterial({
+            map: textures.concrete || null,
+            color: c.visual.color || 0x8a8f96,
+            roughness: 0.88,
+          });
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), deckMat);
+          slab.position.set(c.x, cy, c.z);
+          slab.castShadow = true;
+          slab.receiveShadow = true;
+          // Crisp dark fascia rim inset slightly below top to prevent Z-fighting
+          const fascia = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w + 0.12, 0.2, c.d + 0.12),
+            ironDark,
+          );
+          fascia.position.set(c.x, c.baseY + c.h - 0.11, c.z);
+          g.add(slab, fascia);
+        } else if (kind === 'wood_bridge') {
+          // Trim visual width cleanly so bridge NEVER shares coplanar faces with adjacent decks!
+          let bx = c.x;
+          let bw = c.w;
+          if (c.id === 'bridge-w') { bx = -7.0; bw = 1.96; }
+          else if (c.id === 'bridge-e') { bx = 7.0; bw = 1.96; }
+          else if (c.id === 'bridge-mid') { bx = 0; bw = 15.96; }
+
+          const deckY = c.baseY + c.h + 0.012;
+          const catwalk = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.18, c.d), woodTexMat);
+          catwalk.position.set(bx, deckY - 0.09, c.z);
+          catwalk.castShadow = true;
+          catwalk.receiveShadow = true;
+
+          // Steel underside girder + timber side curbs
+          const girder = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.04, 0.22, c.d * 0.72), ironDark);
+          girder.position.set(bx, deckY - 0.28, c.z);
+          const curb1 = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.14, 0.14), ironDark);
+          curb1.position.set(bx, deckY + 0.07, c.z - c.d / 2 + 0.07);
+          const curb2 = curb1.clone();
+          curb2.position.z = c.z + c.d / 2 - 0.07;
+
+          // Support legs down to alley floor for mid bridge
+          if (c.id === 'bridge-mid') {
+            [-4.2, 4.2].forEach((lx) => {
+              const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, deckY - 0.2, 0.28), ironDark);
+              post.position.set(lx, (deckY - 0.2) / 2, c.z);
+              g.add(post);
+            });
+          }
+          g.add(catwalk, girder, curb1, curb2);
+        } else if (kind === 'crate') {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), woodTexMat);
+          box.position.set(c.x, cy, c.z);
+          box.castShadow = true;
+          box.receiveShadow = true;
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.04, 0.12, c.d + 0.04), ironDark);
+          strap.position.set(c.x, c.baseY + c.h * 0.5, c.z);
+          g.add(box, strap);
+        } else if (kind === 'water_tower') {
+          const tank = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.75, 1.85, c.h - 0.65, 16),
+            woodTexMat,
+          );
+          tank.position.set(c.x, c.baseY + c.h - (c.h - 0.65) / 2, c.z);
+          tank.castShadow = true;
+          tank.receiveShadow = true;
+          // Iron hoops around barrel
+          [-0.55, 0.1, 0.7].forEach((oy) => {
+            const hoop = new THREE.Mesh(new THREE.CylinderGeometry(1.86, 1.86, 0.08, 16), ironDark);
+            hoop.position.set(c.x, c.baseY + c.h - (c.h - 0.65) / 2 + oy, c.z);
+            g.add(hoop);
+          });
+          const roofCone = new THREE.Mesh(new THREE.ConeGeometry(2.05, 0.85, 16), ironDark);
+          roofCone.position.set(c.x, c.baseY + c.h + 0.42, c.z);
+          roofCone.castShadow = true;
+          // 4 steel support legs
+          [-1, 1].forEach((sx) => {
+            [-1, 1].forEach((sz) => {
+              const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.65, 0.24), ironDark);
+              leg.position.set(c.x + sx * 1.1, c.baseY + 0.325, c.z + sz * 1.1);
+              g.add(leg);
+            });
+          });
+          g.add(tank, roofCone);
+        } else if (kind === 'ac_unit' || kind === 'vent') {
+          const acMat = new THREE.MeshStandardMaterial({
+            map: textures.metal || null,
+            color: textures.metal ? 0xffffff : 0xaab2ba,
+            roughness: 0.55,
+            metalness: 0.45,
+          });
+          const m = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), acMat);
+          m.position.set(c.x, cy, c.z);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          const shroud = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.54, 0.54, 0.08, 14),
+            ironDark,
+          );
+          shroud.position.set(c.x, c.baseY + c.h + 0.04, c.z);
+          g.add(m, shroud);
+        } else if (kind === 'skylight') {
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(c.w, 0.16, c.d), ironDark);
+          frame.position.set(c.x, c.baseY + 0.08, c.z);
+          const glass = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w - 0.24, c.h - 0.14, c.d - 0.24),
+            new THREE.MeshStandardMaterial({ color: 0x7cb9e8, roughness: 0.12, metalness: 0.45, transparent: true, opacity: 0.78 }),
+          );
+          glass.position.set(c.x, c.baseY + 0.16 + (c.h - 0.14) / 2, c.z);
+          g.add(frame, glass);
+          for (let mx = -c.w / 2 + 1.6; mx < c.w / 2 - 0.5; mx += 1.6) {
+            const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, c.d - 0.2), ironDark);
+            mullion.position.set(c.x + mx, c.baseY + c.h + 0.04, c.z);
+            g.add(mullion);
+          }
         } else if (kind === 'train') {
           const trainColor = c.visual.color || 0x2b5f8f;
           const body = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w, c.h - 0.25, c.d),
-            new THREE.MeshStandardMaterial({ color: trainColor, roughness: 0.4, metalness: 0.35 }),
+            new THREE.BoxGeometry(c.w, c.h - 0.45, c.d),
+            new THREE.MeshStandardMaterial({ color: trainColor, roughness: 0.36, metalness: 0.35 }),
           );
-          body.position.set(c.x, c.baseY + (c.h - 0.25) / 2, c.z);
+          body.position.set(c.x, c.baseY + 0.24 + (c.h - 0.45) / 2, c.z);
           body.castShadow = true;
           body.receiveShadow = true;
+
+          const bogie = new THREE.Mesh(new THREE.BoxGeometry(c.w - 0.6, 0.26, c.d - 0.5), ironDark);
+          bogie.position.set(c.x, c.baseY + 0.13, c.z);
+
           const roof = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w - 0.1, 0.28, c.d - 0.1),
-            new THREE.MeshStandardMaterial({ color: 0xd0d6dc, roughness: 0.55, metalness: 0.4 }),
+            new THREE.BoxGeometry(c.w - 0.12, 0.24, c.d - 0.12),
+            new THREE.MeshStandardMaterial({ color: 0xd4dae0, roughness: 0.5, metalness: 0.4 }),
           );
-          roof.position.set(c.x, c.baseY + c.h - 0.14, c.z);
+          roof.position.set(c.x, c.baseY + c.h - 0.12, c.z);
           roof.receiveShadow = true;
-          // Painted stripe
+
+          // Offset yellow livery stripe cleanly outside body (ZERO coplanar overlap!)
           const stripe = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w + 0.04, 0.22, c.d + 0.04),
+            new THREE.BoxGeometry(c.w + 0.05, 0.18, c.d + 0.05),
             new THREE.MeshBasicMaterial({ color: 0xf5c842 }),
           );
-          stripe.position.set(c.x, c.baseY + 1.15, c.z);
-          // Windows
-          const winMat = new THREE.MeshStandardMaterial({ color: 0x1b2a38, roughness: 0.15, metalness: 0.8 });
-          for (let wx = -c.w / 2 + 1.4; wx <= c.w / 2 - 1.4; wx += 2.2) {
-            const win = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.72, c.d + 0.06), winMat);
+          stripe.position.set(c.x, c.baseY + 1.05, c.z);
+
+          // Recessed-style dark windows cleanly above stripe
+          const winMat = new THREE.MeshStandardMaterial({ color: 0x162230, roughness: 0.12, metalness: 0.85 });
+          for (let wx = -c.w / 2 + 1.5; wx <= c.w / 2 - 1.5; wx += 2.2) {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.68, c.d + 0.07), winMat);
             win.position.set(c.x + wx, c.baseY + 1.85, c.z);
             g.add(win);
           }
-          g.add(body, roof, stripe);
+
+          // Twin warm headlights on ends
+          const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+          [-c.w / 2 - 0.03, c.w / 2 + 0.03].forEach((hx) => {
+            [-0.9, 0.9].forEach((hz) => {
+              const hl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.34), hlMat);
+              hl.position.set(c.x + hx, c.baseY + 0.85, c.z + hz);
+              g.add(hl);
+            });
+          });
+          g.add(bogie, body, roof, stripe);
         } else if (kind === 'platform') {
-          const tex = textures.platform;
-          const plat = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w, c.h, c.d),
-            new THREE.MeshStandardMaterial({ map: tex || null, color: 0xc8ccd0, roughness: 0.8 }),
-          );
+          const platMat = new THREE.MeshStandardMaterial({
+            map: textures.platform || null,
+            color: 0xd0d4d8,
+            roughness: 0.82,
+          });
+          const plat = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1, c.w - 0.04), c.h, c.d), platMat);
           plat.position.set(c.x, cy, c.z);
           plat.receiveShadow = true;
-          // Yellow safety line facing tracks
-          const lineZ = c.z < 0 ? c.z + c.d / 2 - 0.45 : c.z - c.d / 2 + 0.45;
+
+          // Tactile yellow warning strip cleanly raised 0.015m above platform top (ZERO Z-fighting!)
+          const lineZ = c.z < 0 ? c.z + c.d / 2 - 0.48 : c.z - c.d / 2 + 0.48;
           const safety = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w, 0.04, 0.36),
+            new THREE.BoxGeometry(c.w - 0.12, 0.024, 0.38),
             new THREE.MeshBasicMaterial({ color: 0xfbc02d }),
           );
-          safety.position.set(c.x, c.baseY + c.h + 0.015, lineZ);
+          safety.position.set(c.x, c.baseY + c.h + 0.012, lineZ);
           g.add(plat, safety);
-        } else if (kind === 'wood_bridge' || kind === 'crate') {
-          const m = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w, c.h, c.d),
-            new THREE.MeshStandardMaterial({ color: kind === 'crate' ? 0x9b6b3b : 0x8d633d, roughness: 0.85 }),
+        } else if (kind === 'step') {
+          // Multi-step staircase instead of a flat overlapping block
+          const steps = 5;
+          const stepH = c.h / steps;
+          const stepD = c.d / steps;
+          const dir = c.z < 0 ? 1 : -1;
+          for (let s = 0; s < steps; s += 1) {
+            const sh = stepH * (s + 1);
+            const stepMesh = new THREE.Mesh(
+              new THREE.BoxGeometry(c.w, sh, stepD - 0.01),
+              new THREE.MeshStandardMaterial({ color: 0x8f98a2, roughness: 0.8 }),
+            );
+            const sz = c.z + dir * ((s - (steps - 1) / 2) * stepD);
+            stepMesh.position.set(c.x, c.baseY + sh / 2 + 0.008, sz);
+            stepMesh.castShadow = true;
+            stepMesh.receiveShadow = true;
+            g.add(stepMesh);
+          }
+        } else if (kind === 'overpass') {
+          const deck = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w, c.h, c.d - 0.12),
+            new THREE.MeshStandardMaterial({
+              map: textures.metal || null,
+              color: 0x626e78,
+              roughness: 0.65,
+              metalness: 0.35,
+            }),
           );
-          m.position.set(c.x, cy, c.z);
-          m.castShadow = true;
-          m.receiveShadow = true;
-          g.add(m);
-        } else if (kind === 'water_tower') {
-          const legMat = new THREE.MeshStandardMaterial({ color: 0x3b3f46, metalness: 0.65, roughness: 0.45 });
-          const tank = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.75, 1.85, c.h - 0.6, 14),
-            new THREE.MeshStandardMaterial({ color: 0x8c6d53, roughness: 0.82 }),
+          deck.position.set(c.x, cy, c.z);
+          deck.castShadow = true;
+          deck.receiveShadow = true;
+
+          // Glass/steel side railings
+          const railGlassMat = new THREE.MeshStandardMaterial({
+            color: 0x9ec5e6,
+            transparent: true,
+            opacity: 0.32,
+            roughness: 0.15,
+            side: THREE.DoubleSide,
+          });
+          [-c.w / 2 + 0.08, c.w / 2 - 0.08].forEach((rx) => {
+            const glass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, c.d - 0.2), railGlassMat);
+            glass.position.set(c.x + rx, c.baseY + c.h + 0.45, c.z);
+            const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, c.d - 0.12), ironDark);
+            topRail.position.set(c.x + rx, c.baseY + c.h + 0.94, c.z);
+            g.add(glass, topRail);
+          });
+          g.add(deck);
+        } else if (kind === 'column') {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), ironDark);
+          col.position.set(c.x, cy, c.z);
+          col.castShadow = true;
+          const band = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w + 0.08, 0.25, c.d + 0.08),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 }),
           );
-          tank.position.set(c.x, c.baseY + c.h - (c.h - 0.6) / 2, c.z);
-          tank.castShadow = true;
-          tank.receiveShadow = true;
-          const base = new THREE.Mesh(new THREE.BoxGeometry(c.w * 0.72, 0.6, c.d * 0.72), legMat);
-          base.position.set(c.x, c.baseY + 0.3, c.z);
-          g.add(tank, base);
-        } else if (kind === 'ac_unit' || kind === 'vent') {
-          const m = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w, c.h, c.d),
-            new THREE.MeshStandardMaterial({ color: 0xaab2ba, roughness: 0.55, metalness: 0.45 }),
-          );
-          m.position.set(c.x, cy, c.z);
-          m.castShadow = true;
-          m.receiveShadow = true;
-          const fan = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.45, 0.45, 0.08, 12),
-            new THREE.MeshStandardMaterial({ color: 0x262a2e, roughness: 0.6 }),
-          );
-          fan.position.set(c.x, c.baseY + c.h + 0.02, c.z);
-          g.add(m, fan);
-        } else if (kind === 'skylight') {
-          const frame = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w, c.h, c.d),
-            new THREE.MeshStandardMaterial({ color: 0x7cb9e8, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.72 }),
-          );
-          frame.position.set(c.x, cy, c.z);
-          frame.receiveShadow = true;
-          g.add(frame);
+          band.position.set(c.x, c.baseY + 1.2, c.z);
+          g.add(col, band);
         } else {
-          const color = (c.visual && c.visual.color) || (kind === 'parapet' ? 0x56595e : kind === 'station_wall' ? 0x4b5866 : 0x727880);
+          const color = (c.visual && c.visual.color) || 0x727880;
           const m = new THREE.Mesh(
             new THREE.BoxGeometry(c.w, c.h, c.d),
             new THREE.MeshStandardMaterial({ color, roughness: 0.82 }),
@@ -517,20 +1145,17 @@
 
         mapGroup.add(g);
       }
+
+      // Bake static shadows ONCE for the whole map (huge mobile FPS win!)
+      if (renderer && renderer.shadowMap) {
+        renderer.shadowMap.needsUpdate = true;
+      }
     }
 
     function spawnFeatherBurst(x, y, z, big = true) {
-      const count = big ? 26 : 12;
-      const geo = new THREE.PlaneGeometry(0.14, 0.06);
-      const palette = [0x9aa4b0, 0x6f7b89, 0xdbe1e8, 0x3b605c];
+      const count = big ? 20 : 10;
       for (let i = 0; i < count; i += 1) {
-        const mat = new THREE.MeshBasicMaterial({
-          color: palette[i % palette.length],
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.95,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
+        const mesh = new THREE.Mesh(shared.featherGeo, shared.featherMats[i % shared.featherMats.length]);
         mesh.position.set(x, y + 0.25, z);
         const ang = Math.random() * Math.PI * 2;
         const spd = 1.4 + Math.random() * 3.8;
@@ -542,8 +1167,8 @@
           vz: Math.sin(ang) * spd,
           rx: Math.random() * 6,
           ry: Math.random() * 6,
-          life: 1.1 + Math.random() * 0.7,
-          maxLife: 1.8,
+          life: 1.0 + Math.random() * 0.6,
+          maxLife: 1.6,
         });
       }
     }
@@ -567,12 +1192,9 @@
     }
 
     function spawnCrumbPop(x, y, z) {
-      if (!fxGroup || !THREE) return;
-      const geo = new THREE.DodecahedronGeometry(0.03, 0);
-      const palette = [0xd99b4e, 0xe8b972, 0xc47e35];
-      for (let i = 0; i < 8; i += 1) {
-        const mat = new THREE.MeshBasicMaterial({ color: palette[i % palette.length], transparent: true, opacity: 0.95 });
-        const mesh = new THREE.Mesh(geo, mat);
+      if (!fxGroup || !THREE || !shared) return;
+      for (let i = 0; i < 6; i += 1) {
+        const mesh = new THREE.Mesh(shared.crumbPopGeo, shared.crumbPopMats[i % shared.crumbPopMats.length]);
         mesh.position.set(x, y + 0.06, z);
         const ang = Math.random() * Math.PI * 2;
         const spd = 0.6 + Math.random() * 1.4;
@@ -584,8 +1206,8 @@
           vz: Math.sin(ang) * spd,
           rx: Math.random() * 8,
           ry: Math.random() * 8,
-          life: 0.45 + Math.random() * 0.25,
-          maxLife: 0.7,
+          life: 0.4 + Math.random() * 0.25,
+          maxLife: 0.65,
         });
       }
     }
@@ -593,51 +1215,23 @@
     function removeCrumbImmediate(id) {
       if (!id) return;
       localHiddenCrumbs.add(id);
-      const mesh = crumbMeshes.get(id);
-      if (mesh) {
-        spawnCrumbPop(mesh.position.x, mesh.position.y, mesh.position.z);
-        crumbGroup.remove(mesh);
-        crumbMeshes.delete(id);
+      const pos = crumbPositions.get(id);
+      if (pos) {
+        spawnCrumbPop(pos.x, pos.y, pos.z);
+        crumbPositions.delete(id);
+        updateCrumbInstances();
       }
     }
 
     function syncCrumbs(crumbs) {
-      const activeIds = new Set();
+      ensureCrumbInstancedMeshes();
+      crumbPositions.clear();
       for (const raw of crumbs || []) {
         const c = Array.isArray(raw) ? { id: raw[0], x: raw[1], y: raw[2], z: raw[3] } : raw;
         if (localHiddenCrumbs.has(c.id)) continue;
-        activeIds.add(c.id);
-        let mesh = crumbMeshes.get(c.id);
-        if (!mesh) {
-          const g = new THREE.Group();
-          const crumbMat = new THREE.MeshStandardMaterial({ color: 0xd99b4e, roughness: 0.85, emissive: 0x3b2408 });
-          const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.048, 0), crumbMat);
-          c1.scale.set(1.2, 0.7, 1.0);
-          c1.position.set(0, 0.038, 0);
-          const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.034, 0), crumbMat);
-          c2.position.set(0.06, 0.028, 0.04);
-          const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.028, 0), crumbMat);
-          c3.position.set(-0.055, 0.024, 0.02);
-          const halo = new THREE.Mesh(
-            new THREE.RingGeometry(0.095, 0.135, 16),
-            new THREE.MeshBasicMaterial({ color: 0xf7d070, side: THREE.DoubleSide, transparent: true, opacity: 0.48 }),
-          );
-          halo.rotation.x = -Math.PI / 2;
-          halo.position.y = 0.015;
-          g.add(c1, c2, c3, halo);
-          crumbGroup.add(g);
-          crumbMeshes.set(c.id, g);
-          mesh = g;
-        }
-        mesh.position.set(c.x, c.y, c.z);
-        mesh.visible = true;
+        crumbPositions.set(c.id, { x: c.x, y: c.y, z: c.z });
       }
-      for (const [id, mesh] of crumbMeshes.entries()) {
-        if (!activeIds.has(id)) {
-          crumbGroup.remove(mesh);
-          crumbMeshes.delete(id);
-        }
-      }
+      updateCrumbInstances();
     }
 
     function syncMissionSpots(spots) {
@@ -648,15 +1242,9 @@
         let g = missionMeshes.get(m.id);
         if (!g) {
           g = new THREE.Group();
-          const star = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.28, 0),
-            new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xff9800, emissiveIntensity: 0.75, roughness: 0.25 }),
-          );
+          const star = new THREE.Mesh(shared.missionStarGeo, shared.missionStarMat);
           star.position.y = 0.36;
-          const beam = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.18, 0.45, 5.5, 12, 1, true),
-            new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
-          );
+          const beam = new THREE.Mesh(shared.missionBeamGeo, shared.missionBeamMat);
           beam.position.y = 2.75;
           g.add(star, beam);
           missionGroup.add(g);
@@ -673,28 +1261,77 @@
       }
     }
 
-    function syncSafeZone(zone) {
-      if (!zone || !zone.active) {
-        if (safeZoneMesh) safeZoneMesh.visible = false;
-        return;
-      }
-      if (!safeZoneMesh) {
-        const geo = new THREE.CylinderGeometry(1, 1, 9, 48, 1, true);
-        const mat = new THREE.MeshBasicMaterial({
-          color: 0xff5252,
+    function ensureSafeZoneMeshes() {
+      if (safeZoneGroup) return;
+      safeZoneGroup = new THREE.Group();
+      safeZoneCyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(1, 1, 11, 48, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xff4444,
           transparent: true,
           opacity: 0.22,
           side: THREE.DoubleSide,
           depthWrite: false,
-        });
-        safeZoneMesh = new THREE.Mesh(geo, mat);
-        safeZoneMesh.position.y = 4.5;
-        scene.add(safeZoneMesh);
+        }),
+      );
+      safeZoneCyl.position.y = 5.5;
+
+      const ringGeo = new THREE.RingGeometry(0.96, 1.0, 48);
+      ringGeo.rotateX(-Math.PI / 2);
+      safeZoneRing = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xff6b6b,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
+        }),
+      );
+      safeZoneRing.position.y = 0.06;
+
+      safeZoneBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.38, 12, 16, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xff2222,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      safeZoneBeacon.position.y = 6.0;
+      safeZoneBeacon.visible = false;
+
+      safeZoneGroup.add(safeZoneCyl, safeZoneRing, safeZoneBeacon);
+      safeZoneGroup.visible = false;
+      scene.add(safeZoneGroup);
+    }
+
+    function syncSafeZone(zone) {
+      if (!zone || !zone.active) {
+        if (safeZoneGroup) safeZoneGroup.visible = false;
+        return;
       }
-      safeZoneMesh.visible = true;
-      safeZoneMesh.position.x = zone.x || 0;
-      safeZoneMesh.position.z = zone.z || 0;
-      safeZoneMesh.scale.set(zone.radius, 1, zone.radius);
+      ensureSafeZoneMeshes();
+      safeZoneGroup.visible = true;
+      safeZoneGroup.position.x = zone.x || 0;
+      safeZoneGroup.position.z = zone.z || 0;
+      const r = Math.max(0, Number(zone.radius) || 0);
+      if (r <= 0.15) {
+        safeZoneCyl.visible = false;
+        safeZoneRing.visible = false;
+        safeZoneBeacon.visible = true;
+      } else {
+        safeZoneCyl.visible = true;
+        safeZoneRing.visible = true;
+        safeZoneBeacon.visible = false;
+        safeZoneCyl.scale.set(r, 1, r);
+        safeZoneRing.scale.set(r, 1, r);
+      }
     }
 
     function loadPigeonModel() {
@@ -708,39 +1345,49 @@
         loader.load(
           PIGEON_MODEL_URL,
           (gltf) => {
-            const raw = gltf.scene;
-            const box = new THREE.Box3().setFromObject(raw);
+            gltf.scene.updateMatrixWorld(true);
+            let sourceMesh = null;
+            gltf.scene.traverse((obj) => {
+              if (!sourceMesh && obj.isMesh && obj.geometry) {
+                sourceMesh = obj;
+              }
+            });
+            if (!sourceMesh) {
+              resolve(false);
+              return;
+            }
+
+            // Bake node transform + normalization offset/scale into a single shared BufferGeometry
+            const geo = sourceMesh.geometry.clone();
+            geo.applyMatrix4(sourceMesh.matrixWorld);
+            geo.computeBoundingBox();
+            const box = geo.boundingBox;
             const size = new THREE.Vector3();
             const center = new THREE.Vector3();
             box.getSize(size);
             box.getCenter(center);
-
             const scale = size.y > 0.01 ? PIGEON_TARGET_HEIGHT / size.y : 0.35;
-            raw.scale.setScalar(scale);
-            raw.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-            raw.traverse((obj) => {
-              if (obj.isMesh) {
-                obj.castShadow = true;
-                obj.receiveShadow = true;
-                if (obj.material) {
-                  obj.material.roughness = Math.min(1, Math.max(0.45, obj.material.roughness || 0.72));
-                  obj.material.metalness = Math.min(0.25, obj.material.metalness || 0.05);
-                }
-              }
-            });
+            geo.translate(-center.x, -box.min.y, -center.z);
+            geo.scale(scale, scale, scale);
+            geo.computeBoundingSphere();
 
-            const wrapper = new THREE.Group();
-            wrapper.add(raw);
-            pigeonTemplate = wrapper;
+            const mat = Array.isArray(sourceMesh.material)
+              ? sourceMesh.material[0].clone()
+              : sourceMesh.material.clone();
+            mat.roughness = Math.min(0.92, Math.max(0.48, mat.roughness || 0.72));
+            mat.metalness = Math.min(0.2, mat.metalness || 0.05);
+
+            birdGlbGeo = geo;
+            birdGlbMat = mat;
             modelReady = true;
 
-            // Upgrade any rigs that were spawned before GLB finished loading
-            for (const rig of birdRigs.values()) {
-              const oldFirst = rig.bodyPivot.children[0];
-              if (oldFirst) rig.bodyPivot.remove(oldFirst);
-              rig.bodyPivot.add(pigeonTemplate.clone(true));
-              // Ensure model is first child for tidy updates
+            // Hot-swap InstancedMesh from fallback to real GLB pigeon
+            if (birdInstancedMesh) {
+              birdGroup.remove(birdInstancedMesh);
+              birdInstancedMesh.dispose?.();
+              birdInstancedMesh = null;
             }
+            ensureBirdInstancedMesh();
             resolve(true);
           },
           undefined,
@@ -767,28 +1414,37 @@
         GLTFLoader = loaderMod.GLTFLoader;
       }
 
+      initSharedAssets();
+
       if (!renderer) {
-        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        const mobile = detectMobile();
+        renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.75));
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.08;
+        renderer.toneMappingExposure = 1.1;
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+        renderer.shadowMap.autoUpdate = false;
         renderer.domElement.className = 'pa-canvas';
         containerEl.innerHTML = '';
         containerEl.appendChild(renderer.domElement);
 
         scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(62, Math.max(1, containerEl.clientWidth) / Math.max(1, containerEl.clientHeight), 0.15, 220);
+        camera = new THREE.PerspectiveCamera(
+          62,
+          Math.max(1, containerEl.clientWidth) / Math.max(1, containerEl.clientHeight),
+          0.22,
+          220,
+        );
 
         // Rich balanced outdoor lighting
-        const hemi = new THREE.HemisphereLight(0xebf4ff, 0x6f6858, 1.15);
+        const hemi = new THREE.HemisphereLight(0xebf4ff, 0x6f6858, 1.2);
         scene.add(hemi);
         const sun = new THREE.DirectionalLight(0xfff4df, 1.75);
         sun.position.set(22, 34, 18);
         sun.castShadow = true;
-        sun.shadow.mapSize.set(1024, 1024);
+        sun.shadow.mapSize.set(mobile ? 512 : 1024, mobile ? 512 : 1024);
         sun.shadow.camera.near = 4;
         sun.shadow.camera.far = 90;
         const d = 28;
@@ -796,15 +1452,17 @@
         sun.shadow.camera.right = d;
         sun.shadow.camera.top = d;
         sun.shadow.camera.bottom = -d;
-        sun.shadow.bias = -0.0005;
+        sun.shadow.bias = -0.0006;
         scene.add(sun);
 
         mapGroup = new THREE.Group();
-        crumbGroup = new THREE.Group();
         missionGroup = new THREE.Group();
         birdGroup = new THREE.Group();
         fxGroup = new THREE.Group();
-        scene.add(mapGroup, crumbGroup, missionGroup, birdGroup, fxGroup);
+        scene.add(mapGroup, missionGroup, birdGroup, fxGroup);
+
+        ensureBirdInstancedMesh();
+        ensureCrumbInstancedMeshes();
 
         window.addEventListener('resize', handleResize);
       }
@@ -833,22 +1491,30 @@
     }
 
     function clearDynamicEntities() {
-      if (birdGroup) {
-        while (birdGroup.children.length > 0) birdGroup.remove(birdGroup.children[0]);
+      for (const rig of birdRigs.values()) {
+        birdGroup.remove(rig.root);
       }
       birdRigs.clear();
-      if (crumbGroup) {
-        while (crumbGroup.children.length > 0) crumbGroup.remove(crumbGroup.children[0]);
+      if (birdInstancedMesh) {
+        birdInstancedMesh.count = 0;
+        birdInstancedMesh.instanceMatrix.needsUpdate = true;
       }
-      crumbMeshes.clear();
+      crumbPositions.clear();
+      updateCrumbInstances();
       if (missionGroup) {
         while (missionGroup.children.length > 0) missionGroup.remove(missionGroup.children[0]);
       }
       missionMeshes.clear();
+      if (safeZoneGroup) safeZoneGroup.visible = false;
       seenFxIds.clear();
       localHiddenCrumbs.clear();
       myPredicted = null;
+      localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false };
+      localSim = { initialized: false, eid: null, x: 0, y: 0, z: 0, vy: 0, grounded: true };
       latestFrame = null;
+      lastFrameArrivalMs = 0;
+      instanceSlotToEid = [];
+      myInstanceSlot = -1;
     }
 
     function unmount() {
@@ -868,6 +1534,10 @@
         currentMapDef = window.PigeonAgentsMaps.getMap(currentMapId);
         buildMapMesh(currentMapDef);
       }
+
+      const nowMs = performance.now();
+      const frameDt = lastFrameArrivalMs > 0 ? Math.min(0.25, Math.max(0.02, (nowMs - lastFrameArrivalMs) / 1000)) : 0.066;
+      lastFrameArrivalMs = nowMs;
       latestFrame = frame;
 
       const ANIM_DECODE = ['idle', 'walk', 'run', 'peck', 'fly'];
@@ -895,8 +1565,17 @@
           rig.x = b.x;
           rig.y = b.y;
           rig.z = b.z;
+          rig.tx = b.x;
+          rig.ty = b.y;
+          rig.tz = b.z;
           rig.yaw = b.yaw;
           rig.pitch = b.pitch || 0;
+        } else {
+          // Velocity estimate for smooth remote extrapolation between 15 Hz server ticks
+          const evx = (b.x - rig.tx) / frameDt;
+          const evz = (b.z - rig.tz) / frameDt;
+          rig.vx = Math.max(-8, Math.min(8, evx));
+          rig.vz = Math.max(-8, Math.min(8, evz));
         }
         rig.tx = b.x;
         rig.ty = b.y;
@@ -965,6 +1644,13 @@
       if (typeof patch.weaponId === 'string') myPredicted.weaponId = patch.weaponId;
     }
 
+    function setLocalInput(inp = {}) {
+      localInput.moveX = Number(inp.moveX) || 0;
+      localInput.moveZ = Number(inp.moveZ) || 0;
+      localInput.sprint = Boolean(inp.sprint);
+      localInput.fly = Boolean(inp.fly);
+    }
+
     function getAimAnglesFromCrosshair() {
       const myEid = latestFrame && latestFrame.me ? latestFrame.me.eid : null;
       const fallbackYaw = myPredicted ? myPredicted.yaw : 0;
@@ -974,7 +1660,6 @@
       if (!targetRig) return { yaw: fallbackYaw, pitch: fallbackPitch };
 
       const scoping = myPredicted ? Boolean(myPredicted.scoping) : Boolean(latestFrame.me && latestFrame.me.scoping);
-      // When scoped, camera IS at exact eye position looking straight down crosshair -> 100% exact!
       if (scoping) {
         return { yaw: fallbackYaw, pitch: fallbackPitch };
       }
@@ -983,9 +1668,7 @@
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
 
       const candidates = [];
-      for (const rig of birdRigs.values()) {
-        if (rig.eid !== myEid) candidates.push(rig.root);
-      }
+      if (birdInstancedMesh && birdInstancedMesh.count > 0) candidates.push(birdInstancedMesh);
       if (mapGroup) {
         for (const ch of mapGroup.children) {
           if (!ch.userData || !ch.userData.isSkyDome) candidates.push(ch);
@@ -994,9 +1677,16 @@
 
       const hits = raycaster.intersectObjects(candidates, true);
       let targetPoint = null;
-      if (hits.length > 0 && hits[0].distance > 0.6) {
-        targetPoint = hits[0].point;
-      } else {
+      for (const hit of hits) {
+        if (hit.object === birdInstancedMesh && hit.instanceId === myInstanceSlot) {
+          continue; // Never aim at the back of your own pigeon!
+        }
+        if (hit.distance > 0.6) {
+          targetPoint = hit.point;
+          break;
+        }
+      }
+      if (!targetPoint) {
         targetPoint = new THREE.Vector3();
         raycaster.ray.at(45, targetPoint);
       }
@@ -1037,19 +1727,91 @@
 
       const myEid = latestFrame && latestFrame.me ? latestFrame.me.eid : null;
       const myAlive = latestFrame && latestFrame.me ? latestFrame.me.alive : false;
-      const lerpFactor = Math.min(1, dt * 14);
+      const myStamina = latestFrame && latestFrame.me ? latestFrame.me.stamina : 0;
+      const scoping = Boolean(
+        myPredicted && typeof myPredicted.scoping === 'boolean'
+          ? myPredicted.scoping
+          : latestFrame && latestFrame.me && latestFrame.me.scoping,
+      );
+
+      const remoteBlend = 1 - Math.exp(-13 * dt);
+      const errBlend = 1 - Math.exp(-8 * dt);
       const sec = nowMs * 0.001;
 
+      const inst = ensureBirdInstancedMesh();
+      let slot = 0;
+      instanceSlotToEid.length = 0;
+      myInstanceSlot = -1;
+
       for (const rig of birdRigs.values()) {
-        rig.x += (rig.tx - rig.x) * lerpFactor;
-        rig.y += (rig.ty - rig.y) * lerpFactor;
-        rig.z += (rig.tz - rig.z) * lerpFactor;
-        if (rig.eid === myEid && myPredicted && typeof myPredicted.yaw === 'number') {
-          rig.yaw = lerpAngle(rig.yaw, myPredicted.yaw, Math.min(1, dt * 22));
-          rig.pitch = myPredicted.pitch || 0;
+        const isMe = rig.eid === myEid;
+
+        if (isMe && myAlive && currentMapDef && window.PigeonAgentsMaps.resolveMovementClient) {
+          // 60 FPS Client-side Movement Prediction + gentle server reconciliation
+          if (!localSim.initialized || localSim.eid !== myEid) {
+            localSim.initialized = true;
+            localSim.eid = myEid;
+            localSim.x = rig.tx;
+            localSim.y = rig.ty;
+            localSim.z = rig.tz;
+            localSim.vy = 0;
+            localSim.grounded = true;
+          }
+
+          const yaw = myPredicted && typeof myPredicted.yaw === 'number' ? myPredicted.yaw : rig.tyaw;
+          const forward = Math.max(-1, Math.min(1, localInput.moveZ));
+          const strafe = Math.max(-1, Math.min(1, localInput.moveX));
+          const mag = Math.hypot(forward, strafe);
+          const moving = mag > 0.08;
+          const isFlying = localInput.fly && myStamina > 0.5;
+          const wantsSprint = localInput.sprint && moving && !isFlying && myStamina > 0.5 && !scoping;
+
+          let speed = 0;
+          if (moving) {
+            if (isFlying || !localSim.grounded) speed = FLY_SPEED;
+            else if (wantsSprint) speed = SPRINT_SPEED;
+            else speed = forward < -0.1 ? BACK_SPEED : WALK_SPEED;
+          }
+          const nFwd = mag > 1 ? forward / mag : forward;
+          const nStr = mag > 1 ? strafe / mag : strafe;
+          const fwdX = Math.sin(yaw);
+          const fwdZ = Math.cos(yaw);
+          const rightX = -Math.cos(yaw);
+          const rightZ = Math.sin(yaw);
+          const vx = (fwdX * nFwd + rightX * nStr) * speed;
+          const vz = (fwdZ * nFwd + rightZ * nStr) * speed;
+
+          window.PigeonAgentsMaps.resolveMovementClient(currentMapDef, localSim, vx, vz, dt, isFlying);
+
+          const distErr = Math.hypot(rig.tx - localSim.x, rig.ty - localSim.y, rig.tz - localSim.z);
+          if (distErr > 2.5) {
+            localSim.x = rig.tx;
+            localSim.y = rig.ty;
+            localSim.z = rig.tz;
+          } else {
+            localSim.x += (rig.tx - localSim.x) * errBlend;
+            localSim.y += (rig.ty - localSim.y) * errBlend;
+            localSim.z += (rig.tz - localSim.z) * errBlend;
+          }
+
+          rig.x = localSim.x;
+          rig.y = localSim.y;
+          rig.z = localSim.z;
+          rig.yaw = lerpAngle(rig.yaw, yaw, Math.min(1, dt * 26));
+          rig.pitch = (myPredicted && myPredicted.pitch) || 0;
+          rig.fl = isFlying || !localSim.grounded;
+          if (rig.anim !== 'peck') {
+            rig.anim = rig.fl ? 'fly' : moving ? (wantsSprint ? 'run' : 'walk') : 'idle';
+          }
         } else {
-          rig.yaw = lerpAngle(rig.yaw, rig.tyaw, lerpFactor);
-          rig.pitch += (rig.tpitch - rig.pitch) * lerpFactor;
+          // Smooth remote interpolation + gentle dead-reckoning extrapolation
+          const predX = rig.tx + rig.vx * Math.min(0.05, Math.max(0, (nowMs - lastFrameArrivalMs) / 1000));
+          const predZ = rig.tz + rig.vz * Math.min(0.05, Math.max(0, (nowMs - lastFrameArrivalMs) / 1000));
+          rig.x += (predX - rig.x) * remoteBlend;
+          rig.y += (rig.ty - rig.y) * remoteBlend;
+          rig.z += (predZ - rig.z) * remoteBlend;
+          rig.yaw = lerpAngle(rig.yaw, rig.tyaw, remoteBlend);
+          rig.pitch += (rig.tpitch - rig.pitch) * remoteBlend;
         }
 
         rig.root.position.set(rig.x, rig.y, rig.z);
@@ -1062,44 +1824,70 @@
         const shadowScale = Math.max(0.35, 1 - heightAbove * 0.12);
         rig.blobShadow.scale.setScalar(shadowScale);
 
-        // Realistic procedural bird animation
+        // Procedural bird animation
+        let pRotX = 0;
+        let pRotZ = 0;
+        let pPosY = 0;
         if (rig.fl || heightAbove > 0.16) {
           rig.wingL.visible = true;
           rig.wingR.visible = true;
           const flap = Math.sin(sec * 24 + rig.phase) * 0.85;
           rig.wingL.rotation.z = flap + 0.15;
           rig.wingR.rotation.z = -flap - 0.15;
-          rig.bodyPivot.rotation.x = 0.08 + Math.sin(sec * 12 + rig.phase) * 0.06;
-          rig.bodyPivot.rotation.z = Math.sin(sec * 6 + rig.phase) * 0.06;
-          rig.bodyPivot.position.y = Math.sin(sec * 12 + rig.phase) * 0.03;
+          pRotX = 0.08 + Math.sin(sec * 12 + rig.phase) * 0.06;
+          pRotZ = Math.sin(sec * 6 + rig.phase) * 0.06;
+          pPosY = Math.sin(sec * 12 + rig.phase) * 0.03;
         } else {
           rig.wingL.visible = false;
           rig.wingR.visible = false;
           if (rig.anim === 'peck') {
-            rig.bodyPivot.rotation.x = 0.42 + Math.max(0, Math.sin(sec * 16 + rig.phase)) * 0.34;
-            rig.bodyPivot.rotation.z = 0;
-            rig.bodyPivot.position.y = -0.02;
+            pRotX = 0.42 + Math.max(0, Math.sin(sec * 16 + rig.phase)) * 0.34;
+            pPosY = -0.02;
           } else if (rig.anim === 'walk' || rig.anim === 'run') {
             const spd = rig.anim === 'run' ? 18 : 11;
-            rig.bodyPivot.rotation.z = Math.sin(sec * spd + rig.phase) * (rig.anim === 'run' ? 0.14 : 0.085);
-            rig.bodyPivot.rotation.x = Math.sin(sec * spd * 2 + rig.phase) * 0.06 + (rig.anim === 'run' ? 0.12 : 0.02);
-            rig.bodyPivot.position.y = Math.abs(Math.sin(sec * spd + rig.phase)) * 0.035;
+            pRotZ = Math.sin(sec * spd + rig.phase) * (rig.anim === 'run' ? 0.14 : 0.085);
+            pRotX = Math.sin(sec * spd * 2 + rig.phase) * 0.06 + (rig.anim === 'run' ? 0.12 : 0.02);
+            pPosY = Math.abs(Math.sin(sec * spd + rig.phase)) * 0.035;
           } else {
-            rig.bodyPivot.rotation.x = Math.sin(sec * 1.8 + rig.phase) * 0.025;
-            rig.bodyPivot.rotation.z = 0;
-            rig.bodyPivot.position.y = 0;
+            pRotX = Math.sin(sec * 1.8 + rig.phase) * 0.025;
           }
         }
+        rig.bodyPivot.rotation.set(pRotX, 0, pRotZ);
+        rig.bodyPivot.position.y = pPosY;
 
-        // Toggle weapon visibility (hidden when holstered!)
-        Object.entries(rig.weapons).forEach(([id, mesh]) => {
-          mesh.visible = rig.wp === id;
-        });
+        // Hide own mesh while scoping
+        const hideSelf = isMe && scoping;
+        rig.root.visible = !hideSelf;
 
-        rig.alertSprite.visible = Boolean(rig.al);
-        if (rig.al) {
-          rig.alertSprite.position.y = 0.92 + Math.sin(sec * 9) * 0.06;
+        // Populate single InstancedMesh transform matrix for this bird body
+        if (!hideSelf && slot < MAX_BIRD_INSTANCES) {
+          rig.root.updateMatrixWorld(true);
+          rig.bodyPivot.updateMatrixWorld(true);
+          inst.setMatrixAt(slot, rig.bodyPivot.matrixWorld);
+          instanceSlotToEid[slot] = rig.eid;
+          if (isMe) myInstanceSlot = slot;
+          slot += 1;
         }
+
+        // Toggle weapon visibility
+        const drawnLocal = isMe && myPredicted && typeof myPredicted.drawn === 'boolean' ? myPredicted.drawn : Boolean(rig.wp);
+        const activeWp = isMe && drawnLocal && myPredicted && myPredicted.weaponId ? myPredicted.weaponId : rig.wp;
+        rig.weapons.pistol.visible = activeWp === 'pistol';
+        rig.weapons.shotgun.visible = activeWp === 'shotgun';
+        rig.weapons.sniper.visible = activeWp === 'sniper';
+
+        rig.alertSprite.visible = !isMe && Boolean(rig.al);
+        if (rig.alertSprite.visible) {
+          rig.alertSprite.position.y = 0.86 + Math.sin(sec * 9) * 0.05;
+        }
+      }
+
+      inst.count = slot;
+      inst.instanceMatrix.needsUpdate = true;
+
+      // Subtle fountain jet shimmer
+      if (fountainJetMesh) {
+        fountainJetMesh.scale.y = 0.9 + Math.sin(sec * 9) * 0.12;
       }
 
       // Spin golden mission spots gently
@@ -1110,7 +1898,12 @@
         }
       }
 
-      // Animate feathers & tracers
+      // Pulse beacon in final overtime
+      if (safeZoneBeacon && safeZoneBeacon.visible) {
+        safeZoneBeacon.material.opacity = 0.38 + Math.sin(sec * 8) * 0.18;
+      }
+
+      // Animate feathers & crumb pops
       for (let i = particles.length - 1; i >= 0; i -= 1) {
         const p = particles[i];
         p.life -= dt;
@@ -1127,7 +1920,6 @@
         p.mesh.position.z += p.vz * dt;
         p.mesh.rotation.x += p.rx * dt;
         p.mesh.rotation.y += p.ry * dt;
-        p.mesh.material.opacity = Math.min(1, p.life / 0.5);
       }
 
       for (let i = tracers.length - 1; i >= 0; i -= 1) {
@@ -1135,6 +1927,8 @@
         t.life -= dt;
         if (t.life <= 0) {
           fxGroup.remove(t.line);
+          t.line.geometry?.dispose?.();
+          t.line.material?.dispose?.();
           tracers.splice(i, 1);
           continue;
         }
@@ -1143,17 +1937,6 @@
 
       // Camera behind pigeon (third-person) or exact eye-level (binoculars / sniper scope)
       const targetRig = myAlive && myEid ? birdRigs.get(myEid) : null;
-      const scoping = Boolean(
-        myPredicted && typeof myPredicted.scoping === 'boolean'
-          ? myPredicted.scoping
-          : latestFrame && latestFrame.me && latestFrame.me.scoping,
-      );
-
-      // Hide own bird mesh while scoping so it NEVER blocks binoculars/sniper view!
-      for (const rig of birdRigs.values()) {
-        rig.root.visible = !(rig.eid === myEid && scoping);
-      }
-
       if (targetRig) {
         const me = latestFrame.me;
         const drawnLocal = myPredicted && typeof myPredicted.drawn === 'boolean' ? myPredicted.drawn : Boolean(me.drawn);
@@ -1171,7 +1954,6 @@
         const dirZ = Math.cos(camYaw);
 
         if (scoping) {
-          // Exact first-person eye camera aligned 1:1 with server bullet ray
           camera.position.set(targetRig.x, targetRig.y + 0.42, targetRig.z);
           const lookDist = 25;
           camera.lookAt(
@@ -1202,7 +1984,6 @@
           );
         }
       } else {
-        // Spectator camera orbiting remaining anonymous birds
         const list = Array.from(birdRigs.values());
         if (list.length > 0) {
           const rig = list[spectateIdx % list.length];
@@ -1221,9 +2002,11 @@
     return {
       mount,
       unmount,
+      handleResize,
       applyRealtimeFrame,
       setLocalYawPitch,
       setLocalViewState,
+      setLocalInput,
       getAimAnglesFromCrosshair,
       removeCrumbImmediate,
       nextSpectate,

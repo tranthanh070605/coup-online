@@ -146,26 +146,247 @@
     return tex;
   }
 
+  function makeWoodTexture(THREE, base = '#8c5e36', repeatX = 1, repeatY = 1) {
+    return makeCanvasTexture(
+      THREE,
+      (ctx, s) => {
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 0, s, s);
+        const planks = 6;
+        const ph = s / planks;
+        for (let i = 0; i < planks; i += 1) {
+          const y = i * ph;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,235,205,0.08)' : 'rgba(25,15,5,0.1)';
+          ctx.fillRect(0, y, s, ph);
+          for (let g = 0; g < 14; g += 1) {
+            ctx.fillStyle = g % 2 === 0 ? 'rgba(55,30,12,0.12)' : 'rgba(255,220,175,0.06)';
+            ctx.fillRect(0, y + ((g * 19 + i * 7) % ph), s, 2);
+          }
+          ctx.fillStyle = 'rgba(25,15,5,0.38)';
+          ctx.fillRect(0, y, s, 2);
+        }
+      },
+      256,
+      repeatX,
+      repeatY,
+    );
+  }
+
+  function makeMetalTexture(THREE, base = '#9aa4ae', repeatX = 1, repeatY = 1) {
+    return makeCanvasTexture(
+      THREE,
+      (ctx, s) => {
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 420; i += 1) {
+          const px = (i * 83) % s;
+          const py = (i * 149) % s;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
+          ctx.fillRect(px, py, 26, 2);
+        }
+        ctx.strokeStyle = 'rgba(30,38,46,0.28)';
+        ctx.lineWidth = 3;
+        for (let y = 0; y < s; y += s / 4) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(s, y);
+          ctx.stroke();
+        }
+        // Subtle louvers/rivets
+        ctx.fillStyle = 'rgba(20,26,32,0.26)';
+        for (let y = 18; y < s; y += s / 4) {
+          ctx.fillRect(14, y, 5, 5);
+          ctx.fillRect(s - 19, y, 5, 5);
+        }
+      },
+      256,
+      repeatX,
+      repeatY,
+    );
+  }
+
   function createTextures(THREE, mapId) {
     if (mapId === 'park') {
       const ground = makeCanvasTexture(
         THREE,
         (ctx, s) => {
-          ctx.fillStyle = '#c8c1b0';
+          // Warm mortar bed
+          ctx.fillStyle = '#9b917e';
           ctx.fillRect(0, 0, s, s);
-          const step = s / 8;
-          for (let y = 0; y < 8; y += 1) {
-            for (let x = 0; x < 8; x += 1) {
-              const v = 186 + ((x * 17 + y * 31) % 24);
-              ctx.fillStyle = `rgb(${v}, ${v - 5}, ${v - 18})`;
-              ctx.fillRect(x * step + 2, y * step + 2, step - 4, step - 4);
-              ctx.fillStyle = 'rgba(255,255,255,0.08)';
-              ctx.fillRect(x * step + 2, y * step + 2, step - 4, 4);
+          const rows = 8;
+          const cols = 6;
+          const rh = s / rows;
+          const cw = s / cols;
+          for (let r = 0; r < rows; r += 1) {
+            const offset = (r % 2) * (cw * 0.5);
+            for (let c = -1; c <= cols; c += 1) {
+              const x = c * cw + offset;
+              const y = r * rh;
+              const seed = ((r * 31 + (c + 10) * 17) % 28);
+              const cr = 188 + seed;
+              const cg = 179 + Math.floor(seed * 0.85);
+              const cb = 160 + Math.floor(seed * 0.65);
+              ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+              ctx.fillRect(x + 3, y + 3, cw - 6, rh - 6);
+              // Warm sunlit top bevel
+              ctx.fillStyle = 'rgba(255,248,232,0.18)';
+              ctx.fillRect(x + 3, y + 3, cw - 6, 5);
+              // Subtle shadow bottom edge
+              ctx.fillStyle = 'rgba(70,62,48,0.16)';
+              ctx.fillRect(x + 3, y + rh - 7, cw - 6, 4);
+              // Fine stone speckles
+              ctx.fillStyle = 'rgba(90,82,66,0.12)';
+              ctx.fillRect(x + 12 + (seed % 20), y + 14, 4, 3);
+              ctx.fillRect(x + 36 + (seed % 18), y + 34, 5, 3);
             }
           }
-          ctx.strokeStyle = 'rgba(90,82,66,0.35)';
+        },
+        512,
+        10,
+        10,
+      );
+      const grass = makeCanvasTexture(
+        THREE,
+        (ctx, s) => {
+          ctx.fillStyle = '#4f823d';
+          ctx.fillRect(0, 0, s, s);
+          for (let i = 0; i < 900; i += 1) {
+            const px = (i * 97) % s;
+            const py = (i * 173) % s;
+            const shade = i % 3;
+            ctx.fillStyle =
+              shade === 0 ? 'rgba(116,168,72,0.5)' : shade === 1 ? 'rgba(54,96,38,0.45)' : 'rgba(148,188,88,0.28)';
+            ctx.fillRect(px, py, 4, 10 + (i % 5));
+          }
+          // Subtle clover/wildflower flecks
+          for (let i = 0; i < 24; i += 1) {
+            const px = (i * 113 + 17) % s;
+            const py = (i * 197 + 29) % s;
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(255,244,184,0.68)' : 'rgba(255,255,255,0.55)';
+            ctx.beginPath();
+            ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+        256,
+        5,
+        2,
+      );
+      const hedge = makeCanvasTexture(
+        THREE,
+        (ctx, s) => {
+          ctx.fillStyle = '#2f592c';
+          ctx.fillRect(0, 0, s, s);
+          for (let i = 0; i < 520; i += 1) {
+            const px = (i * 67) % s;
+            const py = (i * 131) % s;
+            const rad = 7 + (i % 9);
+            ctx.fillStyle =
+              i % 3 === 0 ? '#497d3b' : i % 3 === 1 ? '#366630' : '#5e9148';
+            ctx.beginPath();
+            ctx.arc(px, py, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+        256,
+        6,
+        1,
+      );
+      const brick = makeCanvasTexture(
+        THREE,
+        (ctx, s) => {
+          ctx.fillStyle = '#8d7f72';
+          ctx.fillRect(0, 0, s, s);
+          const rows = 8;
+          const cols = 4;
+          const rh = s / rows;
+          const cw = s / cols;
+          for (let r = 0; r < rows; r += 1) {
+            const off = (r % 2) * (cw / 2);
+            for (let c = -1; c <= cols; c += 1) {
+              const v = ((r * 19 + c * 23) & 15);
+              ctx.fillStyle = `rgb(${156 + v}, ${92 + Math.floor(v * 0.6)}, ${68 + Math.floor(v * 0.4)})`;
+              ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+            }
+          }
+        },
+        256,
+        2,
+        1,
+      );
+      const stone = makeCanvasTexture(
+        THREE,
+        (ctx, s) => {
+          ctx.fillStyle = '#d1cbc0';
+          ctx.fillRect(0, 0, s, s);
+          for (let i = 0; i < 700; i += 1) {
+            const px = (i * 59) % s;
+            const py = (i * 107) % s;
+            const shade = 185 + (i % 45);
+            ctx.fillStyle = `rgba(${shade},${shade - 4},${shade - 10},0.35)`;
+            ctx.fillRect(px, py, 6, 6);
+          }
+          ctx.strokeStyle = 'rgba(110,104,94,0.2)';
           ctx.lineWidth = 3;
-          for (let i = 0; i <= 8; i += 1) {
+          ctx.strokeRect(4, 4, s - 8, s / 2 - 6);
+          ctx.strokeRect(4, s / 2 + 2, s - 8, s / 2 - 6);
+        },
+        256,
+        2,
+        1,
+      );
+      const wood = makeWoodTexture(THREE, '#8b5c34', 1, 1);
+      return { ground, grass, hedge, brick, stone, wood };
+    }
+
+    if (mapId === 'rooftop') {
+      const ground = makeCanvasTexture(
+        THREE,
+        (ctx, s) => {
+          ctx.fillStyle = '#4c5057';
+          ctx.fillRect(0, 0, s, s);
+          for (let i = 0; i < 1400; i += 1) {
+            const px = (i * 73) % s;
+            const py = (i * 139) % s;
+            const c = 64 + (i % 40);
+            ctx.fillStyle = `rgb(${c},${c + 1},${c + 4})`;
+            ctx.fillRect(px, py, 4, 4);
+          }
+          // Subtle expansion tar seams
+          ctx.strokeStyle = 'rgba(30,33,38,0.45)';
+          ctx.lineWidth = 3;
+          for (let i = 0; i < 4; i += 1) {
+            const p = i * (s / 4);
+            ctx.beginPath();
+            ctx.moveTo(p, 0);
+            ctx.lineTo(p, s);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, p);
+            ctx.lineTo(s, p);
+            ctx.stroke();
+          }
+        },
+        512,
+        8,
+        8,
+      );
+      const concrete = makeCanvasTexture(
+        THREE,
+        (ctx, s) => {
+          ctx.fillStyle = '#8b8e92';
+          ctx.fillRect(0, 0, s, s);
+          for (let i = 0; i < 950; i += 1) {
+            const px = (i * 61) % s;
+            const py = (i * 113) % s;
+            const v = 122 + (i % 34);
+            ctx.fillStyle = `rgba(${v},${v},${v - 2},0.34)`;
+            ctx.fillRect(px, py, 8, 8);
+          }
+          ctx.strokeStyle = 'rgba(65,68,72,0.32)';
+          ctx.lineWidth = 3;
+          const step = s / 4;
+          for (let i = 0; i <= 4; i += 1) {
             ctx.beginPath();
             ctx.moveTo(i * step, 0);
             ctx.lineTo(i * step, s);
@@ -176,67 +397,67 @@
             ctx.stroke();
           }
         },
-        512,
-        10,
-        10,
+        256,
+        3,
+        6,
       );
-      const grass = makeCanvasTexture(
+      const parapet = makeCanvasTexture(
         THREE,
         (ctx, s) => {
-          ctx.fillStyle = '#5f8f47';
+          ctx.fillStyle = '#6c6864';
           ctx.fillRect(0, 0, s, s);
-          for (let i = 0; i < 650; i += 1) {
-            const px = (i * 97) % s;
-            const py = (i * 173) % s;
-            ctx.fillStyle = i % 2 === 0 ? 'rgba(116,162,72,0.45)' : 'rgba(62,102,42,0.4)';
-            ctx.fillRect(px, py, 6, 12);
+          for (let i = 0; i < 420; i += 1) {
+            const px = (i * 53) % s;
+            const py = (i * 97) % s;
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,245,230,0.06)' : 'rgba(25,22,20,0.12)';
+            ctx.fillRect(px, py, 12, 6);
+          }
+          ctx.strokeStyle = 'rgba(40,38,36,0.35)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(2, 2, s - 4, s / 2 - 2);
+        },
+        256,
+        8,
+        1,
+      );
+      const skyline = makeCanvasTexture(
+        THREE,
+        (ctx, s) => {
+          ctx.fillStyle = '#384354';
+          ctx.fillRect(0, 0, s, s);
+          const cols = 6;
+          const rows = 12;
+          const cw = s / cols;
+          const rh = s / rows;
+          for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
+              const lit = ((r * 7 + c * 13) % 5) === 0;
+              ctx.fillStyle = lit ? 'rgba(255,214,138,0.72)' : 'rgba(25,32,44,0.65)';
+              ctx.fillRect(c * cw + 6, r * rh + 4, cw - 12, rh - 8);
+            }
           }
         },
         256,
-        6,
-        6,
+        1,
+        1,
       );
-      return { ground, grass };
-    }
-
-    if (mapId === 'rooftop') {
-      const ground = makeCanvasTexture(
-        THREE,
-        (ctx, s) => {
-          ctx.fillStyle = '#55585e';
-          ctx.fillRect(0, 0, s, s);
-          for (let i = 0; i < 900; i += 1) {
-            const px = (i * 73) % s;
-            const py = (i * 139) % s;
-            const c = 72 + (i % 34);
-            ctx.fillStyle = `rgb(${c},${c + 2},${c + 5})`;
-            ctx.fillRect(px, py, 6, 6);
-          }
-          ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-          ctx.lineWidth = 4;
-          for (let i = 0; i < 4; i += 1) {
-            ctx.strokeRect(i * (s / 4), 0, s / 4, s);
-          }
-        },
-        512,
-        8,
-        8,
-      );
-      return { ground };
+      const metal = makeMetalTexture(THREE, '#9ba5ae', 1, 1);
+      const wood = makeWoodTexture(THREE, '#8f633c', 2, 1);
+      return { ground, concrete, parapet, skyline, metal, wood };
     }
 
     // station
     const ground = makeCanvasTexture(
       THREE,
       (ctx, s) => {
-        ctx.fillStyle = '#4f4a45';
+        ctx.fillStyle = '#47423d';
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 1200; i += 1) {
+        for (let i = 0; i < 1600; i += 1) {
           const px = (i * 61) % s;
           const py = (i * 127) % s;
-          const c = 65 + (i % 45);
-          ctx.fillStyle = `rgb(${c},${c - 4},${c - 8})`;
-          ctx.fillRect(px, py, 5, 5);
+          const c = 56 + (i % 52);
+          ctx.fillStyle = `rgb(${c},${c - 4},${c - 9})`;
+          ctx.fillRect(px, py, 5, 4);
         }
       },
       256,
@@ -246,10 +467,17 @@
     const platform = makeCanvasTexture(
       THREE,
       (ctx, s) => {
-        ctx.fillStyle = '#c8ccd0';
+        ctx.fillStyle = '#cfd4d8';
         ctx.fillRect(0, 0, s, s);
         const step = s / 6;
-        ctx.strokeStyle = 'rgba(70,76,84,0.22)';
+        for (let y = 0; y < 6; y += 1) {
+          for (let x = 0; x < 6; x += 1) {
+            const v = 198 + ((x * 11 + y * 19) % 16);
+            ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+            ctx.fillRect(x * step + 2, y * step + 2, step - 4, step - 4);
+          }
+        }
+        ctx.strokeStyle = 'rgba(70,76,84,0.28)';
         ctx.lineWidth = 3;
         for (let i = 0; i <= 6; i += 1) {
           ctx.beginPath();
@@ -266,17 +494,58 @@
       10,
       3,
     );
-    return { ground, platform };
+    const stationWall = makeCanvasTexture(
+      THREE,
+      (ctx, s) => {
+        ctx.fillStyle = '#dde2e6';
+        ctx.fillRect(0, 0, s, s);
+        // Subway ceramic tile grid
+        ctx.strokeStyle = 'rgba(90,104,118,0.25)';
+        ctx.lineWidth = 2;
+        for (let y = 0; y < s; y += 32) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(s, y);
+          ctx.stroke();
+        }
+        for (let x = 0; x < s; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, s);
+          ctx.stroke();
+        }
+        // Dark concrete lower dado + metro blue stripe
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(0, s * 0.68, s, s * 0.32);
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(0, s * 0.42, s, s * 0.12);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, s * 0.54, s, s * 0.03);
+      },
+      256,
+      8,
+      1,
+    );
+    const metal = makeMetalTexture(THREE, '#6b7680', 2, 1);
+    const wood = makeWoodTexture(THREE, '#845834', 1, 1);
+    return { ground, platform, stationWall, metal, wood };
   }
+
+  const BIRD_RADIUS = 0.36;
+  const BIRD_HEIGHT = 0.56;
+  const FLY_ASCEND_VEL = 5.2;
+  const GRAVITY = 15.5;
+  const MAX_FALL_VEL = -12.0;
 
   function getGroundHeightClient(map, x, z, currentY = 0) {
     let maxSupport = 0;
+    const pad = BIRD_RADIUS * 0.65;
     for (const c of map.colliders) {
       if (!c.perchable) continue;
-      const minX = c.x - c.w / 2 - 0.23;
-      const maxX = c.x + c.w / 2 + 0.23;
-      const minZ = c.z - c.d / 2 - 0.23;
-      const maxZ = c.z + c.d / 2 + 0.23;
+      const minX = c.x - c.w / 2 - pad;
+      const maxX = c.x + c.w / 2 + pad;
+      const minZ = c.z - c.d / 2 - pad;
+      const maxZ = c.z + c.d / 2 + pad;
       if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
         const topY = c.baseY + c.h;
         if (currentY + 0.42 >= topY && topY > maxSupport) {
@@ -287,10 +556,74 @@
     return maxSupport;
   }
 
+  function resolveHorizontalClient(map, entity, nextX, nextZ, radius = BIRD_RADIUS) {
+    let x = nextX;
+    let z = nextZ;
+    const hw = map.width / 2 - 1.2;
+    const hd = map.depth / 2 - 1.2;
+    x = Math.max(-hw, Math.min(hw, x));
+    z = Math.max(-hd, Math.min(hd, z));
+
+    for (const c of map.colliders) {
+      const topY = c.baseY + c.h;
+      const botY = c.baseY;
+      if (entity.y + 0.42 >= topY && c.perchable) continue;
+      if (entity.y + BIRD_HEIGHT <= botY) continue;
+      if (entity.y >= topY) continue;
+
+      const minX = c.x - c.w / 2 - radius;
+      const maxX = c.x + c.w / 2 + radius;
+      const minZ = c.z - c.d / 2 - radius;
+      const maxZ = c.z + c.d / 2 + radius;
+
+      if (x > minX && x < maxX && z > minZ && z < maxZ) {
+        const dLeft = x - minX;
+        const dRight = maxX - x;
+        const dBack = z - minZ;
+        const dFront = maxZ - z;
+        const minPen = Math.min(dLeft, dRight, dBack, dFront);
+        if (minPen === dLeft) x = minX;
+        else if (minPen === dRight) x = maxX;
+        else if (minPen === dBack) z = minZ;
+        else z = maxZ;
+      }
+    }
+    return { x, z };
+  }
+
+  function resolveMovementClient(map, entity, vx, vz, dt, isFlying = false) {
+    const res = resolveHorizontalClient(map, entity, entity.x + vx * dt, entity.z + vz * dt);
+    entity.x = res.x;
+    entity.z = res.z;
+
+    if (isFlying) {
+      entity.vy = Math.min(FLY_ASCEND_VEL, (entity.vy || 0) + 18 * dt);
+    } else {
+      entity.vy = Math.max(MAX_FALL_VEL, (entity.vy || 0) - GRAVITY * dt);
+    }
+
+    entity.y += entity.vy * dt;
+    const groundY = getGroundHeightClient(map, entity.x, entity.z, entity.y);
+    if (entity.y <= groundY) {
+      entity.y = groundY;
+      entity.vy = 0;
+      entity.grounded = true;
+    } else {
+      entity.grounded = false;
+    }
+
+    if (entity.y > map.maxHeight) {
+      entity.y = map.maxHeight;
+      if (entity.vy > 0) entity.vy = 0;
+    }
+  }
+
   window.PigeonAgentsMaps = {
     MAPS,
     getMap: (id) => MAPS[id] || MAPS.park,
     createTextures,
     getGroundHeightClient,
+    resolveHorizontalClient,
+    resolveMovementClient,
   };
 })();

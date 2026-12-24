@@ -632,7 +632,7 @@
               <button type="button" class="seg-btn" data-pamode="elimination">🎯 Sinh Tử Thuần</button>
               <button type="button" class="seg-btn" data-pamode="points_3r">🏆 Đấu 3 Hiệp</button>
             </div>
-            <p class="config-note">Điệp Vụ Mật: hạ hết đối thủ hoặc mổ xong 3 mẩu bánh vàng. Sinh Tử: 45s cuối thu vòng. 3 Hiệp: hạ +3đ, sống sót +2đ.</p>
+            <p class="config-note">Điệp Vụ Mật: hạ hết đối thủ hoặc mổ xong 3 mẩu bánh vàng. Sinh Tử: 45s cuối random tâm bo thu hẹp, chạm bo sẽ lộ vị trí trên minimap, game chỉ dừng khi còn 1 người sống sót. 3 Hiệp: hạ +3đ, sống sót +2đ.</p>
           </div>
 
           <div class="config-block">
@@ -1466,6 +1466,7 @@
     <canvas id="pa-minimap" class="pa-minimap" width="128" height="128" aria-label="Bản đồ nhỏ"></canvas>
 
     <div id="pa-panic-banner" class="pa-banner panic hidden">🕊️ ĐÀN BỒ CÂU HOẢNG LOẠN — BAY LÊN NGAY!</div>
+    <div id="pa-zone-banner" class="pa-banner zone hidden">⚠️ CHẠM BO — VỊ TRÍ CỦA BẠN ĐANG LỘ TRÊN MINIMAP!</div>
     <div id="pa-lock-banner" class="pa-banner lock hidden">🔒 Khóa súng 5.0s</div>
 
     <div id="pa-eat-bar" class="pa-eat-bar hidden">
@@ -1557,6 +1558,17 @@
           <tbody id="pa-result-tbody"></tbody>
         </table>
         <button type="button" id="pa-btn-back-lobby" class="btn btn-primary btn-block hidden">Về sảnh chờ chơi lại</button>
+      </div>
+    </div>
+
+    <!-- Mobile Portrait Rotate Prompt -->
+    <div id="pa-rotate-overlay" class="pa-rotate-overlay hidden">
+      <div class="pa-rotate-card">
+        <div class="pa-rotate-ico">📱↻</div>
+        <h3>Xoay ngang điện thoại</h3>
+        <p>Pigeon Agents 3D chơi mượt và rộng góc nhìn nhất ở màn hình ngang.</p>
+        <button type="button" id="pa-btn-enter-landscape" class="btn btn-primary btn-block">⛶ Chuyển sang màn hình ngang</button>
+        <button type="button" id="pa-btn-dismiss-rotate" class="btn btn-secondary btn-xs">Tiếp tục màn hình dọc</button>
       </div>
     </div>
   </main>
