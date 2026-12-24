@@ -109,6 +109,47 @@ const PA_WEAPONS = {
 
 const PA_WEAPON_IDS = Object.keys(PA_WEAPONS);
 
+const PA_ITEMS = {
+  shield: {
+    id: 'shield',
+    name: 'Khiên Lông Thép',
+    icon: '🛡️',
+    desc: 'Chặn hoàn toàn 1 phát bắn kế tiếp trong 30s.',
+  },
+  whistle: {
+    id: 'whistle',
+    name: 'Còi Loạn Đàn',
+    icon: '📢',
+    desc: 'Ép toàn đàn NPC hoảng loạn bay lên 4s mà không bị khóa súng.',
+  },
+  smoke: {
+    id: 'smoke',
+    name: 'Bom Khói Lông',
+    icon: '💨',
+    desc: 'Tạo mây khói bán kính 5m trong 6s, che tầm nhìn & miễn nhiễm UAV/Bo.',
+  },
+  turbo: {
+    id: 'turbo',
+    name: 'Hạt Tăng Lực',
+    icon: '⚡',
+    desc: 'Hồi đầy 100 thể lực + tăng 35% tốc độ, không hao thể lực trong 7s.',
+  },
+  decoy: {
+    id: 'decoy',
+    name: 'Bù Nhìn Gây Nhiễu',
+    icon: '📡',
+    desc: 'Thả chấm đỏ giả trên minimap & miễn nhiễm UAV trong 10s.',
+  },
+  radar: {
+    id: 'radar',
+    name: 'Xung Radar Mini',
+    icon: '🔭',
+    desc: 'Quét 14m trong 3s, hiện điệp viên gần nhất trên minimap riêng của bạn.',
+  },
+};
+
+const PA_ITEM_IDS = Object.keys(PA_ITEMS);
+
 const PA_PHYSICS = {
   MAX_HP: 2,
   MAX_STAMINA: 100,
@@ -150,6 +191,26 @@ const PA_PHYSICS = {
   SAFE_ZONE_GRACE_MS: 0,
   SAFE_ZONE_END_RADIUS: 3.0,
   SAFE_ZONE_FINAL_CLOSE_SEC: 10,
+  UAV_FIRST_DELAY_MS: 18000,
+  UAV_MIN_INTERVAL_MS: 28000,
+  UAV_MAX_INTERVAL_MS: 38000,
+  UAV_WARN_MS: 2500,
+  UAV_SPEED: 7.5,
+  UAV_RADIUS: 8.5,
+  UAV_LINGER_MS: 2500,
+  CRATE_FIRST_SPAWN_MS: 10000,
+  CRATE_SPAWN_INTERVAL_MS: 22000,
+  CRATE_MAX_ACTIVE: 3,
+  CRATE_PICKUP_RADIUS: 1.65,
+  CRATE_SWAP_RADIUS: 2.15,
+  SHIELD_DURATION_MS: 30000,
+  SMOKE_DURATION_MS: 6000,
+  SMOKE_RADIUS: 5.0,
+  TURBO_DURATION_MS: 7000,
+  TURBO_SPEED_MULT: 1.35,
+  DECOY_DURATION_MS: 10000,
+  RADAR_DURATION_MS: 3000,
+  RADAR_RADIUS: 14.0,
   POINTS_TOTAL_ROUNDS: 3,
   POINTS_KILL: 3,
   POINTS_SURVIVE: 2,
@@ -173,6 +234,7 @@ const PA_DEFAULT_CONFIG = {
   mapId: PA_MAPS.PARK,
   npcCount: 28,
   roundDurationSec: 180,
+  enableExtras: true,
 };
 
 function sanitizeConfig(raw = {}, prev = PA_DEFAULT_CONFIG) {
@@ -183,7 +245,8 @@ function sanitizeConfig(raw = {}, prev = PA_DEFAULT_CONFIG) {
   const npcCount = PA_NPC_COUNTS.includes(npcNum) ? npcNum : base.npcCount;
   const durNum = Number(raw.roundDurationSec);
   const roundDurationSec = PA_DURATION_OPTIONS.includes(durNum) ? durNum : base.roundDurationSec;
-  return { mode, mapId, npcCount, roundDurationSec };
+  const enableExtras = typeof raw.enableExtras === 'boolean' ? raw.enableExtras : Boolean(base.enableExtras);
+  return { mode, mapId, npcCount, roundDurationSec, enableExtras };
 }
 
 function getWeapon(weaponId) {
@@ -198,6 +261,8 @@ module.exports = {
   PA_MAP_LIST,
   PA_WEAPONS,
   PA_WEAPON_IDS,
+  PA_ITEMS,
+  PA_ITEM_IDS,
   PA_PHYSICS,
   PA_PHASE_DURATIONS_MS,
   PA_NPC_COUNTS,

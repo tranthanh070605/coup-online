@@ -114,5 +114,28 @@
     playGunLock: () => {
       playTone(220, 160, 0.16, 'sawtooth', 0.11);
     },
+    playUavWarn: () => {
+      playTone(540, 760, 0.18, 'triangle', 0.09);
+      setTimeout(() => playTone(760, 980, 0.22, 'triangle', 0.09), 180);
+    },
+    playCratePickup: () => {
+      playTone(440, 660, 0.11, 'sine', 0.12);
+      setTimeout(() => playTone(660, 990, 0.15, 'sine', 0.12), 90);
+    },
+    playShieldBreak: () => {
+      playNoise(0.22, 2600, 0.18, 1.2);
+      playTone(880, 240, 0.24, 'triangle', 0.14);
+    },
+    playSmoke: () => {
+      playNoise(0.55, 520, 0.18, 0.5);
+    },
+    playTurbo: () => {
+      playTone(320, 980, 0.26, 'sawtooth', 0.08);
+      setTimeout(() => playTone(620, 1280, 0.22, 'sine', 0.08), 110);
+    },
+    playRadar: () => {
+      playTone(1120, 880, 0.28, 'sine', 0.1);
+      setTimeout(() => playTone(1120, 880, 0.24, 'sine', 0.07), 320);
+    },
   };
 })();

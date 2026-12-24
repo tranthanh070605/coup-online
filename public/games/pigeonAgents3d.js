@@ -35,6 +35,17 @@
     let safeZoneRing = null;
     let safeZoneBeacon = null;
 
+    // UAV, Mystery Crates & Smoke Clouds
+    let uavGroup = null;
+    let uavScanGroup = null;
+    let uavRotors = [];
+    let uavTarget = { active: false, x: 0, z: 0, yaw: 0, r: 8.5 };
+    let uavCur = { x: 0, z: 0, yaw: 0 };
+    let crateGroup = null;
+    let smokeGroup = null;
+    const crateMeshes = new Map();
+    const smokeMeshes = new Map();
+
     // Instanced rendering assets
     let birdInstancedMesh = null;
     let birdFallbackGeo = null;
@@ -60,6 +71,7 @@
     const missionMeshes = new Map(); // id -> mesh
     const particles = [];
     const tracers = [];
+    const sonarPulses = [];
     const seenFxIds = new Set();
     const localHiddenCrumbs = new Set();
 
@@ -77,7 +89,7 @@
     let latestFrame = null;
     let lastFrameArrivalMs = 0;
     let myPredicted = null; // { yaw, pitch, scoping, drawn, weaponId }
-    let localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false };
+    let localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false, turbo: false };
     let localSim = { initialized: false, eid: null, x: 0, y: 0, z: 0, vy: 0, grounded: true };
     let spectateIdx = 0;
     let onFrameTick = null;
@@ -125,6 +137,24 @@
 
       const haloGeo = new THREE.RingGeometry(0.095, 0.145, 14);
       haloGeo.rotateX(-Math.PI / 2);
+
+      // Mystery crate '?' texture
+      const crateCanvas = document.createElement('canvas');
+      crateCanvas.width = 64;
+      crateCanvas.height = 64;
+      const cCtx = crateCanvas.getContext('2d');
+      cCtx.fillStyle = '#4c1d95';
+      cCtx.fillRect(0, 0, 64, 64);
+      cCtx.strokeStyle = '#c4b5fd';
+      cCtx.lineWidth = 6;
+      cCtx.strokeRect(3, 3, 58, 58);
+      cCtx.fillStyle = '#fef08a';
+      cCtx.font = 'bold 40px sans-serif';
+      cCtx.textAlign = 'center';
+      cCtx.textBaseline = 'middle';
+      cCtx.fillText('?', 32, 35);
+      const crateTex = new THREE.CanvasTexture(crateCanvas);
+      crateTex.colorSpace = THREE.SRGBColorSpace;
 
       shared = {
         wingGeoL: buildWingGeo(1),
@@ -197,6 +227,33 @@
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
+        }),
+        // Mystery crates (box only, no tall purple beam)
+        crateBoxGeo: new THREE.BoxGeometry(0.62, 0.62, 0.62),
+        crateBoxMat: new THREE.MeshStandardMaterial({
+          map: crateTex,
+          emissive: 0x3b0764,
+          emissiveIntensity: 0.45,
+          roughness: 0.35,
+          metalness: 0.25,
+        }),
+        // Smoke clouds
+        smokePuffGeo: new THREE.IcosahedronGeometry(1.0, 1),
+        smokePuffMat: new THREE.MeshStandardMaterial({
+          color: 0xcbd5e1,
+          roughness: 0.96,
+          metalness: 0,
+          transparent: true,
+          opacity: 0.8,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+        // Shield break shards
+        shieldShardGeo: new THREE.OctahedronGeometry(0.09, 0),
+        shieldShardMat: new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.95,
         }),
       };
 
@@ -1212,6 +1269,211 @@
       }
     }
 
+    function spawnShieldBreak(x, y, z) {
+      if (!fxGroup || !THREE || !shared) return;
+      for (let i = 0; i < 14; i += 1) {
+        const mesh = new THREE.Mesh(shared.shieldShardGeo, shared.shieldShardMat);
+        mesh.position.set(x, y, z);
+        const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.25;
+        const spd = 2.0 + Math.random() * 2.8;
+        fxGroup.add(mesh);
+        particles.push({
+          mesh,
+          vx: Math.cos(ang) * spd,
+          vy: 1.2 + Math.random() * 2.8,
+          vz: Math.sin(ang) * spd,
+          rx: Math.random() * 10,
+          ry: Math.random() * 10,
+          life: 0.6 + Math.random() * 0.35,
+          maxLife: 0.95,
+        });
+      }
+    }
+
+    function spawnSonarRing(x, y, z, maxR, color, duration, delay = 0) {
+      if (!fxGroup || !THREE) return;
+      const geo = new THREE.RingGeometry(0.92, 1.0, 40);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y + 0.08, z);
+      mesh.scale.setScalar(0.5);
+      mesh.visible = delay <= 0;
+      fxGroup.add(mesh);
+      sonarPulses.push({ mesh, elapsed: -delay, duration, maxR });
+    }
+
+    function spawnRadarPulse(x, y, z, maxR = 14) {
+      spawnSonarRing(x, y, z, maxR, 0x34d399, 1.3, 0);
+      spawnSonarRing(x, y, z, maxR, 0x2dd4bf, 1.3, 0.4);
+    }
+
+    function spawnDecoyPulse(x, y, z) {
+      spawnSonarRing(x, y, z, 2.6, 0xc084fc, 0.9, 0);
+      spawnSonarRing(x, y, z, 1.8, 0xf43f5e, 0.75, 0.2);
+    }
+
+    function ensureUavMeshes() {
+      if (uavGroup && uavScanGroup) return;
+      uavGroup = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.65 });
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.7 });
+      const rotorMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+      const hub = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 1.15), bodyMat);
+      const camDome = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), ledMat);
+      camDome.position.y = -0.18;
+      uavGroup.add(hub, camDome);
+
+      const arm1 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.1, 0.18), armMat);
+      arm1.rotation.y = Math.PI / 4;
+      const arm2 = arm1.clone();
+      arm2.rotation.y = -Math.PI / 4;
+      uavGroup.add(arm1, arm2);
+
+      uavRotors = [];
+      [[-0.95, -0.95], [0.95, -0.95], [-0.95, 0.95], [0.95, 0.95]].forEach(([rx, rz]) => {
+        const rotor = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.52, 12), rotorMat);
+        rotor.rotation.x = -Math.PI / 2;
+        rotor.position.set(rx, 0.16, rz);
+        uavGroup.add(rotor);
+        uavRotors.push(rotor);
+      });
+
+      uavGroup.position.y = 9.5;
+      uavGroup.visible = false;
+
+      uavScanGroup = new THREE.Group();
+      const ringGeo = new THREE.RingGeometry(0.94, 1.0, 40);
+      ringGeo.rotateX(-Math.PI / 2);
+      const scanRing = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.8,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
+        }),
+      );
+      scanRing.position.y = 0.06;
+
+      const scanCone = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 1.0, 9.4, 28, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0x0ea5e9,
+          transparent: true,
+          opacity: 0.12,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      scanCone.position.y = 4.75;
+      uavScanGroup.add(scanRing, scanCone);
+      uavScanGroup.visible = false;
+
+      scene.add(uavGroup, uavScanGroup);
+    }
+
+    function syncUav(uav) {
+      if (!uav || uav.ph !== 'sweep') {
+        uavTarget.active = false;
+        if (uavGroup) uavGroup.visible = false;
+        if (uavScanGroup) uavScanGroup.visible = false;
+        return;
+      }
+      ensureUavMeshes();
+      if (!uavTarget.active) {
+        uavCur.x = uav.x;
+        uavCur.z = uav.z;
+        uavCur.yaw = uav.yaw || 0;
+      }
+      uavTarget.active = true;
+      uavTarget.x = uav.x;
+      uavTarget.z = uav.z;
+      uavTarget.yaw = uav.yaw || 0;
+      uavTarget.r = uav.r || 8.5;
+      uavGroup.visible = true;
+      uavScanGroup.visible = true;
+      uavScanGroup.scale.set(uavTarget.r, 1, uavTarget.r);
+    }
+
+    function syncCrates(crates) {
+      if (!crateGroup || !shared) return;
+      const activeIds = new Set();
+      for (const raw of crates || []) {
+        const c = Array.isArray(raw) ? { id: raw[0], x: raw[1], y: raw[2], z: raw[3] } : raw;
+        activeIds.add(c.id);
+        let g = crateMeshes.get(c.id);
+        if (!g) {
+          g = new THREE.Group();
+          const box = new THREE.Mesh(shared.crateBoxGeo, shared.crateBoxMat);
+          box.position.y = 0.48;
+          g.add(box);
+          crateGroup.add(g);
+          crateMeshes.set(c.id, g);
+        }
+        g.position.set(c.x, c.y, c.z);
+        g.visible = true;
+      }
+      for (const [id, g] of crateMeshes.entries()) {
+        if (!activeIds.has(id)) {
+          crateGroup.remove(g);
+          crateMeshes.delete(id);
+        }
+      }
+    }
+
+    function syncSmokes(smokes) {
+      if (!smokeGroup || !shared) return;
+      const activeIds = new Set();
+      for (const raw of smokes || []) {
+        const s = Array.isArray(raw) ? { id: raw[0], x: raw[1], y: raw[2], z: raw[3], r: raw[4] } : raw;
+        activeIds.add(s.id);
+        let g = smokeMeshes.get(s.id);
+        if (!g) {
+          g = new THREE.Group();
+          const r = s.r || 5;
+          const offsets = [
+            [0, 1.35, 0, r * 0.56],
+            [r * 0.44, 1.0, r * 0.25, r * 0.42],
+            [-r * 0.42, 1.1, r * 0.28, r * 0.4],
+            [r * 0.22, 1.15, -r * 0.45, r * 0.4],
+            [-r * 0.26, 0.95, -r * 0.42, r * 0.38],
+          ];
+          for (const [ox, oy, oz, rad] of offsets) {
+            const puff = new THREE.Mesh(shared.smokePuffGeo, shared.smokePuffMat);
+            puff.position.set(ox, oy, oz);
+            puff.scale.set(rad, rad * 0.65, rad);
+            g.add(puff);
+          }
+          smokeGroup.add(g);
+          smokeMeshes.set(s.id, g);
+        }
+        g.position.set(s.x, s.y, s.z);
+        g.visible = true;
+      }
+      for (const [id, g] of smokeMeshes.entries()) {
+        if (!activeIds.has(id)) {
+          smokeGroup.remove(g);
+          smokeMeshes.delete(id);
+        }
+      }
+    }
+
     function removeCrumbImmediate(id) {
       if (!id) return;
       localHiddenCrumbs.add(id);
@@ -1457,9 +1719,11 @@
 
         mapGroup = new THREE.Group();
         missionGroup = new THREE.Group();
+        crateGroup = new THREE.Group();
+        smokeGroup = new THREE.Group();
         birdGroup = new THREE.Group();
         fxGroup = new THREE.Group();
-        scene.add(mapGroup, missionGroup, birdGroup, fxGroup);
+        scene.add(mapGroup, missionGroup, crateGroup, smokeGroup, birdGroup, fxGroup);
 
         ensureBirdInstancedMesh();
         ensureCrumbInstancedMeshes();
@@ -1505,11 +1769,28 @@
         while (missionGroup.children.length > 0) missionGroup.remove(missionGroup.children[0]);
       }
       missionMeshes.clear();
+      if (crateGroup) {
+        while (crateGroup.children.length > 0) crateGroup.remove(crateGroup.children[0]);
+      }
+      crateMeshes.clear();
+      if (smokeGroup) {
+        while (smokeGroup.children.length > 0) smokeGroup.remove(smokeGroup.children[0]);
+      }
+      smokeMeshes.clear();
+      if (uavGroup) uavGroup.visible = false;
+      if (uavScanGroup) uavScanGroup.visible = false;
+      uavTarget.active = false;
+      for (const sp of sonarPulses) {
+        if (fxGroup) fxGroup.remove(sp.mesh);
+        sp.mesh.geometry?.dispose?.();
+        sp.mesh.material?.dispose?.();
+      }
+      sonarPulses.length = 0;
       if (safeZoneGroup) safeZoneGroup.visible = false;
       seenFxIds.clear();
       localHiddenCrumbs.clear();
       myPredicted = null;
-      localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false };
+      localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false, turbo: false };
       localSim = { initialized: false, eid: null, x: 0, y: 0, z: 0, vy: 0, grounded: true };
       latestFrame = null;
       lastFrameArrivalMs = 0;
@@ -1597,6 +1878,11 @@
       if (Array.isArray(frame.crumbs)) {
         syncCrumbs(frame.crumbs);
       }
+      if (Array.isArray(frame.crates)) {
+        syncCrates(frame.crates);
+      }
+      syncSmokes(frame.smokes || []);
+      syncUav(frame.uav || null);
       if (frame.me) {
         syncMissionSpots(frame.me.missionSpots);
       }
@@ -1620,6 +1906,23 @@
           if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.playCrumbEat();
         } else if (f.type === 'mission_done') {
           if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.playMissionDone();
+        } else if (f.type === 'uav_warn') {
+          if (window.PigeonAgentsAudio && window.PigeonAgentsAudio.playUavWarn) window.PigeonAgentsAudio.playUavWarn();
+        } else if (f.type === 'shield_break') {
+          spawnShieldBreak(f.x, f.y, f.z);
+          if (window.PigeonAgentsAudio && window.PigeonAgentsAudio.playShieldBreak) window.PigeonAgentsAudio.playShieldBreak();
+        } else if (f.type === 'smoke_deploy') {
+          if (window.PigeonAgentsAudio && window.PigeonAgentsAudio.playSmoke) window.PigeonAgentsAudio.playSmoke();
+        } else if (f.type === 'radar_pulse') {
+          if (typeof f.x === 'number' && typeof f.z === 'number') {
+            spawnRadarPulse(f.x, f.y || 0, f.z, f.r || 14);
+          }
+          if (window.PigeonAgentsAudio && window.PigeonAgentsAudio.playRadar) window.PigeonAgentsAudio.playRadar();
+        } else if (f.type === 'decoy_deploy') {
+          if (typeof f.x === 'number' && typeof f.z === 'number') {
+            spawnDecoyPulse(f.x, f.y || 0, f.z);
+          }
+          if (window.PigeonAgentsAudio && window.PigeonAgentsAudio.playCratePickup) window.PigeonAgentsAudio.playCratePickup();
         }
       }
       if (seenFxIds.size > 200) {
@@ -1649,6 +1952,7 @@
       localInput.moveZ = Number(inp.moveZ) || 0;
       localInput.sprint = Boolean(inp.sprint);
       localInput.fly = Boolean(inp.fly);
+      localInput.turbo = Boolean(inp.turbo);
     }
 
     function getAimAnglesFromCrosshair() {
@@ -1763,14 +2067,16 @@
           const strafe = Math.max(-1, Math.min(1, localInput.moveX));
           const mag = Math.hypot(forward, strafe);
           const moving = mag > 0.08;
-          const isFlying = localInput.fly && myStamina > 0.5;
-          const wantsSprint = localInput.sprint && moving && !isFlying && myStamina > 0.5 && !scoping;
+          const hasTurbo = Boolean(localInput.turbo);
+          const isFlying = localInput.fly && (hasTurbo || myStamina > 0.5);
+          const wantsSprint = localInput.sprint && moving && !isFlying && (hasTurbo || myStamina > 0.5) && !scoping;
 
           let speed = 0;
           if (moving) {
             if (isFlying || !localSim.grounded) speed = FLY_SPEED;
             else if (wantsSprint) speed = SPRINT_SPEED;
             else speed = forward < -0.1 ? BACK_SPEED : WALK_SPEED;
+            if (hasTurbo) speed *= 1.35;
           }
           const nFwd = mag > 1 ? forward / mag : forward;
           const nStr = mag > 1 ? strafe / mag : strafe;
@@ -1898,6 +2204,32 @@
         }
       }
 
+      // Spin mystery crates gently
+      for (const cg of crateMeshes.values()) {
+        if (cg.children[0]) {
+          cg.children[0].rotation.y = sec * 1.9;
+          cg.children[0].position.y = 0.48 + Math.sin(sec * 3.2) * 0.08;
+        }
+      }
+
+      // Drift smoke clouds slightly
+      for (const sg of smokeMeshes.values()) {
+        sg.rotation.y = sec * 0.25;
+      }
+
+      // Smoothly move UAV drone & spin rotors
+      if (uavTarget.active && uavGroup && uavScanGroup) {
+        uavCur.x += (uavTarget.x - uavCur.x) * remoteBlend;
+        uavCur.z += (uavTarget.z - uavCur.z) * remoteBlend;
+        uavCur.yaw = lerpAngle(uavCur.yaw, uavTarget.yaw, remoteBlend);
+        uavGroup.position.set(uavCur.x, 9.5 + Math.sin(sec * 3.5) * 0.14, uavCur.z);
+        uavGroup.rotation.y = uavCur.yaw;
+        uavScanGroup.position.set(uavCur.x, 0, uavCur.z);
+        for (let i = 0; i < uavRotors.length; i += 1) {
+          uavRotors[i].rotation.z = sec * 28 * (i % 2 === 0 ? 1 : -1);
+        }
+      }
+
       // Pulse beacon in final overtime
       if (safeZoneBeacon && safeZoneBeacon.visible) {
         safeZoneBeacon.material.opacity = 0.38 + Math.sin(sec * 8) * 0.18;
@@ -1933,6 +2265,25 @@
           continue;
         }
         t.line.material.opacity = Math.max(0, t.life / t.maxLife);
+      }
+
+      // Animate expanding 3D radar & decoy sonar rings
+      for (let i = sonarPulses.length - 1; i >= 0; i -= 1) {
+        const sp = sonarPulses[i];
+        sp.elapsed += dt;
+        if (sp.elapsed < 0) continue;
+        sp.mesh.visible = true;
+        const t = sp.elapsed / sp.duration;
+        if (t >= 1) {
+          fxGroup.remove(sp.mesh);
+          sp.mesh.geometry?.dispose?.();
+          sp.mesh.material?.dispose?.();
+          sonarPulses.splice(i, 1);
+          continue;
+        }
+        const radius = 0.5 + (sp.maxR - 0.5) * t;
+        sp.mesh.scale.setScalar(radius);
+        sp.mesh.material.opacity = (1 - t) * 0.85;
       }
 
       // Camera behind pigeon (third-person) or exact eye-level (binoculars / sniper scope)

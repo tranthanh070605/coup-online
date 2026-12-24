@@ -27,6 +27,15 @@
     sniper: { id: 'sniper', name: 'Súng tỉa', icon: '🎯', desc: 'Zoom 3.2x • 2 HP hạ ngay • 2 viên' },
   };
 
+  const PA_ITEMS_META = {
+    shield: { id: 'shield', name: 'Khiên Lông Thép', icon: '🛡️', short: 'Khiên' },
+    whistle: { id: 'whistle', name: 'Còi Loạn Đàn', icon: '📢', short: 'Còi' },
+    smoke: { id: 'smoke', name: 'Bom Khói Lông', icon: '💨', short: 'Khói' },
+    turbo: { id: 'turbo', name: 'Hạt Tăng Lực', icon: '⚡', short: 'Tăng lực' },
+    decoy: { id: 'decoy', name: 'Bù Nhìn Gây Nhiễu', icon: '📡', short: 'Bù nhìn' },
+    radar: { id: 'radar', name: 'Xung Radar Mini', icon: '🔭', short: 'Radar' },
+  };
+
   const TURN_SPEED = 2.45;
   const MIN_PITCH = -0.75;
   const MAX_PITCH = 0.85;
@@ -36,6 +45,8 @@
   let lastState = null;
   let latestFrame = null;
   let cachedCrumbs = [];
+  let cachedCrates = [];
+  let lastKnownItem = null;
   let autoLandscapeAttempted = false;
   let portraitDismissed = false;
   let minimapBgCache = { mapId: null, size: 0, canvas: null };
@@ -48,6 +59,9 @@
     panic: '',
     lock: '',
     zone: '',
+    uav: '',
+    buffs: '',
+    item: '',
     timer: '',
   };
 
@@ -209,6 +223,7 @@
           moveZ,
           sprint: keys.sprint,
           fly: keys.fly,
+          turbo: Boolean(me.turboMs > 0),
         });
       }
     }
@@ -269,12 +284,39 @@
     if (!me || !me.alive) return;
     if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.playPeck();
     const res = await ctx.emitGameEvent('pa:eat', {});
+    if (res && res.ok && res.swappedItemId && PA_ITEMS_META[res.swappedItemId]) {
+      const meta = PA_ITEMS_META[res.swappedItemId];
+      if (window.PigeonAgentsAudio && window.PigeonAgentsAudio.playCratePickup) {
+        window.PigeonAgentsAudio.playCratePickup();
+      }
+      ctx.showToast(`🎒 Đã đổi sang ${meta.icon} ${meta.name}!`, false);
+      return;
+    }
     if (res && res.ok && res.ateCrumbId) {
       cachedCrumbs = cachedCrumbs.filter((c) => c[0] !== res.ateCrumbId);
       if (renderer3d && typeof renderer3d.removeCrumbImmediate === 'function') {
         renderer3d.removeCrumbImmediate(res.ateCrumbId);
       }
       if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.playCrumbEat();
+    }
+  }
+
+  async function useHeldItem() {
+    if (!ctx || !lastState || lastState.phase !== PA_PHASES.PLAYING) return;
+    const me = latestFrame && latestFrame.me;
+    if (!me || !me.alive || !me.item) return;
+    const meta = PA_ITEMS_META[me.item];
+    const res = await ctx.emitGameEvent('pa:useItem', {});
+    if (res && res.ok && meta) {
+      ctx.showToast(`${meta.icon} Đã dùng ${meta.name}!`, false);
+      if (window.PigeonAgentsAudio) {
+        if (res.usedItemId === 'smoke' && window.PigeonAgentsAudio.playSmoke) window.PigeonAgentsAudio.playSmoke();
+        else if (res.usedItemId === 'turbo' && window.PigeonAgentsAudio.playTurbo) window.PigeonAgentsAudio.playTurbo();
+        else if (res.usedItemId === 'radar' && window.PigeonAgentsAudio.playRadar) window.PigeonAgentsAudio.playRadar();
+        else if (res.usedItemId === 'whistle' && window.PigeonAgentsAudio.playPanic) window.PigeonAgentsAudio.playPanic();
+        else if (res.usedItemId === 'decoy' && window.PigeonAgentsAudio.playCratePickup) window.PigeonAgentsAudio.playCratePickup();
+        else if (res.usedItemId === 'shield' && window.PigeonAgentsAudio.playCratePickup) window.PigeonAgentsAudio.playCratePickup();
+      }
     }
   }
 
@@ -319,9 +361,26 @@
 
     const btnEat = qs('pa-btn-eat');
     if (btnEat) {
-      const near = Boolean(me && (me.nearCrumbId || me.nearMissionId));
+      const near = Boolean(me && (me.nearCrumbId || me.nearMissionId || (me.item && me.nearCrate)));
       btnEat.classList.toggle('ready', near);
       btnEat.classList.toggle('active', keys.eat);
+    }
+
+    const btnItem = qs('pa-btn-item');
+    if (btnItem) {
+      const itemId = me && me.alive ? me.item : null;
+      const meta = itemId ? PA_ITEMS_META[itemId] : null;
+      const key = itemId || '';
+      if (key !== lastHudCache.item) {
+        lastHudCache.item = key;
+        btnItem.classList.toggle('empty', !meta);
+        btnItem.classList.toggle('ready', Boolean(meta));
+        const icoEl = qs('pa-item-ico');
+        const lblEl = qs('pa-item-label');
+        if (icoEl) icoEl.textContent = meta ? meta.icon : '🎒';
+        if (lblEl) lblEl.textContent = meta ? meta.short : 'Trống';
+      }
+      btnItem.classList.toggle('hidden', !me || !me.alive);
     }
 
     const btnFire = qs('pa-btn-fire');
@@ -474,6 +533,62 @@
       mCtx.restore();
     }
 
+    // Active smoke clouds
+    if (Array.isArray(frame.smokes) && frame.smokes.length > 0) {
+      mCtx.fillStyle = 'rgba(203, 213, 225, 0.45)';
+      for (const s of frame.smokes) {
+        const rx = (s[4] / mapW) * size;
+        mCtx.beginPath();
+        mCtx.arc(toPxX(s[1]), toPxY(s[3]), Math.max(4, rx), 0, Math.PI * 2);
+        mCtx.fill();
+      }
+    }
+
+    // UAV flight path warning + live scanning circle
+    if (frame.uav) {
+      const u = frame.uav;
+      mCtx.save();
+      mCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      mCtx.lineWidth = 1.6;
+      if (typeof mCtx.setLineDash === 'function') mCtx.setLineDash([4, 3]);
+      mCtx.beginPath();
+      mCtx.moveTo(toPxX(u.sx), toPxY(u.sz));
+      mCtx.lineTo(toPxX(u.ex), toPxY(u.ez));
+      mCtx.stroke();
+      if (typeof mCtx.setLineDash === 'function') mCtx.setLineDash([]);
+
+      if (u.ph === 'sweep') {
+        const ux = toPxX(u.x);
+        const uy = toPxY(u.z);
+        const ur = Math.max(4, (u.r / mapW) * size);
+        mCtx.fillStyle = 'rgba(14, 165, 233, 0.24)';
+        mCtx.strokeStyle = 'rgba(125, 211, 252, 0.95)';
+        mCtx.lineWidth = 1.5;
+        mCtx.beginPath();
+        mCtx.arc(ux, uy, ur, 0, Math.PI * 2);
+        mCtx.fill();
+        mCtx.stroke();
+
+        // Drone center diamond
+        mCtx.fillStyle = '#38bdf8';
+        mCtx.beginPath();
+        mCtx.arc(ux, uy, 3.2, 0, Math.PI * 2);
+        mCtx.fill();
+      }
+      mCtx.restore();
+    }
+
+    // Mystery crates (purple dots with white rim)
+    for (const cr of cachedCrates) {
+      mCtx.fillStyle = '#c084fc';
+      mCtx.beginPath();
+      mCtx.arc(toPxX(cr[1]), toPxY(cr[3]), 3.1, 0, Math.PI * 2);
+      mCtx.fill();
+      mCtx.strokeStyle = '#ffffff';
+      mCtx.lineWidth = 0.9;
+      mCtx.stroke();
+    }
+
     // Small active breadcrumbs (from delta cache)
     mCtx.fillStyle = 'rgba(251, 191, 36, 0.85)';
     for (const c of cachedCrumbs) {
@@ -526,7 +641,41 @@
       }
     }
 
-    // Player self directional arrow + subtle FOV wedge (+ red warning halo if touching bo)
+    // Decoy fake red dots (look IDENTICAL to alerted enemies!)
+    if (Array.isArray(frame.decoys) && frame.decoys.length > 0) {
+      for (const d of frame.decoys) {
+        const dx = toPxX(d[0]);
+        const dy = toPxY(d[1]);
+        mCtx.strokeStyle = `rgba(255, 255, 255, ${0.45 + pulse * 0.5})`;
+        mCtx.lineWidth = 1.4;
+        mCtx.beginPath();
+        mCtx.arc(dx, dy, 4.4 + pulse * 2.2, 0, Math.PI * 2);
+        mCtx.stroke();
+        mCtx.fillStyle = '#ef4444';
+        mCtx.beginPath();
+        mCtx.arc(dx, dy, 3.5, 0, Math.PI * 2);
+        mCtx.fill();
+      }
+    }
+
+    // Private mini-radar hits (visible ONLY to radar owner)
+    if (Array.isArray(frame.radarHits) && frame.radarHits.length > 0) {
+      for (const rh of frame.radarHits) {
+        const hx = toPxX(rh[0]);
+        const hy = toPxY(rh[1]);
+        mCtx.strokeStyle = `rgba(52, 211, 153, ${0.5 + pulse * 0.5})`;
+        mCtx.lineWidth = 1.8;
+        mCtx.beginPath();
+        mCtx.arc(hx, hy, 5.2 + pulse * 3, 0, Math.PI * 2);
+        mCtx.stroke();
+        mCtx.fillStyle = '#fb7185';
+        mCtx.beginPath();
+        mCtx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+        mCtx.fill();
+      }
+    }
+
+    // Player self directional arrow + subtle FOV wedge (+ red warning halo if touching bo / scanned by UAV)
     if (myBirdData && frame.me && frame.me.alive) {
       const sx = toPxX(myBirdData.x);
       const sy = toPxY(myBirdData.z);
@@ -535,12 +684,35 @@
       const rx = -fz;
       const rz = fx;
 
-      if (myBirdData.al || frame.me.outsideZone) {
+      if (myBirdData.al || frame.me.outsideZone || frame.me.uavScanned) {
         mCtx.strokeStyle = `rgba(239, 68, 68, ${0.55 + pulse * 0.45})`;
         mCtx.lineWidth = 2;
         mCtx.beginPath();
         mCtx.arc(sx, sy, 7.5 + pulse * 2.5, 0, Math.PI * 2);
         mCtx.stroke();
+      }
+
+      // Live expanding emerald mini-radar sonar sweep on minimap when radar is active
+      if (frame.me.radarMs > 0) {
+        const rangePx = (14 / mapW) * size;
+        const wave = (Date.now() % 1100) / 1100;
+        mCtx.save();
+        mCtx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+        mCtx.lineWidth = 1.2;
+        if (typeof mCtx.setLineDash === 'function') mCtx.setLineDash([3, 3]);
+        mCtx.beginPath();
+        mCtx.arc(sx, sy, rangePx, 0, Math.PI * 2);
+        mCtx.stroke();
+        if (typeof mCtx.setLineDash === 'function') mCtx.setLineDash([]);
+
+        mCtx.fillStyle = `rgba(52, 211, 153, ${(1 - wave) * 0.16})`;
+        mCtx.strokeStyle = `rgba(52, 211, 153, ${(1 - wave) * 0.9})`;
+        mCtx.lineWidth = 1.6;
+        mCtx.beginPath();
+        mCtx.arc(sx, sy, Math.max(2, rangePx * wave), 0, Math.PI * 2);
+        mCtx.fill();
+        mCtx.stroke();
+        mCtx.restore();
       }
 
       // Subtle FOV wedge
@@ -689,6 +861,46 @@
         } else if (zoneKey === 'safe') {
           zoneBanner.textContent = '🌀 Bo an toàn đang thu hẹp — chạm bo sẽ lộ minimap!';
         }
+      }
+    }
+
+    // UAV radar warning banner
+    const uavBanner = qs('pa-uav-banner');
+    if (uavBanner) {
+      let uavKey = '';
+      if (me && me.alive && me.uavScanned) {
+        uavKey = 'scanned';
+      } else if (frame.uav && frame.uav.ph === 'warn') {
+        uavKey = 'warn';
+      } else if (frame.uav && frame.uav.ph === 'sweep') {
+        uavKey = 'sweep';
+      }
+      if (uavKey !== lastHudCache.uav) {
+        lastHudCache.uav = uavKey;
+        uavBanner.classList.toggle('hidden', !uavKey);
+        uavBanner.classList.toggle('danger', uavKey === 'scanned');
+        if (uavKey === 'scanned') {
+          uavBanner.textContent = '🛸 UAV ĐÃ QUÉT TRÚNG BẠN — LỘ VỊ TRÍ!';
+        } else if (uavKey === 'warn') {
+          uavBanner.textContent = '🛸 UAV chuẩn bị bay qua! Xem đường bay trên minimap';
+        } else if (uavKey === 'sweep') {
+          uavBanner.textContent = '🛸 UAV đang quét — núp dưới tán cây / cầu vượt / khói!';
+        }
+      }
+    }
+
+    // Active buff chips (Shield, Turbo, Jammer, Radar)
+    const buffsEl = qs('pa-buff-pills');
+    if (buffsEl && me) {
+      const chips = [];
+      if (me.shieldMs > 0) chips.push(`<span class="pa-buff-chip shield">🛡️ ${Math.ceil(me.shieldMs / 1000)}s</span>`);
+      if (me.turboMs > 0) chips.push(`<span class="pa-buff-chip turbo">⚡ ${Math.ceil(me.turboMs / 1000)}s</span>`);
+      if (me.jamMs > 0) chips.push(`<span class="pa-buff-chip jam">📡 ${Math.ceil(me.jamMs / 1000)}s</span>`);
+      if (me.radarMs > 0) chips.push(`<span class="pa-buff-chip radar">🔭 ${Math.ceil(me.radarMs / 1000)}s</span>`);
+      const buffsKey = chips.join('');
+      if (buffsKey !== lastHudCache.buffs) {
+        lastHudCache.buffs = buffsKey;
+        buffsEl.innerHTML = buffsKey;
       }
     }
 
@@ -851,6 +1063,10 @@
       fireWeapon();
     });
     qs('pa-btn-reload')?.addEventListener('click', () => reloadWeapon());
+    qs('pa-btn-item')?.addEventListener('click', () => {
+      if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
+      useHeldItem();
+    });
 
     qs('pa-btn-mute')?.addEventListener('click', () => {
       if (!window.PigeonAgentsAudio) return;
@@ -944,6 +1160,11 @@
       if (!b || !lastState || lastState.hostId !== lastState.myPlayerId) return;
       ctx.emitAck('lobby:updateConfig', { roundDurationSec: Number(b.dataset.padur) });
     });
+    qs('pa-cfg-extras')?.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-paextras]');
+      if (!b || !lastState || lastState.hostId !== lastState.myPlayerId) return;
+      ctx.emitAck('lobby:updateConfig', { enableExtras: b.dataset.paextras === '1' });
+    });
 
     // Keyboard controls for PC
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -966,6 +1187,7 @@
         else if (code === 'KeyQ' || code === 'Digit1') toggleDraw();
         else if (code === 'KeyF') toggleScope();
         else if (code === 'KeyR') reloadWeapon();
+        else if (code === 'KeyG') useHeldItem();
       });
 
       window.addEventListener('keyup', (e) => {
@@ -1061,6 +1283,11 @@
         b.classList.toggle('active', Number(b.dataset.padur) === Number(cfg.roundDurationSec));
         b.disabled = !isHost;
       });
+      const extrasOn = cfg.enableExtras !== false;
+      qs('pa-cfg-extras')?.querySelectorAll('button[data-paextras]').forEach((b) => {
+        b.classList.toggle('active', (b.dataset.paextras === '1') === extrasOn);
+        b.disabled = !isHost;
+      });
     },
 
     renderGame(state) {
@@ -1110,6 +1337,8 @@
         drawn = false;
         scoping = false;
         cachedCrumbs = [];
+        cachedCrates = [];
+        lastKnownItem = null;
         autoLandscapeAttempted = false;
         portraitDismissed = false;
         qs('pa-weapon-grid')?.querySelectorAll('button[data-weapon]').forEach((card) => {
@@ -1132,6 +1361,21 @@
       latestFrame = frame;
       if (Array.isArray(frame.crumbs)) {
         cachedCrumbs = frame.crumbs.map((c) => (Array.isArray(c) ? c : [c.id, c.x, c.y, c.z]));
+      }
+      if (Array.isArray(frame.crates)) {
+        cachedCrates = frame.crates.map((c) => (Array.isArray(c) ? c : [c.id, c.x, c.y, c.z]));
+      }
+      if (frame.me && frame.me.item !== lastKnownItem) {
+        if (frame.me.item && PA_ITEMS_META[frame.me.item] && lastKnownItem === null) {
+          const meta = PA_ITEMS_META[frame.me.item];
+          if (ctx && typeof ctx.showToast === 'function') {
+            ctx.showToast(`🎒 Nhặt được ${meta.icon} ${meta.name}! (Bấm G / 🎒 để dùng)`, false);
+          }
+          if (window.PigeonAgentsAudio && window.PigeonAgentsAudio.playCratePickup) {
+            window.PigeonAgentsAudio.playCratePickup();
+          }
+        }
+        lastKnownItem = frame.me.item || null;
       }
       if (!yawSynced && frame.me && frame.birds) {
         const myBird = frame.birds.find((b) => (Array.isArray(b) ? b[0] === frame.me.eid : b.id === frame.me.eid));
@@ -1190,9 +1434,12 @@
       portraitDismissed = false;
       latestFrame = null;
       cachedCrumbs = [];
-      lastHudCache = { alive: '', mode: '', hp: '', stamina: '', ammo: '', panic: '', lock: '', zone: '', timer: '' };
+      cachedCrates = [];
+      lastKnownItem = null;
+      lastHudCache = { alive: '', mode: '', hp: '', stamina: '', ammo: '', panic: '', lock: '', zone: '', uav: '', buffs: '', item: '', timer: '' };
       qs('pa-rotate-overlay')?.classList.add('hidden');
       qs('pa-zone-banner')?.classList.add('hidden');
+      qs('pa-uav-banner')?.classList.add('hidden');
       qs('view-pigeon-agents')?.classList.remove('zone-hit');
       if (renderer3d) renderer3d.unmount();
     },

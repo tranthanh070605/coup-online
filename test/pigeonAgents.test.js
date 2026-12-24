@@ -7,8 +7,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { PigeonAgentsGame } = require('../game/games/pigeonAgents');
-const { PA_PHASES, PA_MODES, PA_PHYSICS, PA_WEAPONS } = require('../game/pigeonAgents/rules');
-const { getMap, raycastWorld } = require('../game/pigeonAgents/maps');
+const { PA_PHASES, PA_MODES, PA_PHYSICS, PA_WEAPONS, PA_ITEM_IDS } = require('../game/pigeonAgents/rules');
+const { getMap, raycastWorld, isUnderOverheadCover, pickRandomCratePosition, isInsideSolidCollider } = require('../game/pigeonAgents/maps');
 const { createRoomManager } = require('../game/roomManager');
 const { createServerGuard } = require('../game/serverGuard');
 
@@ -58,6 +58,8 @@ function enterPlaying(game, room, weaponMap = {}) {
   room.phase = PA_PHASES.PLAYING;
   room.pa.timerEndsAt = now + (room.paConfig.roundDurationSec || 180) * 1000;
   room.pa.lastTickAt = now;
+  room.pa.nextCrateSpawnAt = now + PA_PHYSICS.CRATE_FIRST_SPAWN_MS;
+  room.pa.nextUavAt = now + PA_PHYSICS.UAV_FIRST_DELAY_MS;
 }
 
 test('city-pigeon.glb asset exists, has valid glTF binary header, and LICENSE.txt exists', () => {
@@ -562,7 +564,7 @@ test('frontend plugin contract in Node VM', () => {
   assert.equal(typeof s3.label, 'string');
 
   // Render lifecycle calls
-  plugin.renderLobby({ hostId: 'p1', myPlayerId: 'p1', paConfig: { mode: 'mission', mapId: 'park', npcCount: 28, roundDurationSec: 180 } }, true);
+  plugin.renderLobby({ hostId: 'p1', myPlayerId: 'p1', paConfig: { mode: 'mission', mapId: 'park', npcCount: 28, roundDurationSec: 180, enableExtras: true } }, true);
   plugin.renderGame({ phase: 'PA_LOADOUT', hostId: 'p1', myPlayerId: 'p1', pa: { mapId: 'park', myWeaponId: 'pistol' } });
   plugin.onRealtimeFrame({
     mode: 'elimination',
@@ -571,13 +573,186 @@ test('frontend plugin contract in Node VM', () => {
     aliveCount: 2,
     totalPlayers: 2,
     safeZone: { x: 3, z: -2, radius: 6.5, active: true, overtime: false },
+    uav: { ph: 'sweep', x: 0, z: 0, sx: -20, sz: 0, ex: 20, ez: 0, yaw: 1.57, r: 8.5 },
+    crates: [['ct_1', 5, 0, 5]],
+    smokes: [['sm_1', -5, 0, -5, 5]],
+    decoys: [[12, 12]],
+    radarHits: [[-8, 6]],
     birds: [['b0', 3, 0, -2, 0, 0, 0, 0, 0], ['b1', 15, 0, 15, 0, 0, 0, 0, 2]],
     crumbs: [],
-    me: { eid: 'b0', alive: true, hp: 2, maxHp: 2, stamina: 100, maxStamina: 100, weaponId: 'pistol', ammo: 6, maxAmmo: 6, missionSpots: [], completedMissions: 0, outsideZone: false },
+    me: { eid: 'b0', alive: true, hp: 2, maxHp: 2, stamina: 100, maxStamina: 100, weaponId: 'pistol', ammo: 6, maxAmmo: 6, missionSpots: [], completedMissions: 0, outsideZone: false, item: 'shield', shieldMs: 25000 },
     fx: [],
   });
   plugin.updateTimers({ timerEndsAt: Date.now() + 60000, phase: 'PA_PLAYING', pa: { mode: 'elimination' } }, 0);
   plugin.updateTimers({ timerEndsAt: Date.now() - 5000, phase: 'PA_PLAYING', pa: { mode: 'elimination' } }, 0);
   assert.equal(elements.get('pa-hud-timer').textContent, '🔴 BO CUỐI');
+  assert.equal(elements.get('pa-item-ico').textContent, '🛡️');
   plugin.onLeaveView();
+});
+
+test('enableExtras toggle, UAV sweep lifecycle, overhead cover, and pause during final 45s safe zone', () => {
+  // Default enableExtras is true and host can turn it off
+  const { game: gOff, room: rOff } = createHarness(2, { enableExtras: false });
+  assert.equal(rOff.paConfig.enableExtras, false);
+  enterPlaying(gOff, rOff);
+  const t0 = Date.now();
+  gOff.engine.updateCratesAndEffects(rOff, t0 + 30_000);
+  gOff.engine.updateUav(rOff, 0.1, t0 + 30_000);
+  assert.equal(rOff.pa.crates.length, 0);
+  assert.equal(rOff.pa.uav, null);
+  gOff.destroyRoom(rOff);
+
+  // Overhead cover checks on all 3 maps
+  assert.equal(isUnderOverheadCover(getMap('park'), -16, 0, -16), true, 'Park tree canopy should cover UAV');
+  assert.equal(isUnderOverheadCover(getMap('station'), -3.5, 0.9, 0), true, 'Station overpass should cover UAV');
+  assert.equal(isUnderOverheadCover(getMap('rooftop'), 0, 0, 6.5), true, 'Rooftop bridge-mid underside should cover UAV');
+  assert.equal(isUnderOverheadCover(getMap('park'), 0, 0, -11), false, 'Open plaza is exposed');
+
+  // UAV lifecycle: warn -> sweep -> reveals exposed player + 2.5s linger; cover blocks scan
+  const { game, room } = createHarness(3, { mode: PA_MODES.ELIMINATION, mapId: 'park', enableExtras: true });
+  enterPlaying(game, room);
+  const { p1, p2 } = room.pa.agents;
+  const now = Date.now();
+  room.pa.nextUavAt = now;
+  game.engine.updateUav(room, 0.05, now);
+  assert.ok(room.pa.uav && room.pa.uav.phase === 'warn');
+
+  // Move to sweep phase centered right over p1 (exposed) and p2 (under tree canopy)
+  room.pa.uav.phase = 'sweep';
+  room.pa.uav.sx = -11;
+  room.pa.uav.sz = -11;
+  room.pa.uav.x = -11;
+  room.pa.uav.z = -11;
+  room.pa.uav.traveled = 0;
+  room.pa.uav.totalDist = 40;
+  room.pa.uav.r = 9.0;
+  p1.x = -11; p1.y = 0; p1.z = -11; // exposed
+  p2.x = -16; p2.y = 0; p2.z = -16; // under tree canopy (dist ~7.07 <= 9.0!)
+  game.engine.stepSimulation(room, 0.05, now + 3000);
+  assert.equal(p1.alert, true, 'Exposed player under UAV must be revealed');
+  assert.equal(p2.alert, false, 'Player under tree canopy must evade UAV');
+
+  // Linger persists for 2.5s after UAV moves away
+  room.pa.uav = null;
+  room.pa.nextUavAt = now + 999999;
+  game.engine.stepSimulation(room, 0.05, now + 4000);
+  assert.equal(p1.alert, true, 'UAV linger must keep player revealed within 2.5s');
+  game.engine.stepSimulation(room, 0.05, now + 6000);
+  assert.equal(p1.alert, false, 'UAV alert must expire after 2.5s linger');
+
+  // UAV pauses spawning new sweeps when final 45s safe zone is active
+  room.pa.uav = null;
+  room.pa.safeZone = { x: 0, z: 0, radius: 15, active: true };
+  room.pa.nextUavAt = now + 6000;
+  game.engine.updateUav(room, 0.05, now + 6100);
+  assert.equal(room.pa.uav, null, 'UAV must NOT start new sweep during final 45s safe zone');
+
+  game.destroyRoom(room);
+});
+
+test('mystery crates & all 6 tactical spy items (shield, whistle, smoke, turbo, decoy, radar) + anti-cheat', () => {
+  const { game, room } = createHarness(3, { mode: PA_MODES.ELIMINATION, mapId: 'park', enableExtras: true, npcCount: 20 });
+  enterPlaying(game, room, { p1: 'sniper', p2: 'pistol', p3: 'pistol' });
+  const { p1, p2, p3 } = room.pa.agents;
+  const now = Date.now();
+
+  // Spawn initial crates after 10s
+  game.engine.updateCratesAndEffects(room, now + PA_PHYSICS.CRATE_FIRST_SPAWN_MS);
+  assert.equal(room.pa.crates.length, 2);
+
+  // Auto-pickup when empty
+  const cr0 = room.pa.crates[0];
+  p1.x = cr0.x; p1.y = cr0.y; p1.z = cr0.z;
+  game.engine.stepSimulation(room, 0.05, now + PA_PHYSICS.CRATE_FIRST_SPAWN_MS + 50);
+  assert.ok(PA_ITEM_IDS.includes(p1.itemId), 'Walking over crate with empty slot must auto-pickup');
+  assert.equal(room.pa.crates.length, 1);
+
+  // Swap item using pa:eat when already holding one
+  const prevItem = p1.itemId;
+  const cr1 = room.pa.crates[0];
+  p1.x = cr1.x; p1.y = cr1.y; p1.z = cr1.z;
+  const swapRes = game.handleEvent(room, 'p1', 'pa:eat', {});
+  assert.equal(swapRes.ok, true);
+  assert.ok(PA_ITEM_IDS.includes(swapRes.swappedItemId));
+  assert.notEqual(swapRes.swappedItemId, prevItem);
+
+  // 1) SHIELD blocks 2-HP sniper shot with 0 damage and breaks
+  p2.itemId = 'shield';
+  assert.equal(game.engine.handleUseItem(room, 'p2', now).ok, true);
+  // Anti-cheat: birds[] MUST NOT leak itemId or shield state
+  const birdsSnap = game.engine.buildRealtimeSnapshot(room, 'p1');
+  assert.equal(JSON.stringify(birdsSnap.birds).includes('shield'), false);
+
+  room.pa.npcs.forEach((n) => { n.x = -19; n.z = 19; });
+  p1.drawn = true;
+  p1.x = 10.2; p1.y = 0; p1.z = -6;
+  p2.x = 10.2; p2.y = 0; p2.z = 4;
+  p3.x = -18; p3.y = 0; p3.z = -18;
+  const blockedShot = game.engine.handleShoot(room, 'p1', { yaw: 0, pitch: 0 }, now + 100);
+  assert.equal(blockedShot.blockedByShield, true);
+  assert.equal(p2.hp, PA_PHYSICS.MAX_HP, 'Shield must absorb full 2-HP sniper shot');
+  assert.equal(p2.shieldUntil, 0, 'Shield must break after blocking 1 shot');
+
+  // 2) WHISTLE triggers NPC flock panic WITHOUT locking shooter gun
+  p1.itemId = 'whistle';
+  p1.gunLockedUntil = 0;
+  assert.equal(game.engine.handleUseItem(room, 'p1', now + 200).ok, true);
+  assert.ok(room.pa.panicUntil > now + 3500);
+  assert.equal(p1.gunLockedUntil, 0, 'Whistle must NOT lock gun');
+
+  // 3) SMOKE conceals player from Safe Zone & UAV
+  p2.itemId = 'smoke';
+  p2.x = 18; p2.z = 18;
+  room.pa.timerEndsAt = now + 5000;
+  room.pa.safeZoneCenter = { x: 0, z: 0 };
+  assert.equal(game.engine.handleUseItem(room, 'p2', now + 300).ok, true);
+  assert.equal(room.pa.smokes.length, 1);
+  p2.uavAlertUntil = now + 5000;
+  game.engine.stepSimulation(room, 0.05, now + 350);
+  assert.equal(p2.alert, false, 'Standing inside smoke must hide from Safe Zone & UAV');
+  assert.equal(p2.outsideZone, false);
+
+  // 4) TURBO refills stamina to 100 & prevents flight stamina drain
+  p1.stamina = 15;
+  p1.itemId = 'turbo';
+  assert.equal(game.engine.handleUseItem(room, 'p1', now + 400).ok, true);
+  assert.equal(p1.stamina, PA_PHYSICS.MAX_STAMINA);
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { fly: true, moveZ: 1 } });
+  game.engine.stepSimulation(room, 0.05, now + 500);
+  assert.equal(p1.stamina, PA_PHYSICS.MAX_STAMINA, 'Turbo must prevent stamina drain while flying');
+
+  // 5) DECOY creates fake red dot & grants UAV immunity
+  p3.itemId = 'decoy';
+  p3.uavAlertUntil = now + 5000;
+  assert.equal(game.engine.handleUseItem(room, 'p3', now + 600).ok, true);
+  assert.equal(room.pa.decoys.length, 1);
+  assert.equal(p3.uavAlertUntil, 0);
+  assert.ok(p3.jamUntil > now + 9000);
+
+  // 6) RADAR returns nearest opponent ONLY to owner (private!)
+  p1.x = 0; p1.z = -10;
+  p3.x = 4; p3.z = -10; // 4m away, within 14m radar radius
+  p1.itemId = 'radar';
+  assert.equal(game.engine.handleUseItem(room, 'p1', now + 700).ok, true);
+  const p1Snap = game.engine.buildRealtimeSnapshot(room, 'p1');
+  const p3Snap = game.engine.buildRealtimeSnapshot(room, 'p3');
+  assert.ok(Array.isArray(p1Snap.radarHits) && p1Snap.radarHits.length === 1);
+  assert.equal(p1Snap.radarHits[0][0], 4);
+  assert.equal(p3Snap.radarHits, undefined, 'Radar hits must be strictly private to radar owner');
+
+  game.destroyRoom(room);
+});
+
+test('pickRandomCratePosition never spawns buried inside solid colliders across all 3 maps', () => {
+  for (const mapId of ['park', 'rooftop', 'station']) {
+    const map = getMap(mapId);
+    for (let i = 0; i < 200; i += 1) {
+      const pos = pickRandomCratePosition(map);
+      assert.equal(
+        isInsideSolidCollider(map, pos.x, pos.y, pos.z, 0.35),
+        false,
+        `Crate on ${mapId} clipped into collider at (${pos.x}, ${pos.y}, ${pos.z})`,
+      );
+    }
+  }
 });

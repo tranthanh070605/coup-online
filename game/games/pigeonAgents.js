@@ -13,7 +13,7 @@ class PigeonAgentsGame extends BaseGame {
       minPlayers: PA_PHYSICS.MIN_PLAYERS,
       maxPlayers: PA_PHYSICS.MAX_PLAYERS,
       description: 'Điệp viên bồ câu 3D trà trộn vào đàn chim AI, ăn bánh vụn hồi thể lực bay và hạ đối thủ.',
-      events: ['pa:pickWeapon', 'pa:shoot', 'pa:eat', 'pa:reload', 'pa:chat', 'pa:hostEndGame'],
+      events: ['pa:pickWeapon', 'pa:shoot', 'pa:eat', 'pa:useItem', 'pa:reload', 'pa:chat', 'pa:hostEndGame'],
     });
     this.engine = createPigeonAgentsEngine(onStateChange, timersOverride, onRealtimeTick);
   }

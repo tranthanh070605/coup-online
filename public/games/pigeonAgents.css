@@ -212,6 +212,81 @@
   color: #fecaca;
   animation: none;
 }
+.pa-banner.uav {
+  background: rgba(14, 116, 144, 0.9);
+  border: 1px solid rgba(103, 232, 249, 0.65);
+  top: 86px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+.pa-banner.uav.danger {
+  background: linear-gradient(90deg, rgba(185, 28, 28, 0.94), rgba(14, 116, 144, 0.94));
+  border-color: #fef08a;
+  animation: paPulse 0.6s infinite alternate;
+}
+
+.pa-buff-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+}
+.pa-buff-chip {
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(103, 232, 249, 0.55);
+  color: #e0f2fe;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.pa-buff-chip.shield { border-color: #38bdf8; color: #bae6fd; }
+.pa-buff-chip.turbo { border-color: #facc15; color: #fef08a; }
+.pa-buff-chip.jam { border-color: #c084fc; color: #e9d5ff; }
+.pa-buff-chip.radar { border-color: #34d399; color: #a7f3d0; }
+
+.pa-item-btn {
+  position: absolute;
+  right: 14px;
+  bottom: 156px;
+  z-index: 50;
+  min-width: 112px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(5px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  touch-action: none;
+}
+.pa-item-btn .ico {
+  font-size: 18px;
+}
+.pa-item-btn.empty {
+  opacity: 0.68;
+}
+.pa-item-btn.ready {
+  opacity: 1;
+  background: linear-gradient(135deg, rgba(109, 40, 217, 0.92), rgba(14, 116, 144, 0.92));
+  border-color: #e9d5ff;
+  color: #fff;
+  box-shadow: 0 0 16px rgba(192, 132, 252, 0.6);
+  animation: paBtnWarn 0.7s infinite alternate;
+}
+.pa-item-btn:active {
+  transform: scale(0.94);
+}
 
 /* Mobile Portrait Rotate Prompt */
 .pa-rotate-overlay {
@@ -615,6 +690,14 @@
     gap: 6px;
     right: 10px;
     bottom: 10px;
+  }
+  .pa-item-btn {
+    right: 10px;
+    bottom: 132px;
+    min-width: 98px;
+    height: 38px;
+    font-size: 11px;
+    padding: 0 10px;
   }
   .pa-skill-btn {
     height: 54px;

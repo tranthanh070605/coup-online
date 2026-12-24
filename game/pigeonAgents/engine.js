@@ -5,12 +5,14 @@ const {
   PA_MODES,
   PA_WEAPONS,
   PA_WEAPON_IDS,
+  PA_ITEMS,
+  PA_ITEM_IDS,
   PA_PHYSICS,
   PA_DEFAULT_CONFIG,
   sanitizeConfig,
   getWeapon,
 } = require('./rules');
-const { getMap, getGroundHeightAt, resolveMovement, raycastWorld, raySphereHit, pickRandomCrumbPosition } = require('./maps');
+const { getMap, getGroundHeightAt, resolveMovement, raycastWorld, raySphereHit, pickRandomCrumbPosition, pickRandomCratePosition, isUnderOverheadCover } = require('./maps');
 const { createNpcFlock, tickNpc } = require('./ai');
 
 function shuffle(arr) {
@@ -175,6 +177,44 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
   }
 
   let nextCrumbSeq = 1;
+  let nextCrateSeq = 1;
+  let nextEffectSeq = 1;
+
+  function pickRandomItemId(excludeId = null) {
+    const pool = excludeId ? PA_ITEM_IDS.filter((id) => id !== excludeId) : PA_ITEM_IDS;
+    const arr = pool.length > 0 ? pool : PA_ITEM_IDS;
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function createRandomUavSweep(map, now) {
+    const anchorX = (Math.random() * 2 - 1) * (map.width * 0.28);
+    const anchorZ = (Math.random() * 2 - 1) * (map.depth * 0.28);
+    const angle = Math.random() * Math.PI * 2;
+    const dirX = Math.sin(angle);
+    const dirZ = Math.cos(angle);
+    const halfSpan = Math.hypot(map.width, map.depth) * 0.55;
+    const sx = anchorX - dirX * halfSpan;
+    const sz = anchorZ - dirZ * halfSpan;
+    const ex = anchorX + dirX * halfSpan;
+    const ez = anchorZ + dirZ * halfSpan;
+    return {
+      id: `uav_${nextEffectSeq += 1}`,
+      phase: 'warn',
+      warnEndsAt: now + PA_PHYSICS.UAV_WARN_MS,
+      sx: round2(sx),
+      sz: round2(sz),
+      ex: round2(ex),
+      ez: round2(ez),
+      x: round2(sx),
+      z: round2(sz),
+      dirX,
+      dirZ,
+      totalDist: Math.hypot(ex - sx, ez - sz),
+      traveled: 0,
+      yaw: round2(Math.atan2(dirX, dirZ)),
+      r: PA_PHYSICS.UAV_RADIUS,
+    };
+  }
 
   function createCrumbs(map) {
     const spots = shuffle(map.crumbSpots);
@@ -262,11 +302,20 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
         eatTargetId: null,
         nearCrumbId: null,
         nearMissionId: null,
+        nearCrateId: null,
+        itemId: null,
+        shieldUntil: 0,
+        turboUntil: 0,
+        jamUntil: 0,
+        radarUntil: 0,
+        uavAlertUntil: 0,
         outsideZoneSince: 0,
+        outsideZone: false,
         alert: false,
         missionSpots,
         completedMissions: 0,
         lastSentCrumbsVersion: -1,
+        lastSentCratesVersion: -1,
         kills: prev ? prev.kills : 0,
         npcHits: prev ? prev.npcHits : 0,
         score: prev ? prev.score : 0,
@@ -323,6 +372,15 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     pa.crumbs = createCrumbs(map);
     pa.crumbsVersion = 1;
     pa.nextCrumbDropAt = Date.now() + PA_PHYSICS.CRUMB_DROP_INTERVAL_MS;
+    pa.enableExtras = cfg.enableExtras !== false;
+    pa.crates = [];
+    pa.cratesVersion = 1;
+    pa.cratesInitialDropped = false;
+    pa.nextCrateSpawnAt = 0;
+    pa.uav = null;
+    pa.nextUavAt = 0;
+    pa.smokes = [];
+    pa.decoys = [];
     pa.panicUntil = 0;
     pa.safeZone = null;
     pa.safeZoneCenter = pickRandomSafeZoneCenter(map);
@@ -389,6 +447,8 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     room.phase = PA_PHASES.PLAYING;
     room.pa.timerEndsAt = now + cfg.roundDurationSec * 1000;
     room.pa.lastTickAt = now;
+    room.pa.nextCrateSpawnAt = now + PA_PHYSICS.CRATE_FIRST_SPAWN_MS;
+    room.pa.nextUavAt = now + PA_PHYSICS.UAV_FIRST_DELAY_MS;
     pushLog(room, `Hiệp ${room.pa.round}/${room.pa.totalRounds} bắt đầu! Hãy hòa mình vào đàn bồ câu.`);
     onStateChange(room);
     startRealtimeLoop(room);
@@ -624,6 +684,69 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     };
   }
 
+  function updateCratesAndEffects(room, now) {
+    const pa = room.pa;
+    pa.smokes = (pa.smokes || []).filter((s) => s.expiresAt > now);
+    pa.decoys = (pa.decoys || []).filter((d) => d.expiresAt > now);
+    if (!pa.enableExtras) return;
+
+    if (pa.nextCrateSpawnAt && now >= pa.nextCrateSpawnAt) {
+      let added = false;
+      const desired = !pa.cratesInitialDropped ? 2 : 1;
+      if (!pa.cratesInitialDropped) pa.cratesInitialDropped = true;
+      for (let i = 0; i < desired; i += 1) {
+        if (pa.crates.length >= PA_PHYSICS.CRATE_MAX_ACTIVE) break;
+        const pos = pickRandomCratePosition(pa.map);
+        pa.crates.push({
+          id: `ct_${nextCrateSeq += 1}`,
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+        });
+        added = true;
+      }
+      if (added) {
+        pa.cratesVersion = (pa.cratesVersion || 1) + 1;
+      }
+      pa.nextCrateSpawnAt = now + PA_PHYSICS.CRATE_SPAWN_INTERVAL_MS;
+    }
+  }
+
+  function updateUav(room, dt, now) {
+    const pa = room.pa;
+    if (!pa.enableExtras) {
+      pa.uav = null;
+      return;
+    }
+    if (pa.uav) {
+      if (pa.uav.phase === 'warn') {
+        if (now >= pa.uav.warnEndsAt) {
+          pa.uav.phase = 'sweep';
+        }
+      } else {
+        pa.uav.traveled += PA_PHYSICS.UAV_SPEED * dt;
+        pa.uav.x = round2(pa.uav.sx + pa.uav.dirX * pa.uav.traveled);
+        pa.uav.z = round2(pa.uav.sz + pa.uav.dirZ * pa.uav.traveled);
+        if (pa.uav.traveled >= pa.uav.totalDist) {
+          pa.uav = null;
+          const span = PA_PHYSICS.UAV_MAX_INTERVAL_MS - PA_PHYSICS.UAV_MIN_INTERVAL_MS;
+          pa.nextUavAt = now + PA_PHYSICS.UAV_MIN_INTERVAL_MS + Math.random() * span;
+        }
+      }
+      return;
+    }
+
+    // Pause spawning new UAV sweeps while final 45s safe zone is active in Elimination
+    if (pa.safeZone && pa.safeZone.active) {
+      return;
+    }
+    if (pa.nextUavAt && now >= pa.nextUavAt) {
+      pa.uav = createRandomUavSweep(pa.map, now);
+      pushFx(room, { type: 'uav_warn' });
+      pushLog(room, '🛸 UAV radar chuẩn bị quét ngang bản đồ! Xem đường bay trên minimap để né.');
+    }
+  }
+
   function stepPlayerAgent(room, agent, dt, now) {
     if (!agent.alive) return;
 
@@ -660,15 +783,16 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     const mag = Math.hypot(forward, strafe);
     const moving = mag > 0.08;
 
-    // Flight & Sprint stamina consumption (NO passive regen!)
-    const wantsFly = Boolean(inp.fly) && agent.stamina > 0.5;
+    // Flight & Sprint stamina consumption (NO passive regen; Turbo grants free speed & flight!)
+    const hasTurbo = Boolean(agent.turboUntil && now < agent.turboUntil);
+    const wantsFly = Boolean(inp.fly) && (hasTurbo || agent.stamina > 0.5);
     const isFlying = wantsFly;
-    if (isFlying) {
+    if (isFlying && !hasTurbo) {
       agent.stamina = Math.max(0, agent.stamina - PA_PHYSICS.STAMINA_FLY_DRAIN * dt);
     }
 
-    const wantsSprint = Boolean(inp.sprint) && moving && !isFlying && agent.stamina > 0.5 && !agent.scoping;
-    if (wantsSprint) {
+    const wantsSprint = Boolean(inp.sprint) && moving && !isFlying && (hasTurbo || agent.stamina > 0.5) && !agent.scoping;
+    if (wantsSprint && !hasTurbo) {
       agent.stamina = Math.max(0, agent.stamina - PA_PHYSICS.STAMINA_SPRINT_DRAIN * dt);
     }
 
@@ -681,6 +805,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       } else {
         speed = forward < -0.1 ? PA_PHYSICS.BACK_SPEED : PA_PHYSICS.WALK_SPEED;
       }
+      if (hasTurbo) speed *= PA_PHYSICS.TURBO_SPEED_MULT;
     }
 
     // Forward vector matches city-pigeon.glb (+Z at yaw=0)
@@ -723,6 +848,27 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       }
     }
     agent.nearMissionId = bestMission ? bestMission.id : null;
+
+    // Detect nearby mystery crate & auto-pickup if item slot is empty
+    let bestCrateIdx = -1;
+    let bestCrateDist = PA_PHYSICS.CRATE_SWAP_RADIUS;
+    for (let i = 0; i < (room.pa.crates || []).length; i += 1) {
+      const cr = room.pa.crates[i];
+      const d = dist3(agent.x, agent.y, agent.z, cr.x, cr.y, cr.z);
+      if (d <= bestCrateDist) {
+        bestCrateDist = d;
+        bestCrateIdx = i;
+      }
+    }
+    if (bestCrateIdx !== -1 && !agent.itemId && bestCrateDist <= PA_PHYSICS.CRATE_PICKUP_RADIUS) {
+      room.pa.crates.splice(bestCrateIdx, 1);
+      room.pa.cratesVersion = (room.pa.cratesVersion || 1) + 1;
+      agent.itemId = pickRandomItemId();
+      agent.nearCrateId = null;
+      pushFx(room, { type: 'crate_pickup', itemId: agent.itemId, forPlayerId: agent.playerId });
+    } else {
+      agent.nearCrateId = bestCrateIdx !== -1 ? room.pa.crates[bestCrateIdx].id : null;
+    }
 
     // Eating breadcrumb / completing golden mission
     const isEating = Boolean(inp.eat) && !isFlying && agent.grounded && speed <= 1.2;
@@ -780,23 +926,39 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       else agent.anim = 'idle';
     }
 
-    // Elimination mode safe-zone alert check (touching zone reveals immediately!)
-    const zone = room.pa.safeZone;
-    if (zone && zone.active) {
-      const distFromCenter = Math.hypot(agent.x - zone.x, agent.z - zone.z);
-      if (distFromCenter >= zone.radius) {
-        if (!agent.outsideZoneSince) agent.outsideZoneSince = now;
-        agent.alert = PA_PHYSICS.SAFE_ZONE_GRACE_MS <= 0
-          ? true
-          : now - agent.outsideZoneSince >= PA_PHYSICS.SAFE_ZONE_GRACE_MS;
-      } else {
-        agent.outsideZoneSince = 0;
-        agent.alert = false;
+    // Smoke cover, UAV radar sweep, Jammer immunity & Safe-zone alert check
+    const inSmoke = (room.pa.smokes || []).some(
+      (s) => Math.hypot(agent.x - s.x, agent.z - s.z) <= s.r,
+    );
+    const isJammed = Boolean(agent.jamUntil && now < agent.jamUntil);
+
+    if (inSmoke) {
+      agent.uavAlertUntil = 0;
+    } else if (room.pa.uav && room.pa.uav.phase === 'sweep' && !isJammed) {
+      const u = room.pa.uav;
+      if (
+        Math.hypot(agent.x - u.x, agent.z - u.z) <= u.r &&
+        !isUnderOverheadCover(room.pa.map, agent.x, agent.y, agent.z)
+      ) {
+        agent.uavAlertUntil = now + PA_PHYSICS.UAV_LINGER_MS;
       }
+    }
+
+    const zone = room.pa.safeZone;
+    const zoneHit = Boolean(zone && zone.active && Math.hypot(agent.x - zone.x, agent.z - zone.z) >= zone.radius);
+    if (zoneHit) {
+      if (!agent.outsideZoneSince) agent.outsideZoneSince = now;
     } else {
       agent.outsideZoneSince = 0;
-      agent.alert = false;
     }
+    const zoneRevealed = zoneHit && !inSmoke && (
+      PA_PHYSICS.SAFE_ZONE_GRACE_MS <= 0
+        ? true
+        : now - agent.outsideZoneSince >= PA_PHYSICS.SAFE_ZONE_GRACE_MS
+    );
+    const uavRevealed = Boolean(agent.uavAlertUntil && now < agent.uavAlertUntil && !inSmoke && !isJammed);
+    agent.outsideZone = zoneRevealed;
+    agent.alert = zoneRevealed || uavRevealed;
   }
 
   function stepSimulation(room, dt, now = Date.now()) {
@@ -805,6 +967,8 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
 
     updateCrumbs(room, now);
     updateSafeZone(room, now);
+    updateCratesAndEffects(room, now);
+    updateUav(room, dt, now);
 
     for (const agent of Object.values(room.pa.agents)) {
       stepPlayerAgent(room, agent, dt, now);
@@ -1009,11 +1173,19 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       }
     }
 
-    // Apply player agent hits
+    // Apply player agent hits (Shield blocks 1 incoming shot completely!)
     let eliminatedAny = false;
+    let blockedAny = false;
     for (const [targetId, dmg] of damageByPlayer.entries()) {
       const target = room.pa.agents[targetId];
       if (!target || !target.alive) continue;
+      if (target.shieldUntil && now < target.shieldUntil) {
+        target.shieldUntil = 0;
+        blockedAny = true;
+        pushFx(room, { type: 'shield_break', x: target.x, y: target.y + 0.35, z: target.z });
+        pushLog(room, '🛡️ Khiên Lông Thép của một điệp viên đã chặn đứng phát bắn!');
+        continue;
+      }
       target.hp = Math.max(0, target.hp - dmg);
       if (target.hp <= 0) {
         target.alive = false;
@@ -1050,7 +1222,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       pushFx(room, { type: 'flock_panic', durationMs: PA_PHYSICS.NPC_PANIC_MS });
       pushLog(room, '🕊️ Có điệp viên bắn nhầm bồ câu thường! Cả đàn hoảng loạn bay lên trong 4 giây — ai còn dưới đất sẽ lộ vị trí!');
       onStateChange(room);
-    } else if (eliminatedAny) {
+    } else if (eliminatedAny || blockedAny) {
       onStateChange(room);
     }
 
@@ -1061,6 +1233,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     return {
       ok: true,
       hitPlayer: damageByPlayer.size > 0,
+      blockedByShield: blockedAny,
       hitNpc: hitNpcs.size > 0,
       ammo: shooter.ammo,
       gunLockedUntil: shooter.gunLockedUntil,
@@ -1111,6 +1284,31 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     if (!agent.grounded && agent.flapping) {
       return { ok: false, error: 'Hãy đáp đất trước khi mổ bánh.' };
     }
+    // If holding an item and standing near a mystery crate, swap for a new random item!
+    if (agent.itemId && Array.isArray(room.pa.crates) && room.pa.crates.length > 0) {
+      let bestCrateIdx = -1;
+      let bestCrateDist = PA_PHYSICS.CRATE_SWAP_RADIUS;
+      for (let i = 0; i < room.pa.crates.length; i += 1) {
+        const cr = room.pa.crates[i];
+        const d = dist3(agent.x, agent.y, agent.z, cr.x, cr.y, cr.z);
+        if (d <= bestCrateDist) {
+          bestCrateDist = d;
+          bestCrateIdx = i;
+        }
+      }
+      if (bestCrateIdx !== -1) {
+        room.pa.crates.splice(bestCrateIdx, 1);
+        room.pa.cratesVersion = (room.pa.cratesVersion || 1) + 1;
+        agent.itemId = pickRandomItemId(agent.itemId);
+        agent.nearCrateId = null;
+        pushFx(room, { type: 'crate_pickup', itemId: agent.itemId, forPlayerId: agent.playerId });
+        if (typeof onRealtimeTick === 'function') {
+          onRealtimeTick(room, (viewerId) => buildRealtimeSnapshot(room, viewerId));
+        }
+        return { ok: true, swappedItemId: agent.itemId };
+      }
+    }
+
     agent.peckUntil = now + 450;
     agent.anim = 'peck';
 
@@ -1143,10 +1341,77 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     return { ok: true, ateCrumbId: null, stamina: Math.round(agent.stamina) };
   }
 
+  function handleUseItem(room, playerId, now = Date.now()) {
+    if (!room.pa || room.phase !== PA_PHASES.PLAYING) {
+      return { ok: false, error: 'Không trong trận đấu.' };
+    }
+    const agent = room.pa.agents[playerId];
+    if (!agent || !agent.alive) {
+      return { ok: false, error: 'Bạn đã bị loại.' };
+    }
+    const usedId = agent.itemId;
+    if (!usedId || !PA_ITEMS[usedId]) {
+      return { ok: false, error: 'Bạn chưa có vật phẩm nào.' };
+    }
+    agent.itemId = null;
+    const pa = room.pa;
+
+    if (usedId === 'shield') {
+      agent.shieldUntil = now + PA_PHYSICS.SHIELD_DURATION_MS;
+      pushFx(room, { type: 'shield_on', forPlayerId: playerId });
+    } else if (usedId === 'whistle') {
+      pa.panicUntil = now + PA_PHYSICS.NPC_PANIC_MS;
+      for (const npc of pa.npcs) {
+        if (npc.alive) {
+          npc.aiState = 'panic_fly';
+          npc.flapping = true;
+          npc.vy = PA_PHYSICS.FLY_ASCEND_VEL;
+          npc.grounded = false;
+        }
+      }
+      pushFx(room, { type: 'flock_panic', durationMs: PA_PHYSICS.NPC_PANIC_MS });
+      pushLog(room, '📢 Có điệp viên thổi Còi Loạn Đàn! Toàn đàn bồ câu bay lên 4 giây!');
+      onStateChange(room);
+    } else if (usedId === 'smoke') {
+      pa.smokes.push({
+        id: `sm_${nextEffectSeq += 1}`,
+        x: round2(agent.x),
+        y: round2(agent.y),
+        z: round2(agent.z),
+        r: PA_PHYSICS.SMOKE_RADIUS,
+        expiresAt: now + PA_PHYSICS.SMOKE_DURATION_MS,
+      });
+      pushFx(room, { type: 'smoke_deploy', x: agent.x, y: agent.y, z: agent.z });
+    } else if (usedId === 'turbo') {
+      agent.stamina = PA_PHYSICS.MAX_STAMINA;
+      agent.turboUntil = now + PA_PHYSICS.TURBO_DURATION_MS;
+      pushFx(room, { type: 'turbo_on', forPlayerId: playerId });
+    } else if (usedId === 'decoy') {
+      pa.decoys.push({
+        id: `dc_${nextEffectSeq += 1}`,
+        x: round2(agent.x),
+        z: round2(agent.z),
+        expiresAt: now + PA_PHYSICS.DECOY_DURATION_MS,
+      });
+      agent.jamUntil = now + PA_PHYSICS.DECOY_DURATION_MS;
+      agent.uavAlertUntil = 0;
+      pushFx(room, { type: 'decoy_deploy', x: agent.x, y: agent.y, z: agent.z, forPlayerId: playerId });
+    } else if (usedId === 'radar') {
+      agent.radarUntil = now + PA_PHYSICS.RADAR_DURATION_MS;
+      pushFx(room, { type: 'radar_pulse', x: agent.x, y: agent.y, z: agent.z, r: PA_PHYSICS.RADAR_RADIUS, forPlayerId: playerId });
+    }
+
+    if (typeof onRealtimeTick === 'function') {
+      onRealtimeTick(room, (viewerId) => buildRealtimeSnapshot(room, viewerId));
+    }
+    return { ok: true, usedItemId: usedId };
+  }
+
   function handleEvent(room, playerId, eventName, payload = {}) {
     if (eventName === 'pa:pickWeapon') return handlePickWeapon(room, playerId, payload);
     if (eventName === 'pa:shoot') return handleShoot(room, playerId, payload);
     if (eventName === 'pa:eat') return handleEat(room, playerId);
+    if (eventName === 'pa:useItem') return handleUseItem(room, playerId);
     if (eventName === 'pa:reload') return handleReload(room, playerId);
     if (eventName === 'pa:chat') return handleChat(room, playerId, payload);
     if (eventName === 'pa:hostEndGame') return handleHostEndGame(room, playerId);
@@ -1240,7 +1505,14 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
               : 0,
           nearCrumbId: meAgent.nearCrumbId,
           nearMissionId: meAgent.nearMissionId,
-          outsideZone: Boolean(meAgent.alert),
+          outsideZone: Boolean(meAgent.outsideZone),
+          item: meAgent.itemId || null,
+          ...(meAgent.nearCrateId ? { nearCrate: true } : {}),
+          ...(meAgent.shieldUntil > now ? { shieldMs: meAgent.shieldUntil - now } : {}),
+          ...(meAgent.turboUntil > now ? { turboMs: meAgent.turboUntil - now } : {}),
+          ...(meAgent.jamUntil > now ? { jamMs: meAgent.jamUntil - now } : {}),
+          ...(meAgent.radarUntil > now ? { radarMs: meAgent.radarUntil - now } : {}),
+          ...(meAgent.uavAlertUntil > now ? { uavScanned: true } : {}),
           completedMissions: meAgent.completedMissions,
           missionSpots: meAgent.missionSpots.map((m) => ({
             id: m.id,
@@ -1295,6 +1567,54 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       }
     }
 
+    const curCratesVer = pa.cratesVersion || 1;
+    if (!meAgent || meAgent.lastSentCratesVersion !== curCratesVer) {
+      snapshot.crates = (pa.crates || []).map((c) => [c.id, round2(c.x), round2(c.y), round2(c.z)]);
+      if (meAgent) {
+        meAgent.lastSentCratesVersion = curCratesVer;
+      }
+    }
+
+    if (pa.uav) {
+      snapshot.uav = {
+        ph: pa.uav.phase,
+        x: pa.uav.x,
+        z: pa.uav.z,
+        sx: pa.uav.sx,
+        sz: pa.uav.sz,
+        ex: pa.uav.ex,
+        ez: pa.uav.ez,
+        yaw: pa.uav.yaw,
+        r: pa.uav.r,
+      };
+    }
+
+    if (pa.smokes && pa.smokes.length > 0) {
+      snapshot.smokes = pa.smokes.map((s) => [s.id, s.x, s.y, s.z, s.r]);
+    }
+
+    if (pa.decoys && pa.decoys.length > 0) {
+      snapshot.decoys = pa.decoys.map((d) => [d.x, d.z]);
+    }
+
+    if (meAgent && meAgent.alive && meAgent.radarUntil > now) {
+      let nearest = null;
+      let nearestDist = PA_PHYSICS.RADAR_RADIUS;
+      for (const other of Object.values(pa.agents)) {
+        if (!other.alive || other.playerId === viewerPlayerId) continue;
+        const hiddenInSmoke = (pa.smokes || []).some(
+          (s) => Math.hypot(other.x - s.x, other.z - s.z) <= s.r,
+        );
+        if (hiddenInSmoke) continue;
+        const d = Math.hypot(other.x - meAgent.x, other.z - meAgent.z);
+        if (d <= nearestDist) {
+          nearestDist = d;
+          nearest = other;
+        }
+      }
+      snapshot.radarHits = nearest ? [[round2(nearest.x), round2(nearest.z)]] : [];
+    }
+
     return snapshot;
   }
 
@@ -1303,8 +1623,9 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     const pa = room.pa;
     const meAgent = pa ? pa.agents[viewerPlayerId] : null;
     if (meAgent) {
-      // Force full crumbs resync on next realtime frame after state push / reconnect
+      // Force full crumbs & crates resync on next realtime frame after state push / reconnect
       meAgent.lastSentCrumbsVersion = -1;
+      meAgent.lastSentCratesVersion = -1;
     }
     return {
       gameType: 'pigeon-agents',
@@ -1367,7 +1688,10 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     handleRealtimeInput,
     handleShoot,
     handleEat,
+    handleUseItem,
     updateCrumbs,
+    updateUav,
+    updateCratesAndEffects,
     stepSimulation,
     buildRealtimeSnapshot,
     sanitizeLobbyConfig,

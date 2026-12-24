@@ -661,6 +661,14 @@
               <button type="button" class="seg-btn" data-padur="240">4 phút</button>
             </div>
           </div>
+
+          <div class="config-block">
+            <div class="config-label"><span>UAV &amp; Vật phẩm đột biến</span></div>
+            <div class="seg-group" id="pa-cfg-extras">
+              <button type="button" class="seg-btn" data-paextras="1">🛸 Bật (Khuyên dùng)</button>
+              <button type="button" class="seg-btn" data-paextras="0">🎯 Tắt (Thuần kỹ năng)</button>
+            </div>
+          </div>
         </div>
 
         <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" disabled>
@@ -1456,7 +1464,7 @@
         <span id="pa-hud-timer" class="pa-pill timer">3:00</span>
       </div>
       <div class="pa-hud-group">
-        <span class="pa-pc-hint">WASD • Space Bay • E Ăn • Q Súng • F Nhòm • R Nạp</span>
+        <span class="pa-pc-hint">WASD • Space Bay • E Ăn/Đổi • G Dùng đồ • Q Súng • F Nhòm • R Nạp</span>
         <button type="button" id="pa-btn-mute" class="pa-icon-btn" title="Âm thanh">🔊</button>
         <button type="button" id="pa-btn-fullscreen" class="pa-icon-btn" title="Toàn màn hình">⛶</button>
         <button type="button" id="pa-btn-end-game" class="pa-icon-btn hidden" title="Kết thúc ván">⏹</button>
@@ -1467,6 +1475,7 @@
 
     <div id="pa-panic-banner" class="pa-banner panic hidden">🕊️ ĐÀN BỒ CÂU HOẢNG LOẠN — BAY LÊN NGAY!</div>
     <div id="pa-zone-banner" class="pa-banner zone hidden">⚠️ CHẠM BO — VỊ TRÍ CỦA BẠN ĐANG LỘ TRÊN MINIMAP!</div>
+    <div id="pa-uav-banner" class="pa-banner uav hidden">🛸 UAV chuẩn bị bay qua!</div>
     <div id="pa-lock-banner" class="pa-banner lock hidden">🔒 Khóa súng 5.0s</div>
 
     <div id="pa-eat-bar" class="pa-eat-bar hidden">
@@ -1478,6 +1487,7 @@
     </div>
 
     <div class="pa-bottom-center">
+      <div id="pa-buff-pills" class="pa-buff-pills"></div>
       <div class="pa-stamina-wrap">
         <span class="pa-stamina-label">🪶 <span id="pa-stamina-text">100</span></span>
         <div class="pa-stamina-track">
@@ -1486,6 +1496,11 @@
       </div>
       <div id="pa-ammo-pill" class="pa-ammo-pill">🔫 6/6 (Cất)</div>
     </div>
+
+    <button type="button" id="pa-btn-item" class="pa-item-btn empty" title="Dùng vật phẩm (G)">
+      <span class="ico" id="pa-item-ico">🎒</span>
+      <span id="pa-item-label">Trống</span>
+    </button>
 
     <div id="pa-skills" class="pa-skills" aria-label="Ô kỹ năng">
       <button type="button" id="pa-btn-scope" class="pa-skill-btn">

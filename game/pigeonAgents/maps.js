@@ -138,7 +138,7 @@ function createRooftopMap() {
     // Wooden bridges connecting decks
     makeBox('bridge-w', 'bridge', -7.2, -5.5, 3.4, 2.6, 1.35, 0, true, { kind: 'wood_bridge' }),
     makeBox('bridge-e', 'bridge', 7.2, -5.5, 3.4, 2.6, 1.35, 0, true, { kind: 'wood_bridge' }),
-    makeBox('bridge-mid', 'bridge', 0, 6.5, 16.5, 2.8, 1.35, 0, true, { kind: 'wood_bridge' }),
+    makeBox('bridge-mid', 'bridge', 0, 6.5, 16.5, 2.8, 0.2, 1.15, true, { kind: 'wood_bridge' }),
 
     // AC units & vents (perchable!)
     makeBox('ac-w1', 'ac', -16, -7, 3.2, 2.2, 1.45, 1.35, true, { kind: 'ac_unit' }),
@@ -476,19 +476,107 @@ function raySphereHit(origin, dir, center, radius, maxDist) {
   return null;
 }
 
-function pickRandomCrumbPosition(map) {
-  const perchables = map.colliders.filter((c) => c.perchable);
-  if (perchables.length > 0 && Math.random() < 0.25) {
-    const p = perchables[Math.floor(Math.random() * perchables.length)];
-    const padX = Math.min(0.4, p.w * 0.2);
-    const padZ = Math.min(0.4, p.d * 0.2);
-    const x = p.x + (Math.random() - 0.5) * Math.max(0.2, p.w - padX * 2);
-    const z = p.z + (Math.random() - 0.5) * Math.max(0.2, p.d - padZ * 2);
+function isInsideSolidCollider(map, x, y, z, pad = 0.45) {
+  for (const c of map.colliders || []) {
+    if (
+      x >= c.x - c.w / 2 - pad &&
+      x <= c.x + c.w / 2 + pad &&
+      z >= c.z - c.d / 2 - pad &&
+      z <= c.z + c.d / 2 + pad &&
+      y >= c.baseY - 0.05 &&
+      y < c.baseY + c.h - 0.02
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const CRATE_AVOID_TYPES = new Set([
+  'fountain_rim',
+  'fountain_pedestal',
+  'planter',
+  'bench',
+  'skylight',
+  'water_tower',
+  'ac',
+  'vent',
+  'step',
+]);
+
+function pickRandomCratePosition(map) {
+  const hw = map.width / 2 - 2.4;
+  const hd = map.depth / 2 - 2.4;
+
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const x = (Math.random() * 2 - 1) * hw;
+    const z = (Math.random() * 2 - 1) * hd;
+    let rejected = false;
+    let supportY = 0;
+
+    for (const c of map.colliders || []) {
+      const halfW = c.w / 2;
+      const halfD = c.d / 2;
+      const dx = Math.abs(x - c.x);
+      const dz = Math.abs(z - c.z);
+
+      if (!c.perchable || CRATE_AVOID_TYPES.has(c.type)) {
+        if (dx <= halfW + 0.7 && dz <= halfD + 0.7) {
+          rejected = true;
+          break;
+        }
+        continue;
+      }
+
+      // Perchable flat surface (deck, platform, kiosk, train, bridge, crate)
+      const innerOk = dx <= Math.max(0, halfW - 0.45) && dz <= Math.max(0, halfD - 0.45);
+      const outerPad = dx <= halfW + 0.65 && dz <= halfD + 0.65;
+      if (innerOk) {
+        const topY = c.baseY + c.h;
+        if (topY > supportY) supportY = topY;
+      } else if (outerPad) {
+        // Avoid spawning right on the edge/lip where the crate can clip into a wall
+        rejected = true;
+        break;
+      }
+    }
+
+    if (rejected) continue;
+    if (isInsideSolidCollider(map, x, supportY, z, 0.42)) continue;
+
     return {
       x: Number(x.toFixed(2)),
-      y: Number((p.baseY + p.h).toFixed(2)),
+      y: Number(supportY.toFixed(2)),
       z: Number(z.toFixed(2)),
     };
+  }
+
+  const spawns = map.spawnPoints || [];
+  const sp = spawns.length > 0 ? spawns[Math.floor(Math.random() * spawns.length)] : { x: 0, y: 0, z: 0 };
+  const safeY = getGroundHeightAt(map, sp.x, sp.z, map.maxHeight);
+  return {
+    x: Number(sp.x.toFixed(2)),
+    y: Number(safeY.toFixed(2)),
+    z: Number(sp.z.toFixed(2)),
+  };
+}
+
+function pickRandomCrumbPosition(map) {
+  const perchables = map.colliders.filter((c) => c.perchable && c.type !== 'fountain_pedestal');
+  if (perchables.length > 0 && Math.random() < 0.25) {
+    const p = perchables[Math.floor(Math.random() * perchables.length)];
+    const padX = Math.min(0.45, p.w * 0.22);
+    const padZ = Math.min(0.45, p.d * 0.22);
+    const x = p.x + (Math.random() - 0.5) * Math.max(0.2, p.w - padX * 2);
+    const z = p.z + (Math.random() - 0.5) * Math.max(0.2, p.d - padZ * 2);
+    const y = getGroundHeightAt(map, x, z, map.maxHeight);
+    if (!isInsideSolidCollider(map, x, y, z, 0.25)) {
+      return {
+        x: Number(x.toFixed(2)),
+        y: Number(y.toFixed(2)),
+        z: Number(z.toFixed(2)),
+      };
+    }
   }
 
   const hw = map.width / 2 - 2.0;
@@ -509,17 +597,42 @@ function pickRandomCrumbPosition(map) {
       }
     }
     if (!blocked) {
-      const y = getGroundHeightAt(map, x, z, 0);
-      return {
-        x: Number(x.toFixed(2)),
-        y: Number(y.toFixed(2)),
-        z: Number(z.toFixed(2)),
-      };
+      const y = getGroundHeightAt(map, x, z, map.maxHeight);
+      if (!isInsideSolidCollider(map, x, y, z, 0.25)) {
+        return {
+          x: Number(x.toFixed(2)),
+          y: Number(y.toFixed(2)),
+          z: Number(z.toFixed(2)),
+        };
+      }
     }
   }
 
   const fallback = map.crumbSpots[Math.floor(Math.random() * map.crumbSpots.length)] || { x: 0, y: 0, z: 0 };
   return { x: fallback.x, y: fallback.y, z: fallback.z };
+}
+
+function isUnderOverheadCover(map, x, y, z) {
+  for (const c of map.colliders || []) {
+    if (
+      c.baseY >= y + PA_PHYSICS.BIRD_HEIGHT &&
+      x >= c.x - c.w / 2 &&
+      x <= c.x + c.w / 2 &&
+      z >= c.z - c.d / 2 &&
+      z <= c.z + c.d / 2
+    ) {
+      return true;
+    }
+    if (
+      c.visual &&
+      c.visual.kind === 'tree' &&
+      y < 3.6 &&
+      Math.hypot(x - c.x, z - c.z) <= 2.5
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 module.exports = {
@@ -530,4 +643,7 @@ module.exports = {
   raycastWorld,
   raySphereHit,
   pickRandomCrumbPosition,
+  pickRandomCratePosition,
+  isInsideSolidCollider,
+  isUnderOverheadCover,
 };

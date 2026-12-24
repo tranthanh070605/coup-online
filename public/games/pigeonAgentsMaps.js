@@ -73,7 +73,7 @@
         makeBox('deck-c', 'deck', 0, -8, 12, 11, 2.0, 0, true, { kind: 'roof_deck', color: 0x7a746e }),
         makeBox('bridge-w', 'bridge', -7.2, -5.5, 3.4, 2.6, 1.35, 0, true, { kind: 'wood_bridge' }),
         makeBox('bridge-e', 'bridge', 7.2, -5.5, 3.4, 2.6, 1.35, 0, true, { kind: 'wood_bridge' }),
-        makeBox('bridge-mid', 'bridge', 0, 6.5, 16.5, 2.8, 1.35, 0, true, { kind: 'wood_bridge' }),
+        makeBox('bridge-mid', 'bridge', 0, 6.5, 16.5, 2.8, 0.2, 1.15, true, { kind: 'wood_bridge' }),
         makeBox('ac-w1', 'ac', -16, -7, 3.2, 2.2, 1.45, 1.35, true, { kind: 'ac_unit' }),
         makeBox('ac-w2', 'ac', -14, 7, 3.4, 2.4, 1.45, 1.35, true, { kind: 'ac_unit' }),
         makeBox('ac-e1', 'ac', 16, -6, 3.2, 2.2, 1.45, 1.35, true, { kind: 'ac_unit' }),
