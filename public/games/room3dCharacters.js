@@ -604,6 +604,17 @@
           headRotX -= 0.15 * env;
           lLegRotX = Math.sin(p * Math.PI * 5) * 0.24 * env;
           rLegRotX = -Math.sin(p * Math.PI * 5) * 0.24 * env;
+        } else if (activeReaction === 'nod') {
+          const nodWave = Math.sin(p * Math.PI * 6);
+          headRotX += nodWave * 0.34 * env;
+          bodyY += Math.max(0, nodWave) * 0.025 * env;
+          lArmRotX = baseArmPitch - 0.35 * env;
+          rArmRotX = baseArmPitch - 0.35 * env;
+        } else if (activeReaction === 'shake') {
+          const shakeWave = Math.sin(p * Math.PI * 7);
+          headRotY += shakeWave * 0.42 * env;
+          headRotZ += shakeWave * 0.08 * env;
+          bodyRotZ += shakeWave * 0.04 * env;
         }
 
         if (reactionRemaining <= 0) {

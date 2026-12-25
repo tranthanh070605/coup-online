@@ -1,5 +1,5 @@
 ---
-description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 12 board game của coup-online."
+description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục lục 13 board game của coup-online."
 ---
 
 # AGENTS.md — `coup-online`
@@ -22,7 +22,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 2. **Frontend:** Tạo `public/games/<game>.js` gọi `window.GameRegistry.register({ id, name, icon, minPlayers, maxPlayers, viewId, lobbyContainerId, renderLobby, getStartStatus, renderGame, updateTimers, getNoteRoles })` (`ctx.emitGameEvent(event, payload)`).
 3. **HTML:** Thêm view/config container và `<script src="/games/<game>.js"></script>` vào `public/index.html`.
 
-## 3. 12 Board Games (Đọc theo nhu cầu)
+## 3. 13 Board Games (Đọc theo nhu cầu)
 > Chỉ đọc `docs/games/<game>.md` tương ứng khi cần sửa, debug hoặc tra cứu logic/event/gotchas.
 
 | Game | Sĩ số | Code (`game/` & `public/games/`) | Test | Tài liệu |
@@ -39,6 +39,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 | King of Tokyo (`king-of-tokyo`) | 4–8 | `games/kingOfTokyo.js`, `kingOfTokyo/`, `kingOfTokyo*.{js,css}` | `kingOfTokyo.test.js` | [king-of-tokyo.md](docs/games/king-of-tokyo.md) |
 | Deception (`deception`) | 4–12 | `games/deception.js`, `deception/`, `deception*.{js,css}` | `deception.test.js` | [deception.md](docs/games/deception.md) |
 | Pigeon Agents 3D (`pigeon-agents`) | 2–10 | `games/pigeonAgents.js`, `pigeonAgents/`, `pigeonAgents*.{js,css}` | `pigeonAgents.test.js` | [pigeon-agents.md](docs/games/pigeon-agents.md) |
+| Đoán Con Vật (`animal-guess`) | 2–12 | `games/animalGuess.js`, `animalGuess/`, `animalGuess*.{js,css}` | `animalGuess.test.js` | [animal-guess.md](docs/games/animal-guess.md) |
 
 ## 4. Socket.IO chung (`server.js` ↔ `public/client.js`)
 - **Client → Server** (ack `{ ok, error? }`): `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).

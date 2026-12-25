@@ -14,6 +14,7 @@
     'king-of-tokyo': '#6d28d9',
     deception: '#334155',
     'pigeon-agents': '#0284c7',
+    'animal-guess': '#9333ea',
   };
 
   function makeStarTexture(THREE) {
@@ -746,6 +747,16 @@
           showEmblem: false,
         };
       }
+      if (mode === 'animal-guess') {
+        return {
+          hemi: 1.05,
+          dir: 1.15,
+          lamp: 3.1,
+          felt: '#a072ab',
+          ring: '#f7e1bc',
+          showEmblem: false,
+        };
+      }
       return {
         hemi: 1.1,
         dir: 1.25,
@@ -767,7 +778,7 @@
     }
 
     setTableMode(mode = 'lobby') {
-      const next = mode === 'coup' || mode === 'codenames' ? mode : 'lobby';
+      const next = mode === 'coup' || mode === 'codenames' || mode === 'animal-guess' ? mode : 'lobby';
       const prevShape = this.tableShape;
       this.tableMode = next;
       const desiredShape = next === 'codenames' ? 'rect' : 'round';

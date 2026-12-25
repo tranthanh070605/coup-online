@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="/games/kingOfTokyo.css" />
   <link rel="stylesheet" href="/games/deception.css" />
   <link rel="stylesheet" href="/games/pigeonAgents.css" />
+  <link rel="stylesheet" href="/games/animalGuess.css" />
   <link rel="stylesheet" href="/games/lobby3d.css" />
 </head>
 <body>
@@ -701,6 +702,7 @@
             </div>
           </div>
         </div>
+        <div id="lobby-config-animal-guess" class="hidden"></div>
         </div>
       </section>
 
@@ -1698,6 +1700,42 @@
     </div>
   </main>
 
+  <main id="view-animal-guess" class="view">
+    <div id="ag-root" class="ag-root mode-3d">
+      <div class="ag-hud-top">
+        <div class="ag-hud-actions">
+          <button id="ag-toggle-view" type="button" class="ag-btn">📋 2D</button>
+          <button id="ag-cam-btn" type="button" class="ag-btn ag-btn-ghost">🎥 Góc nhìn</button>
+          <button id="ag-toggle-board" type="button" class="ag-btn">⊞ Bảng từ 24</button>
+        </div>
+        <div class="ag-status-center">
+          <div id="ag-turn-title" class="ag-turn-title">Đoán Con Vật</div>
+          <div id="ag-round-pill" class="ag-round-pill">Vòng 1/3 · Con vật &amp; Thần thoại</div>
+          <div><span id="ag-last-q" class="ag-last-q-pill hidden"></span></div>
+        </div>
+        <div class="ag-hud-actions">
+          <span id="ag-timer-badge" class="ag-timer-badge">⏱ --</span>
+          <button id="ag-history-btn" type="button" class="ag-btn ag-btn-ghost">📝 Lịch sử</button>
+          <button id="ag-score-btn" type="button" class="ag-btn ag-btn-ghost">⭐ Điểm</button>
+        </div>
+      </div>
+
+      <div id="ag-stage-3d" class="ag-stage-3d">
+        <div id="ag-3d-canvas-wrap" class="ag-3d-canvas-wrap"></div>
+        <div id="ag-3d-overlay" class="ag-3d-overlay"></div>
+      </div>
+
+      <div id="ag-2d-players" class="ag-2d-players hidden"></div>
+
+      <div id="ag-board-wrap" class="ag-board-wrap hidden">
+        <div id="ag-board-grid" class="ag-board-grid"></div>
+      </div>
+
+      <div id="ag-dock" class="ag-dock"></div>
+      <div id="ag-modal-layer" class="hidden"></div>
+    </div>
+  </main>
+
   <!-- RULES MODAL -->
   <div id="modal-rules" class="modal-backdrop hidden">
     <div class="modal-card modal-card-lg">
@@ -1971,6 +2009,16 @@
           <li><strong>Thể lực bay &amp; Ăn bánh vụn:</strong> Bay và chạy nhanh tốn thể lực (<strong>không tự hồi</strong>). Đứng gần mẩu bánh vụn và bấm giữ <strong>🍞 Ăn bánh (E)</strong> để hồi <strong>+35 thể lực</strong>.</li>
           <li><strong>3 Chế độ chơi:</strong> <em>Điệp Vụ Mật</em> (hạ hết hoặc ăn đủ 3 Bánh Vàng bí mật), <em>Sinh Tử Thuần</em> (45s cuối thu vòng cảnh báo), <em>Đấu 3 Hiệp</em> (hạ +3đ, sống sót +2đ).</li>
           <li><strong>3 Vũ khí (chọn bí mật 10s đầu trận):</strong> Súng lục giảm thanh (1 HP, 6 viên), Shotgun (áp sát 2 HP, 2 viên), Súng tỉa (zoom 3.2x, 2 HP, 2 viên) + Ống nhòm (zoom 2.5x không lộ súng).</li>
+        </ul>
+      </div>
+
+      <div id="rules-content-animal-guess" class="rules-content hidden">
+        <p><strong>Đoán Con Vật (2–12 người):</strong> Mỗi người có 1 thẻ con vật (gồm cả sinh vật thần thoại) đeo trên đầu. Người khác nhìn thấy thẻ của bạn, còn bạn thì thấy dấu <strong>?</strong>.</p>
+        <ul>
+          <li><strong>Một lượt chơi:</strong> Người đến lượt đặt 1 câu hỏi Có/Không (gõ tối đa 80 ký tự hoặc bấm câu hỏi nhanh) → mọi người còn lại bấm <strong>Có / Không / Không chắc</strong> (20s) → người hỏi đoán 1 ô trên bảng (16/24/32 con) hoặc bỏ qua (20s).</li>
+          <li><strong>Giới hạn:</strong> Tối đa <strong>2 lượt hỏi/người mỗi vòng</strong>. Hết 2 lượt mà chưa đoán đúng thì 0★ vòng đó. Đoán sai không bị trừ sao.</li>
+          <li><strong>Tính sao:</strong> Đoán đúng thứ 1 được <strong>3★</strong>, thứ 2 được <strong>2★</strong>, từ thứ 3 trở đi <strong>1★</strong>. Đoán đúng ngay lượt hỏi đầu tiên được thưởng <strong>+1★</strong>.</li>
+          <li><strong>Ghi chú riêng:</strong> Chuột phải (hoặc nhấn giữ trên điện thoại) vào ô trên bảng để gạch mờ con đã loại. Chỉ mình bạn thấy.</li>
         </ul>
       </div>
 
@@ -2439,6 +2487,8 @@
   <script src="/games/pigeonAgentsAudio.js"></script>
   <script src="/games/pigeonAgents3d.js"></script>
   <script src="/games/pigeonAgents.js"></script>
+  <script src="/games/animalGuess3d.js"></script>
+  <script src="/games/animalGuess.js"></script>
   <script src="/games/room3dCatalog.js"></script>
   <script src="/games/room3dCharacters.js"></script>
   <script src="/games/room3dScene.js"></script>

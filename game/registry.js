@@ -12,6 +12,7 @@ const { BlocadeGame } = require('./games/blocade');
 const { KingOfTokyoGame } = require('./games/kingOfTokyo');
 const { DeceptionGame } = require('./games/deception');
 const { PigeonAgentsGame } = require('./games/pigeonAgents');
+const { AnimalGuessGame } = require('./games/animalGuess');
 
 /**
  * Tạo registry các board game có sẵn trong phòng.
@@ -39,6 +40,7 @@ function createGameRegistry(onStateChange = () => {}, timersOverride = {}, extra
   register(new KingOfTokyoGame(onStateChange, timersOverride.kingOfTokyo || {}));
   register(new DeceptionGame(onStateChange, timersOverride.deception || {}));
   register(new PigeonAgentsGame(onStateChange, timersOverride.pigeonAgents || {}, onRealtimeTick));
+  register(new AnimalGuessGame(onStateChange, timersOverride.animalGuess || {}));
 
   for (const extra of extraGames) {
     register(extra);
