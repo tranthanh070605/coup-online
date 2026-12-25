@@ -556,6 +556,19 @@
   let lastBoardGameSignature = '';
   let justStartedFromLobby = false;
 
+  // 3D mode state (default '3d', remembered in localStorage, auto-fallback to 2D on WebGL failure)
+  let viewMode = '3d';
+  try {
+    const savedMode = typeof localStorage !== 'undefined' ? localStorage.getItem('cn_view_mode') : null;
+    if (savedMode === '2d' || savedMode === '3d') viewMode = savedMode;
+  } catch {
+    // ignore
+  }
+  let webglFailed = false;
+  let cn3dActivated = false;
+  let audioEnabled = true;
+  let inspectedCardIndex = null;
+
   const el = {
     // Lobby
     cfgBoardSizeGroup: document.getElementById('cn-cfg-boardsize-group'),
@@ -609,6 +622,21 @@
     actionDock: document.getElementById('cn-action-dock'),
     gameoverPanel: document.getElementById('cn-gameover-panel'),
     fxLayer: document.getElementById('cn-fx-layer'),
+
+    // 3D Controls & Inspector
+    cn3dStage: document.getElementById('cn3d-stage'),
+    cn3dCanvasWrap: document.getElementById('cn3d-canvas-wrap'),
+    cn3dSeatOverlay: document.getElementById('cn3d-seat-overlay'),
+    cn3dToastLayer: document.getElementById('cn3d-toast-layer'),
+    cn3dFocusBar: document.getElementById('cn3d-focus-bar'),
+    cn3dFocusName: document.getElementById('cn3d-focus-name'),
+    btnCn3dClearFocus: document.getElementById('btn-cn3d-clear-focus'),
+    cn3dCardInspector: document.getElementById('cn3d-card-inspector'),
+    btnCamMode: document.getElementById('btn-cn-cam-mode'),
+    btnZoomOut: document.getElementById('btn-cn-zoom-out'),
+    btnZoomIn: document.getElementById('btn-cn-zoom-in'),
+    btnToggleAudio: document.getElementById('btn-cn-toggle-audio'),
+    btnToggle3d: document.getElementById('btn-cn-toggle-3d'),
 
     // Drawers
     chatDrawer: document.getElementById('cn-chat-drawer'),
@@ -1616,11 +1644,149 @@
     renderGameOver(state);
     renderDrawers(state);
 
-    const fx = ensureFx(state);
-    if (fx) {
-      fx.enqueue(state.fxEvents || [], { replayAll: justStartedFromLobby });
+    const active3d = is3DActive();
+    if (el.viewRoot) el.viewRoot.classList.toggle('cn-mode-3d', active3d);
+    if (el.btnToggle3d) el.btnToggle3d.textContent = active3d ? '📋 2D' : '🧊 3D';
+    if (el.btnToggleAudio) el.btnToggleAudio.textContent = audioEnabled ? '🔊 Âm' : '🔇 Tắt âm';
+
+    if (active3d) {
+      if (!cn3dActivated) {
+        ensureCodenames3DActivated(state);
+      } else {
+        window.Codenames3D.syncState(state, {
+          localShowMeaning,
+          spymasterOperativeView,
+          inspectedCardIndex,
+          fxEnabled: Boolean(ensureFx(state)?.isEnabled?.() ?? true),
+          audioEnabled,
+        });
+        window.Codenames3D.enqueueFx(state.fxEvents || [], {
+          replayAll: justStartedFromLobby,
+          enabled: Boolean(ensureFx(state)?.isEnabled?.() ?? true),
+          audioEnabled,
+        });
+      }
+      if (state.phase === 'CN_CLUE') {
+        inspectedCardIndex = null;
+      }
+      renderCardInspector(state);
+    } else {
+      if (cn3dActivated && window.Codenames3D && typeof window.Codenames3D.deactivate === 'function') {
+        window.Codenames3D.deactivate();
+        cn3dActivated = false;
+      }
+      inspectedCardIndex = null;
+      if (el.cn3dCardInspector) el.cn3dCardInspector.classList.add('hidden');
+      const fx = ensureFx(state);
+      if (fx) {
+        fx.enqueue(state.fxEvents || [], { replayAll: justStartedFromLobby });
+      }
     }
     justStartedFromLobby = false;
+  }
+
+  function is3DActive() {
+    return viewMode === '3d' && !webglFailed && Boolean(window.Codenames3D) && Boolean(el.cn3dCanvasWrap);
+  }
+
+  function isMobileViewport() {
+    return (
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 820 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches))
+    );
+  }
+
+  function updateCamModeButton(mode) {
+    if (el.viewRoot) el.viewRoot.classList.toggle('cn-cam-topdown', mode === 'topdown');
+    if (!el.btnCamMode) return;
+    if (mode === 'pov') el.btnCamMode.textContent = '👁️ Ngồi bàn';
+    else if (mode === 'overview') el.btnCamMode.textContent = '🔭 Toàn cảnh';
+    else el.btnCamMode.textContent = '🗺️ Bàn thẻ';
+  }
+
+  function ensureCodenames3DActivated(state) {
+    if (cn3dActivated || !window.Codenames3D || !el.cn3dCanvasWrap) return;
+    cn3dActivated = true;
+    const defaultCameraMode = isMobileViewport() ? 'topdown' : 'topdown';
+    Promise.resolve(window.Codenames3D.activate({ defaultCameraMode }))
+      .then((ok) => {
+        if (!ok) {
+          cn3dActivated = false;
+          return;
+        }
+        updateCamModeButton(window.Codenames3D.getCameraMode ? window.Codenames3D.getCameraMode() : defaultCameraMode);
+        const cur = ctx ? ctx.getState() : state;
+        if (cur && cur.phase !== 'LOBBY' && is3DActive()) {
+          window.Codenames3D.syncState(cur, {
+            localShowMeaning,
+            spymasterOperativeView,
+            inspectedCardIndex,
+            fxEnabled: Boolean(ensureFx(cur)?.isEnabled?.() ?? true),
+            audioEnabled,
+          });
+          window.Codenames3D.enqueueFx(cur.fxEvents || [], {
+            replayAll: justStartedFromLobby,
+            enabled: Boolean(ensureFx(cur)?.isEnabled?.() ?? true),
+            audioEnabled,
+          });
+        }
+      })
+      .catch(() => {
+        cn3dActivated = false;
+        webglFailed = true;
+        if (el.viewRoot) el.viewRoot.classList.remove('cn-mode-3d');
+        if (ctx) ctx.showToast('Không thể khởi tạo 3D — đã chuyển về chế độ 2D.', true);
+      });
+  }
+
+  function renderCardInspector(state) {
+    if (!el.cn3dCardInspector) return;
+    if (!is3DActive() || inspectedCardIndex === null || !state || !Array.isArray(state.board)) {
+      el.cn3dCardInspector.classList.add('hidden');
+      el.cn3dCardInspector.innerHTML = '';
+      return;
+    }
+    const card = state.board.find((c) => c.index === inspectedCardIndex);
+    if (!card) {
+      el.cn3dCardInspector.classList.add('hidden');
+      el.cn3dCardInspector.innerHTML = '';
+      return;
+    }
+    const isSpymasterView = state.myRole === 'SPYMASTER' && !spymasterOperativeView;
+    const assistMode = state.config?.meaningAssist || 'show';
+    const allowMeaning =
+      card.revealed ||
+      state.phase === 'GAME_OVER' ||
+      isSpymasterView ||
+      (assistMode !== 'off' && localShowMeaning);
+    const canOperate =
+      state.phase === 'CN_GUESS' &&
+      !card.revealed &&
+      state.myRole === 'OPERATIVE' &&
+      state.myTeam === state.currentTeam;
+    const isMarkedByMe = Array.isArray(card.markedBy) && card.markedBy.includes(state.myPlayerId);
+    const markerNames = (card.markedBy || [])
+      .map((pid) => (state.players || []).find((p) => p.id === pid)?.name || '')
+      .filter(Boolean);
+
+    el.cn3dCardInspector.classList.remove('hidden');
+    el.cn3dCardInspector.innerHTML = `
+      <div class="cn3d-insp-head">
+        <div class="cn3d-insp-words">
+          <div class="cn3d-insp-en">${escapeHtml((card.en || card.vi || '').toUpperCase())}${card.ipa ? ` <span class="cn3d-insp-meta">${escapeHtml(card.ipa)}</span>` : ''}</div>
+          ${allowMeaning && card.vi ? `<div class="cn3d-insp-vi">${escapeHtml(card.vi)}</div>` : ''}
+          ${card.revealed && card.color ? `<div class="cn3d-insp-meta">Đã lật: <strong>${escapeHtml(COLOR_LABEL_MAP[card.color] || card.color)}</strong></div>` : ''}
+          ${!card.revealed && isSpymasterView && card.color ? `<div class="cn3d-insp-meta">Màu bí mật: <strong>${escapeHtml(COLOR_LABEL_MAP[card.color] || card.color)}</strong></div>` : ''}
+          ${markerNames.length > 0 ? `<div class="cn3d-insp-meta">📌 Đánh dấu: ${escapeHtml(markerNames.join(', '))}</div>` : ''}
+        </div>
+        <button type="button" class="btn btn-xs btn-ghost" data-inspector-close aria-label="Đóng thẻ">✕</button>
+      </div>
+      <div class="cn3d-insp-actions">
+        ${card.en ? `<button type="button" class="btn btn-xs btn-secondary" data-inspector-speak="${escapeHtml(card.en)}">🔊 Phát âm</button>` : ''}
+        ${canOperate ? `<button type="button" class="btn btn-xs btn-secondary" data-inspector-mark="${card.index}">${isMarkedByMe ? '📍 Bỏ đánh dấu' : '📌 Đánh dấu nháp'}</button>` : ''}
+        ${canOperate ? `<button type="button" class="btn btn-xs btn-primary" data-inspector-reveal="${card.index}">✅ Xác nhận lật thẻ</button>` : ''}
+      </div>
+    `;
   }
 
   function updateTimers(state, serverOffsetMs, timerTotalMs) {
@@ -1648,6 +1814,119 @@
 
   function init(pluginCtx) {
     ctx = pluginCtx;
+
+    if (window.Codenames3D && el.cn3dCanvasWrap) {
+      window.Codenames3D.init({
+        canvasWrap: el.cn3dCanvasWrap,
+        overlayEl: el.cn3dSeatOverlay,
+        toastLayerEl: el.cn3dToastLayer,
+        focusBarEl: el.cn3dFocusBar,
+        focusNameEl: el.cn3dFocusName,
+        onCardSelect: (cardIdx) => {
+          const st = ctx.getState();
+          if (!st || st.phase === 'LOBBY') return;
+          inspectedCardIndex = inspectedCardIndex === cardIdx ? null : cardIdx;
+          renderCardInspector(st);
+          if (window.Codenames3D && is3DActive()) {
+            window.Codenames3D.syncState(st, {
+              localShowMeaning,
+              spymasterOperativeView,
+              inspectedCardIndex,
+              audioEnabled,
+            });
+          }
+        },
+        onCameraModeChange: (mode) => updateCamModeButton(mode),
+        onFallback: () => {
+          webglFailed = true;
+          cn3dActivated = false;
+          if (el.viewRoot) el.viewRoot.classList.remove('cn-mode-3d');
+          if (el.btnToggle3d) el.btnToggle3d.textContent = '🧊 3D';
+          if (ctx) ctx.showToast('Thiết bị không hỗ trợ WebGL — đã tự chuyển sang 2D.', true);
+        },
+      });
+    }
+
+    if (el.btnToggle3d) {
+      el.btnToggle3d.addEventListener('click', () => {
+        if (webglFailed) {
+          ctx.showToast('Thiết bị không hỗ trợ WebGL để bật 3D.', true);
+          return;
+        }
+        viewMode = viewMode === '3d' ? '2d' : '3d';
+        try {
+          if (typeof localStorage !== 'undefined') localStorage.setItem('cn_view_mode', viewMode);
+        } catch {
+          // ignore
+        }
+        if (viewMode === '2d' && window.Codenames3D && cn3dActivated) {
+          window.Codenames3D.deactivate();
+          cn3dActivated = false;
+        }
+        const st = ctx.getState();
+        if (st && st.phase !== 'LOBBY') renderGame(st);
+      });
+    }
+    if (el.btnCamMode) {
+      el.btnCamMode.addEventListener('click', () => {
+        if (window.Codenames3D && is3DActive()) {
+          const next = window.Codenames3D.cycleCameraMode();
+          updateCamModeButton(next);
+        }
+      });
+    }
+    if (el.btnZoomIn) {
+      el.btnZoomIn.addEventListener('click', () => {
+        if (window.Codenames3D && is3DActive()) window.Codenames3D.adjustZoom(1);
+      });
+    }
+    if (el.btnZoomOut) {
+      el.btnZoomOut.addEventListener('click', () => {
+        if (window.Codenames3D && is3DActive()) window.Codenames3D.adjustZoom(-1);
+      });
+    }
+    if (el.btnToggleAudio) {
+      el.btnToggleAudio.addEventListener('click', () => {
+        audioEnabled = !audioEnabled;
+        el.btnToggleAudio.textContent = audioEnabled ? '🔊 Âm' : '🔇 Tắt âm';
+      });
+    }
+    if (el.btnCn3dClearFocus) {
+      el.btnCn3dClearFocus.addEventListener('click', () => {
+        if (window.Codenames3D && is3DActive()) window.Codenames3D.clearFocus();
+      });
+    }
+    if (el.cn3dCardInspector) {
+      el.cn3dCardInspector.addEventListener('click', (e) => {
+        const closeBtn = e.target.closest('button[data-inspector-close]');
+        if (closeBtn) {
+          inspectedCardIndex = null;
+          const st = ctx.getState();
+          renderCardInspector(st);
+          if (st && window.Codenames3D && is3DActive()) {
+            window.Codenames3D.syncState(st, { inspectedCardIndex: null });
+          }
+          return;
+        }
+        const speakBtn = e.target.closest('button[data-inspector-speak]');
+        if (speakBtn) {
+          speakEnglish(speakBtn.dataset.inspectorSpeak);
+          return;
+        }
+        const markBtn = e.target.closest('button[data-inspector-mark]');
+        if (markBtn) {
+          ctx.emitGameEvent('cn:markCard', { cardIndex: Number(markBtn.dataset.inspectorMark) });
+          return;
+        }
+        const revBtn = e.target.closest('button[data-inspector-reveal]');
+        if (revBtn) {
+          const idx = Number(revBtn.dataset.inspectorReveal);
+          inspectedCardIndex = null;
+          if (el.cn3dCardInspector) el.cn3dCardInspector.classList.add('hidden');
+          ctx.emitGameEvent('cn:revealCard', { cardIndex: idx });
+        }
+      });
+    }
 
     // Lobby config handlers
     if (el.cfgBoardSizeGroup) {
@@ -2043,6 +2322,16 @@
         forbiddenOpen = false;
         draftClueText = '';
         lastClueTurnKey = '';
+        inspectedCardIndex = null;
+        if (el.viewRoot) el.viewRoot.classList.remove('cn-mode-3d');
+        if (el.cn3dCardInspector) el.cn3dCardInspector.classList.add('hidden');
+        if (window.Codenames3D && cn3dActivated) {
+          window.Codenames3D.deactivate();
+          cn3dActivated = false;
+        }
+        if (window.Codenames3D && typeof window.Codenames3D.resetFx === 'function') {
+          window.Codenames3D.resetFx();
+        }
         if (el.forbiddenDrawer) el.forbiddenDrawer.classList.add('hidden');
         if (fxController) fxController.reset();
       }

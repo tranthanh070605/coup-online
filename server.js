@@ -389,6 +389,15 @@ function createAppServer(options = {}) {
       );
     });
 
+    socket.on('game:voteReturnLobby', (payload = {}, cb) => {
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.voteReturnToLobby(room, playerId, payload.vote !== false),
+        'game:voteReturnLobby',
+      );
+    });
+
     // Universal event channel for any registered or future board game
     socket.on('game:event', (payload = {}, cb) => {
       const innerEvent = payload && typeof payload.event === 'string' ? payload.event : 'game:event';

@@ -1,0 +1,434 @@
+/* =====================================================================
+   Codenames 3D — Spy War Table (Non-overlapping Flex HUD Layout)
+   All HUD bars sit in normal vertical flex flow so wrapping on mobile
+   pushes siblings down cleanly and NEVER overlaps functional buttons.
+   ===================================================================== */
+
+.cn-3d-only {
+  display: none;
+}
+
+#view-codenames.cn-mode-3d .cn-3d-only {
+  display: inline-flex;
+}
+
+#cn3d-stage {
+  display: none;
+}
+
+#view-codenames.cn-mode-3d #cn3d-stage {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(circle at 50% 42%, #1d2c44 0%, #0d1522 100%);
+  overflow: hidden;
+}
+
+#cn3d-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#cn3d-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#cn3d-seat-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+#view-codenames.cn-mode-3d.cn-cam-topdown #cn3d-seat-overlay {
+  display: none;
+}
+
+#cn3d-seat-overlay .l3d-seat-anchor {
+  pointer-events: none;
+}
+
+#cn3d-seat-overlay .l3d-nameplate {
+  pointer-events: auto;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+#cn3d-seat-overlay .l3d-nameplate.cn3d-team-red {
+  border-color: rgba(239, 68, 68, 0.65);
+}
+
+#cn3d-seat-overlay .l3d-nameplate.cn3d-team-blue {
+  border-color: rgba(59, 130, 246, 0.65);
+}
+
+#cn3d-seat-overlay .l3d-nameplate.cn3d-turn-active {
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.55);
+}
+
+.cn3d-role-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Floating 3D toasts (non-blocking) */
+#cn3d-toast-layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.cn3d-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  font-size: 0.86rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.cn3d-toast.tone-danger {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(69, 10, 10, 0.92);
+}
+
+.cn3d-toast.tone-success {
+  border-color: rgba(16, 185, 129, 0.75);
+  background: rgba(6, 78, 59, 0.92);
+}
+
+.cn3d-toast.tone-warn {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: rgba(120, 53, 15, 0.92);
+}
+
+.cn3d-toast.is-leaving {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+/* Main view converted to single non-overlapping flex column */
+#view-codenames.cn-mode-3d {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none !important;
+  height: 100dvh;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+#view-codenames.cn-mode-3d .cn-topbar {
+  position: relative;
+  z-index: 15;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(11, 18, 32, 0.84);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(212, 166, 86, 0.32);
+}
+
+#view-codenames.cn-mode-3d .cn-topbar .topbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+#view-codenames.cn-mode-3d .timer-track {
+  position: relative;
+  z-index: 14;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+#view-codenames.cn-mode-3d #cn-stage-shell {
+  position: relative;
+  z-index: 10;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 10px max(10px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* Top HUD flow inside stage shell */
+#view-codenames.cn-mode-3d .cn-score-banner {
+  flex: 0 0 auto;
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  margin-inline: auto;
+  box-sizing: border-box;
+  pointer-events: auto;
+  padding: 5px 10px;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+}
+
+#view-codenames.cn-mode-3d .cn-score-side .cn-team-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+#view-codenames.cn-mode-3d .cn-score-num {
+  font-size: 1.35rem;
+}
+
+#view-codenames.cn-mode-3d .cn-clue-banner {
+  flex: 0 0 auto;
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  margin-inline: auto;
+  box-sizing: border-box;
+  pointer-events: auto;
+  padding: 5px 10px;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(212, 166, 86, 0.28);
+  border-radius: 12px;
+}
+
+#cn3d-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  align-self: center;
+  flex: 0 0 auto;
+  pointer-events: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #f8fafc;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+#cn3d-focus-bar.hidden {
+  display: none;
+}
+
+/* Middle open area for 3D board + Bottom stacked HUD */
+#view-codenames.cn-mode-3d .cn-main-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+#view-codenames.cn-mode-3d #cn-roster-red,
+#view-codenames.cn-mode-3d #cn-roster-blue,
+#view-codenames.cn-mode-3d .cn-board-scroll,
+#view-codenames.cn-mode-3d #cn-board-scroll-hint {
+  display: none;
+}
+
+#view-codenames.cn-mode-3d .cn-board-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  pointer-events: none;
+}
+
+/* Card Inspector (sits cleanly ABOVE action dock in normal flex flow) */
+#cn3d-card-inspector {
+  pointer-events: auto;
+  width: min(560px, 100%);
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #f8fafc;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#cn3d-card-inspector.hidden {
+  display: none;
+}
+
+.cn3d-insp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cn3d-insp-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cn3d-insp-en {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #fef3c7;
+  word-break: break-word;
+}
+
+.cn3d-insp-vi {
+  font-size: 0.9rem;
+  color: #cbd5e1;
+}
+
+.cn3d-insp-meta {
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.cn3d-insp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Action Dock anchored cleanly at bottom inside normal flex flow */
+#view-codenames.cn-mode-3d #cn-action-dock {
+  pointer-events: auto;
+  width: min(720px, 100%);
+  margin: 0;
+  padding: 8px 10px;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 166, 86, 0.32);
+  border-radius: 14px;
+}
+
+#view-codenames.cn-mode-3d #cn-gameover-panel {
+  pointer-events: auto;
+  width: min(820px, 100%);
+  max-height: 55dvh;
+  overflow-y: auto;
+  margin: 0;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 14px;
+}
+
+#view-codenames.cn-mode-3d #cn-fx-layer {
+  display: none;
+}
+
+/* Responsive mobile layout — guaranteed zero overlap */
+@media (max-width: 820px) {
+  #view-codenames.cn-mode-3d .cn-topbar {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+
+  #view-codenames.cn-mode-3d .cn-topbar .btn-sm {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+  }
+
+  #view-codenames.cn-mode-3d #cn-stage-shell {
+    padding: 4px 6px 6px;
+    gap: 4px;
+  }
+
+  #view-codenames.cn-mode-3d .cn-score-banner {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+
+  #view-codenames.cn-mode-3d .cn-score-side .cn-team-avatar {
+    width: 26px;
+    height: 26px;
+  }
+
+  #view-codenames.cn-mode-3d .cn-score-num {
+    font-size: 1.1rem;
+  }
+
+  #view-codenames.cn-mode-3d .cn-score-meta strong {
+    font-size: 0.74rem;
+  }
+
+  #view-codenames.cn-mode-3d .cn-score-meta span {
+    font-size: 0.68rem;
+  }
+
+  #view-codenames.cn-mode-3d .cn-clue-banner {
+    padding: 4px 8px;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+  }
+
+  #cn3d-card-inspector {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .cn3d-insp-en {
+    font-size: 0.96rem;
+  }
+
+  #view-codenames.cn-mode-3d #cn-action-dock {
+    padding: 6px 8px;
+  }
+}

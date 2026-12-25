@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/games/explodingKittens.css" />
   <link rel="stylesheet" href="/games/undercover.css" />
   <link rel="stylesheet" href="/games/codenames.css" />
+  <link rel="stylesheet" href="/games/codenames3d.css" />
   <link rel="stylesheet" href="/games/bang.css" />
   <link rel="stylesheet" href="/games/blocade.css" />
   <link rel="stylesheet" href="/games/kingOfTokyo.css" />
@@ -31,6 +32,8 @@
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
+  <div id="return-lobby-banner" class="return-lobby-banner hidden" role="dialog" aria-live="polite"></div>
+  <button type="button" id="btn-universal-return-lobby" class="btn btn-sm btn-ghost universal-return-lobby-btn hidden" title="Đề nghị cả phòng đồng ý thoát về sảnh chờ">🚪 Về sảnh</button>
 
   <!-- HOME VIEW -->
   <main id="view-home" class="view active">
@@ -1226,12 +1229,23 @@
 
   <!-- GAME VIEW (Codenames Anh–Việt) -->
   <main id="view-codenames" class="view">
+    <div id="cn3d-stage" aria-label="Bàn điệp viên Codenames 3D">
+      <div id="cn3d-canvas-wrap"></div>
+      <div id="cn3d-seat-overlay" aria-live="polite"></div>
+      <div id="cn3d-toast-layer" aria-live="polite"></div>
+    </div>
+
     <header class="topbar game-topbar cn-topbar">
       <div class="topbar-left">
         <span class="pill-code" id="cn-room-code">-----</span>
         <span class="stat-pill" id="cn-mode-pill">🔤 Song ngữ</span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="btn-cn-cam-mode" class="btn btn-sm btn-ghost cn-3d-only" title="Chuyển góc nhìn Bàn thẻ / Ngồi bàn / Toàn cảnh">🗺️ Bàn thẻ</button>
+        <button type="button" id="btn-cn-zoom-out" class="btn btn-sm btn-ghost cn-3d-only" title="Thu nhỏ" aria-label="Thu nhỏ">−</button>
+        <button type="button" id="btn-cn-zoom-in" class="btn btn-sm btn-ghost cn-3d-only" title="Phóng to" aria-label="Phóng to">+</button>
+        <button type="button" id="btn-cn-toggle-audio" class="btn btn-sm btn-ghost cn-3d-only" title="Bật/tắt âm thanh 3D">🔊 Âm</button>
+        <button type="button" id="btn-cn-toggle-3d" class="btn btn-sm btn-secondary" title="Chuyển nhanh giữa Codenames 3D và 2D">📋 2D</button>
         <span id="cn-timer-pill" class="timer-pill">90.0s</span>
         <button type="button" id="btn-cn-toggle-forbidden" class="btn btn-sm btn-secondary chat-toggle-btn hidden">
           🚫 Từ bị cấm <span id="cn-forbidden-badge" class="chat-badge">0</span>
@@ -1288,6 +1302,11 @@
         </div>
       </section>
 
+      <div id="cn3d-focus-bar" class="hidden">
+        <span id="cn3d-focus-name">Đang nhìn: ...</span>
+        <button type="button" id="btn-cn3d-clear-focus" class="l3d-pill-btn">↩ Quay lại bàn</button>
+      </div>
+
       <section class="cn-main-layout">
         <aside id="cn-roster-red" class="cn-roster-col red"></aside>
 
@@ -1296,6 +1315,7 @@
           <div class="cn-board-scroll">
             <div id="cn-board-grid" class="cn-board-grid size-5" aria-label="Bảng từ Codenames"></div>
           </div>
+          <div id="cn3d-card-inspector" class="hidden" aria-live="polite"></div>
           <div id="cn-action-dock" class="cn-action-dock"></div>
           <div id="cn-gameover-panel" class="cn-gameover-panel hidden"></div>
         </div>
@@ -2409,6 +2429,7 @@
   <script src="/games/loveLetter.js"></script>
   <script src="/games/explodingKittens.js"></script>
   <script src="/games/undercover.js"></script>
+  <script src="/games/codenames3d.js"></script>
   <script src="/games/codenames.js"></script>
   <script src="/games/bang.js"></script>
   <script src="/games/blocade.js"></script>

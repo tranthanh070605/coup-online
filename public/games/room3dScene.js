@@ -132,6 +132,8 @@
       this.canvasWrap = opts.canvasWrap;
       this.overlayEl = opts.overlayEl;
       this.onPlayerClick = typeof opts.onPlayerClick === 'function' ? opts.onPlayerClick : null;
+      this.onCanvasClick = typeof opts.onCanvasClick === 'function' ? opts.onCanvasClick : null;
+      this.onCanvasHover = typeof opts.onCanvasHover === 'function' ? opts.onCanvasHover : null;
       this.onPlayerFocusChange = typeof opts.onPlayerFocusChange === 'function' ? opts.onPlayerFocusChange : () => {};
       this.onCameraModeChange = typeof opts.onCameraModeChange === 'function' ? opts.onCameraModeChange : () => {};
       this.onFallback = typeof opts.onFallback === 'function' ? opts.onFallback : () => {};
@@ -144,6 +146,7 @@
       this.dirLight = null;
       this.tableLampLight = null;
       this.windowRimLight = null;
+      this.pendantLampGroup = null;
       this.tableGroup = null;
       this.feltMat = null;
       this.feltRingMat = null;
@@ -157,10 +160,14 @@
       this.charactersGroup = null;
 
       this.tableMode = 'lobby';
+      this.tableShape = 'round'; // 'round' | 'rect'
+      this.rectTableSize = { width: 4.15, depth: 2.75 };
       this.godModeEnabled = false;
       this.updateHooks = new Map();
       this.lastUserDragAt = 0;
       this.autoGlance = null; // { playerId, until }
+      this.shakeState = null; // { intensity, startedAt, durationMs }
+      this.flashState = null; // { colorHex, startedAt, durationMs }
 
       this.ready = false;
       this.initializing = false;
@@ -184,13 +191,17 @@
       this.characterHitMeshes = [];
 
       // Camera state
-      this.cameraMode = 'pov'; // 'pov' | 'overview' | 'focus'
+      this.cameraMode = 'pov'; // 'pov' | 'topdown' | 'overview' | 'focus' | 'god'
       this.prevCameraMode = 'pov';
       this.focusedPlayerId = null;
 
       this.povYaw = 0;
       this.povPitch = -0.14;
       this.povFov = 54;
+
+      this.topdownDist = 3.95;
+      this.topdownPanX = 0;
+      this.topdownPanZ = 0;
 
       this.orbitTheta = 0.45;
       this.orbitPhi = 0.88;
@@ -373,27 +384,30 @@
       ceiling.position.y = 5.25;
       this.scene.add(ceiling);
 
-      // Hanging pendant lamp above table center
+      // Hanging pendant lamp above table center (hidden in topdown / high camera views)
+      this.pendantLampGroup = new THREE.Group();
+      this.pendantLampGroup.name = 'pendant-lamp';
       const cord = new THREE.Mesh(
         new THREE.CylinderGeometry(0.025, 0.025, 1.6, 8),
         new THREE.MeshStandardMaterial({ color: '#3b2416', roughness: 0.7 }),
       );
       cord.position.set(0, 4.45, 0);
-      this.scene.add(cord);
+      this.pendantLampGroup.add(cord);
 
       const shade = new THREE.Mesh(
         new THREE.ConeGeometry(0.75, 0.42, 24, 1, true),
         new THREE.MeshStandardMaterial({ color: '#f3cf8d', emissive: '#e69d40', emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.6 }),
       );
       shade.position.set(0, 3.62, 0);
-      this.scene.add(shade);
+      this.pendantLampGroup.add(shade);
 
       const bulb = new THREE.Mesh(
         new THREE.SphereGeometry(0.14, 14, 12),
         new THREE.MeshBasicMaterial({ color: '#fff3cc' }),
       );
       bulb.position.set(0, 3.45, 0);
-      this.scene.add(bulb);
+      this.pendantLampGroup.add(bulb);
+      this.scene.add(this.pendantLampGroup);
 
       // Back starry window (z = -7.6)
       const winGroup = new THREE.Group();
@@ -523,6 +537,119 @@
       foot.castShadow = true;
       foot.receiveShadow = true;
       this.tableGroup.add(foot);
+      this.tableShape = 'round';
+    }
+
+    _buildRectangularTable(THREE, width = 3.9, depth = 2.65) {
+      while (this.tableGroup.children.length > 0) {
+        const child = this.tableGroup.children.pop();
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      }
+
+      const theme = this._getTableTheme(this.tableMode);
+      const woodMat = new THREE.MeshStandardMaterial({ color: '#473021', roughness: 0.62, metalness: 0.08 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#2b1b12', roughness: 0.72, metalness: 0.1 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: '#a88446', roughness: 0.38, metalness: 0.55 });
+      const feltMat = new THREE.MeshStandardMaterial({ color: theme.felt, roughness: 0.9 });
+      this.feltMat = feltMat;
+
+      // Rectangular walnut tabletop
+      const top = new THREE.Mesh(new THREE.BoxGeometry(width, 0.14, depth), woodMat);
+      top.position.y = this.tableTopY - 0.07;
+      top.castShadow = true;
+      top.receiveShadow = true;
+      this.tableGroup.add(top);
+
+      // Raised bevel rail around all 4 sides
+      const railH = 0.045;
+      const railT = 0.09;
+      const frontRail = new THREE.Mesh(new THREE.BoxGeometry(width + railT * 2, railH, railT), darkWoodMat);
+      frontRail.position.set(0, this.tableTopY + railH / 2 - 0.01, depth / 2 + railT / 2 - 0.02);
+      frontRail.castShadow = true;
+      frontRail.receiveShadow = true;
+      this.tableGroup.add(frontRail);
+
+      const backRail = frontRail.clone();
+      backRail.position.z = -(depth / 2 + railT / 2 - 0.02);
+      this.tableGroup.add(backRail);
+
+      const leftRail = new THREE.Mesh(new THREE.BoxGeometry(railT, railH, depth), darkWoodMat);
+      leftRail.position.set(-(width / 2 + railT / 2 - 0.02), this.tableTopY + railH / 2 - 0.01, 0);
+      leftRail.castShadow = true;
+      leftRail.receiveShadow = true;
+      this.tableGroup.add(leftRail);
+
+      const rightRail = leftRail.clone();
+      rightRail.position.x = width / 2 + railT / 2 - 0.02;
+      this.tableGroup.add(rightRail);
+
+      // Rectangular tactical felt playmat
+      const feltW = Math.max(1.2, width - 0.28);
+      const feltD = Math.max(0.9, depth - 0.28);
+      const mat = new THREE.Mesh(new THREE.BoxGeometry(feltW, 0.022, feltD), feltMat);
+      mat.position.y = this.tableTopY + 0.011;
+      mat.receiveShadow = true;
+      this.tableGroup.add(mat);
+
+      // Rectangular brass border line on felt
+      const ringMat = new THREE.MeshBasicMaterial({ color: theme.ring, side: THREE.DoubleSide });
+      this.feltRingMat = ringMat;
+      const bThick = 0.022;
+      const bY = this.tableTopY + 0.024;
+      const bTop = new THREE.Mesh(new THREE.PlaneGeometry(feltW - 0.14, bThick), ringMat);
+      bTop.rotation.x = -Math.PI / 2;
+      bTop.position.set(0, bY, -(feltD - 0.14) / 2);
+      this.tableGroup.add(bTop);
+
+      const bBot = bTop.clone();
+      bBot.position.z = (feltD - 0.14) / 2;
+      this.tableGroup.add(bBot);
+
+      const bLeft = new THREE.Mesh(new THREE.PlaneGeometry(bThick, feltD - 0.14), ringMat);
+      bLeft.rotation.x = -Math.PI / 2;
+      bLeft.position.set(-(feltW - 0.14) / 2, bY, 0);
+      this.tableGroup.add(bLeft);
+
+      const bRight = bLeft.clone();
+      bRight.position.x = (feltW - 0.14) / 2;
+      this.tableGroup.add(bRight);
+
+      // Four sturdy corner legs + brass feet
+      const legH = this.tableTopY - 0.14;
+      const legGeo = new THREE.BoxGeometry(0.14, legH, 0.14);
+      const footGeo = new THREE.BoxGeometry(0.17, 0.06, 0.17);
+      const lx = width / 2 - 0.28;
+      const lz = depth / 2 - 0.26;
+      for (const [x, z] of [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]]) {
+        const leg = new THREE.Mesh(legGeo, darkWoodMat);
+        leg.position.set(x, legH / 2, z);
+        leg.castShadow = true;
+        leg.receiveShadow = true;
+        this.tableGroup.add(leg);
+
+        const cap = new THREE.Mesh(footGeo, trimMat);
+        cap.position.set(x, 0.03, z);
+        this.tableGroup.add(cap);
+      }
+
+      // Crossbar strut for visual weight
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(lx * 2, 0.08, 0.1), darkWoodMat);
+      strut.position.set(0, 0.22, 0);
+      strut.castShadow = true;
+      this.tableGroup.add(strut);
+
+      this.tableShape = 'rect';
+      this.rectTableSize = { width, depth };
+    }
+
+    _rebuildTableForMode() {
+      if (!this.THREE || !this.tableGroup) return;
+      if (this.tableMode === 'codenames') {
+        this._buildRectangularTable(this.THREE, this.rectTableSize.width, this.rectTableSize.depth);
+      } else {
+        this._buildTable(this.THREE, this.tableRadius);
+      }
     }
 
     _buildTableCenterEmblem(THREE) {
@@ -599,6 +726,16 @@
     }
 
     _getTableTheme(mode) {
+      if (mode === 'codenames') {
+        return {
+          hemi: 0.56,
+          dir: 0.78,
+          lamp: 4.1,
+          felt: '#152236',
+          ring: '#d4a656',
+          showEmblem: false,
+        };
+      }
       if (mode === 'coup') {
         return {
           hemi: 0.72,
@@ -630,7 +767,14 @@
     }
 
     setTableMode(mode = 'lobby') {
-      this.tableMode = mode === 'coup' ? 'coup' : 'lobby';
+      const next = mode === 'coup' || mode === 'codenames' ? mode : 'lobby';
+      const prevShape = this.tableShape;
+      this.tableMode = next;
+      const desiredShape = next === 'codenames' ? 'rect' : 'round';
+      if (this.ready && prevShape !== desiredShape) {
+        this._rebuildTableForMode();
+        this.lastPlayersSig = '';
+      }
       const theme = this._getTableTheme(this.tableMode);
       if (this.lobbyEmblemGroup) this.lobbyEmblemGroup.visible = theme.showEmblem;
       if (!this.active || !this.ready) {
@@ -642,6 +786,8 @@
       if (opts.canvasWrap) this.canvasWrap = opts.canvasWrap;
       if (opts.overlayEl) this.overlayEl = opts.overlayEl;
       this.onPlayerClick = typeof opts.onPlayerClick === 'function' ? opts.onPlayerClick : null;
+      this.onCanvasClick = typeof opts.onCanvasClick === 'function' ? opts.onCanvasClick : null;
+      this.onCanvasHover = typeof opts.onCanvasHover === 'function' ? opts.onCanvasHover : null;
       if (typeof opts.onPlayerFocusChange === 'function') this.onPlayerFocusChange = opts.onPlayerFocusChange;
       if (typeof opts.onCameraModeChange === 'function') this.onCameraModeChange = opts.onCameraModeChange;
       if (typeof opts.onFallback === 'function') this.onFallback = opts.onFallback;
@@ -820,10 +966,30 @@
       }
     }
 
+    triggerCameraShake(intensity = 0.12, durationMs = 700) {
+      this.shakeState = {
+        intensity: Math.max(0.01, Number(intensity) || 0.12),
+        startedAt: performance.now(),
+        durationMs: Math.max(120, Number(durationMs) || 700),
+      };
+    }
+
+    triggerRoomFlash(colorHex = '#dc2626', durationMs = 1200) {
+      this.flashState = {
+        colorHex: colorHex || '#dc2626',
+        startedAt: performance.now(),
+        durationMs: Math.max(150, Number(durationMs) || 1200),
+      };
+    }
+
     setCameraMode(mode) {
       let next = 'pov';
       if (mode === 'god' && this.godModeEnabled) next = 'god';
-      else if (mode === 'overview' || mode === 'god') next = 'overview';
+      else if (mode === 'topdown') {
+        next = 'topdown';
+        this.topdownPanX = 0;
+        this.topdownPanZ = 0;
+      } else if (mode === 'overview' || mode === 'god') next = 'overview';
       this.cameraMode = next;
       this.prevCameraMode = next;
       this.focusedPlayerId = null;
@@ -841,7 +1007,9 @@
 
     adjustZoom(delta) {
       // delta > 0 => zoom IN, delta < 0 => zoom OUT
-      if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
+      if (this.cameraMode === 'topdown') {
+        this.topdownDist = Math.max(2.4, Math.min(5.4, this.topdownDist - delta * 0.5));
+      } else if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
         const minD = this.godModeEnabled ? 2.4 : 3.6;
         const maxD = this.godModeEnabled ? 10.5 : 9.2;
         this.orbitDist = Math.max(minD, Math.min(maxD, this.orbitDist - delta * 0.9));
@@ -906,51 +1074,127 @@
       }
 
       if (!this.ready || !this.THREE) return;
-      const sig = this.currentPlayers
-        .map((p) => `${p.id}|${p.name}|${p.avatarId || ''}|${p.isHost ? 1 : 0}|${p.isSelf ? 1 : 0}|${p.connected ? 1 : 0}`)
+      const sig = `${this.tableMode}|` + this.currentPlayers
+        .map((p) => `${p.id}|${p.name}|${p.avatarId || ''}|${p.isHost ? 1 : 0}|${p.isSelf ? 1 : 0}|${p.connected ? 1 : 0}|${p.team || ''}|${p.role || ''}`)
         .join(';');
       if (sig === this.lastPlayersSig) return;
       this.lastPlayersSig = sig;
       const THREE = this.THREE;
 
-      const seatCount = Math.max(4, Math.min(12, this.currentPlayers.length));
-      const newTableRadius = seatCount <= 6 ? 1.72 : Math.min(2.38, 1.72 + (seatCount - 6) * 0.11);
-      const newSeatRadius = newTableRadius + 0.56;
+      const isRectMode = this.tableMode === 'codenames';
+      const seatPositions = [];
 
-      if (Math.abs(newTableRadius - this.tableRadius) > 0.02) {
-        this.tableRadius = newTableRadius;
-        this.seatRadius = newSeatRadius;
-        this._buildTable(THREE, this.tableRadius);
-      } else {
-        this.seatRadius = newSeatRadius;
-      }
+      if (isRectMode) {
+        if (this.tableShape !== 'rect') {
+          this._buildRectangularTable(THREE, this.rectTableSize.width, this.rectTableSize.depth);
+        }
+        const halfD = this.rectTableSize.depth / 2;
+        const sideZ = halfD + 0.58;
+        const selfPlayer = this.currentPlayers.find((p) => p.isSelf) || null;
+        const nearTeam = (selfPlayer && selfPlayer.team) || 'RED';
+        const farTeam = nearTeam === 'RED' ? 'BLUE' : 'RED';
+        const nearPlayers = this.currentPlayers.filter((p) => (p.team || 'RED') === nearTeam);
+        const farPlayers = this.currentPlayers.filter((p) => (p.team || 'RED') === farTeam);
 
-      // Rebuild chairs to match flexible seatCount
-      while (this.chairsGroup.children.length > 0) {
-        const c = this.chairsGroup.children.pop();
-        c.traverse((obj) => {
-          if (obj.geometry) obj.geometry.dispose();
-          if (obj.material) obj.material.dispose();
-        });
-      }
-      for (let i = 0; i < seatCount; i += 1) {
-        const angle = (i / seatCount) * Math.PI * 2; // 0 is +Z (self)
-        const chair = this._buildChair(THREE);
-        chair.position.set(Math.sin(angle) * this.seatRadius, 0, Math.cos(angle) * this.seatRadius);
-        chair.rotation.y = angle + Math.PI;
-        this.chairsGroup.add(chair);
-      }
+        const layoutSide = (list, zPos, rotY, seatAngle) => {
+          const spy = list.find((p) => p.role === 'SPYMASTER');
+          const ops = list.filter((p) => p !== spy);
+          const orderedSide = [];
+          if (spy) {
+            orderedSide.push({ player: spy, x: 0, z: zPos, rotY, seatAngle });
+            const offsets = [-1.15, 1.15, -1.78, 1.78, -0.62, 0.62];
+            ops.forEach((op, i) => {
+              const xOff = i < offsets.length ? offsets[i] : (i % 2 === 0 ? -1 : 1) * (1.2 + i * 0.25);
+              orderedSide.push({ player: op, x: xOff, z: zPos, rotY, seatAngle });
+            });
+          } else {
+            const count = list.length;
+            const span = Math.min(2.9, Math.max(1.2, (count - 1) * 1.05));
+            list.forEach((pl, i) => {
+              const xOff = count <= 1 ? 0 : -span / 2 + (i / (count - 1)) * span;
+              orderedSide.push({ player: pl, x: xOff, z: zPos, rotY, seatAngle });
+            });
+          }
+          return orderedSide;
+        };
 
-      // Arrange players so isSelf is always at seat index 0 (+Z side)
-      const selfIdx = this.currentPlayers.findIndex((p) => p.isSelf);
-      const ordered = [];
-      if (selfIdx !== -1) {
-        ordered.push(this.currentPlayers[selfIdx]);
-        for (let i = 1; i < this.currentPlayers.length; i += 1) {
-          ordered.push(this.currentPlayers[(selfIdx + i) % this.currentPlayers.length]);
+        seatPositions.push(...layoutSide(nearPlayers, sideZ, Math.PI, 0));
+        seatPositions.push(...layoutSide(farPlayers, -sideZ, 0, Math.PI));
+
+        // Rebuild chairs matching the two opposite sides
+        while (this.chairsGroup.children.length > 0) {
+          const c = this.chairsGroup.children.pop();
+          c.traverse((obj) => {
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) obj.material.dispose();
+          });
+        }
+        for (const sp of seatPositions) {
+          const chair = this._buildChair(THREE);
+          chair.position.set(sp.x, 0, sp.z);
+          chair.rotation.y = sp.rotY;
+          this.chairsGroup.add(chair);
         }
       } else {
-        ordered.push(...this.currentPlayers);
+        const seatCount = Math.max(4, Math.min(12, this.currentPlayers.length));
+        const newTableRadius = seatCount <= 6 ? 1.72 : Math.min(2.38, 1.72 + (seatCount - 6) * 0.11);
+        const newSeatRadius = newTableRadius + 0.56;
+
+        if (this.tableShape !== 'round' || Math.abs(newTableRadius - this.tableRadius) > 0.02) {
+          this.tableRadius = newTableRadius;
+          this.seatRadius = newSeatRadius;
+          this._buildTable(THREE, this.tableRadius);
+        } else {
+          this.seatRadius = newSeatRadius;
+        }
+
+        // Rebuild chairs to match flexible seatCount
+        while (this.chairsGroup.children.length > 0) {
+          const c = this.chairsGroup.children.pop();
+          c.traverse((obj) => {
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) obj.material.dispose();
+          });
+        }
+        for (let i = 0; i < seatCount; i += 1) {
+          const angle = (i / seatCount) * Math.PI * 2; // 0 is +Z (self)
+          const chair = this._buildChair(THREE);
+          chair.position.set(Math.sin(angle) * this.seatRadius, 0, Math.cos(angle) * this.seatRadius);
+          chair.rotation.y = angle + Math.PI;
+          this.chairsGroup.add(chair);
+        }
+
+        // Arrange players so isSelf is always at seat index 0 (+Z side)
+        const selfIdx = this.currentPlayers.findIndex((p) => p.isSelf);
+        const ordered = [];
+        if (selfIdx !== -1) {
+          ordered.push(this.currentPlayers[selfIdx]);
+          for (let i = 1; i < this.currentPlayers.length; i += 1) {
+            ordered.push(this.currentPlayers[(selfIdx + i) % this.currentPlayers.length]);
+          }
+        } else {
+          ordered.push(...this.currentPlayers);
+        }
+
+        ordered.forEach((p, idx) => {
+          let angle = 0;
+          if (idx === 0) {
+            angle = 0;
+          } else if (ordered.length === 2) {
+            angle = Math.PI;
+          } else {
+            const otherCount = ordered.length - 1;
+            const arcSpan = Math.min(Math.PI * 1.66, Math.max(Math.PI * 0.9, (otherCount / seatCount) * Math.PI * 2));
+            angle = Math.PI - arcSpan / 2 + (otherCount === 1 ? 0 : (idx - 1) / (otherCount - 1)) * arcSpan;
+          }
+          seatPositions.push({
+            player: p,
+            x: Math.sin(angle) * this.seatRadius,
+            z: Math.cos(angle) * this.seatRadius,
+            rotY: angle + Math.PI,
+            seatAngle: angle,
+          });
+        });
       }
 
       // Clean up old characters & overlay elements
@@ -965,25 +1209,14 @@
       }
       this.characterHitMeshes = [];
 
-      // Distribute other players evenly across the opposite arc for super clear framing when room is small
-      ordered.forEach((p, idx) => {
-        let angle = 0;
-        if (idx === 0) {
-          angle = 0;
-        } else if (ordered.length === 2) {
-          angle = Math.PI;
-        } else {
-          // Spread nicely around the table facing self
-          const otherCount = ordered.length - 1;
-          const arcSpan = Math.min(Math.PI * 1.66, Math.max(Math.PI * 0.9, (otherCount / seatCount) * Math.PI * 2));
-          angle = Math.PI - arcSpan / 2 + (otherCount === 1 ? 0 : (idx - 1) / (otherCount - 1)) * arcSpan;
-        }
-
+      seatPositions.forEach((sp) => {
+        const p = sp.player;
+        const angle = sp.seatAngle;
         const charObj = window.Room3DCharacters.createAnimalCharacter(THREE, p.avatarId || 'bear');
-        const wx = Math.sin(angle) * this.seatRadius;
-        const wz = Math.cos(angle) * this.seatRadius;
+        const wx = sp.x;
+        const wz = sp.z;
         charObj.group.position.set(wx, this.chairSeatY + 0.05, wz);
-        charObj.group.rotation.y = angle + Math.PI; // face table center (0, 0, 0)
+        charObj.group.rotation.y = sp.rotY; // face table center
         charObj.group.userData.playerId = p.id;
 
         charObj.group.traverse((m) => {
@@ -1081,6 +1314,20 @@
         }
       }
 
+      if (this.cameraMode === 'topdown') {
+        const aspect = this.camera ? Math.max(0.5, this.camera.aspect || 1.6) : 1.6;
+        const aspectBoost = aspect < 1.35 ? (1.35 - aspect) * 2.1 : 0;
+        const effectiveDist = this.topdownDist + aspectBoost;
+        this.targetCamPos.set(
+          this.topdownPanX,
+          this.tableTopY + effectiveDist,
+          0.55 + this.topdownPanZ,
+        );
+        this.targetLookAt.set(this.topdownPanX, this.tableTopY, -0.22 + this.topdownPanZ);
+        this.targetFov = 46;
+        return;
+      }
+
       if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
         const sinP = Math.sin(this.orbitPhi);
         const yBoost = this.cameraMode === 'god' ? 0.8 : 0.55;
@@ -1174,7 +1421,25 @@
         const tk = 1 - Math.exp(-dt * 4.5);
         if (this.hemiLight) this.hemiLight.intensity += (theme.hemi - this.hemiLight.intensity) * tk;
         if (this.dirLight) this.dirLight.intensity += (theme.dir - this.dirLight.intensity) * tk;
-        if (this.tableLampLight) this.tableLampLight.intensity += (theme.lamp - this.tableLampLight.intensity) * tk;
+        if (this.tableLampLight) {
+          let targetLamp = theme.lamp;
+          if (this.flashState && this.THREE) {
+            const elapsedFlash = now - this.flashState.startedAt;
+            if (elapsedFlash < this.flashState.durationMs) {
+              const p = elapsedFlash / this.flashState.durationMs;
+              const strobe = Math.abs(Math.sin(elapsedFlash * 0.028));
+              const flashCol = new this.THREE.Color(this.flashState.colorHex);
+              if (this.tableLampLight.color) this.tableLampLight.color.lerp(flashCol, strobe * (1 - p));
+              targetLamp = theme.lamp + strobe * 4.5 * (1 - p);
+            } else {
+              this.flashState = null;
+              if (this.tableLampLight.color) this.tableLampLight.color.set('#ffe4b8');
+            }
+          } else if (this.tableLampLight.color) {
+            this.tableLampLight.color.lerp(new this.THREE.Color('#ffe4b8'), tk);
+          }
+          this.tableLampLight.intensity += (targetLamp - this.tableLampLight.intensity) * tk;
+        }
         if (this.feltMat && this.THREE) this.feltMat.color.lerp(new this.THREE.Color(theme.felt), tk);
         if (this.feltRingMat && this.THREE) this.feltRingMat.color.lerp(new this.THREE.Color(theme.ring), tk);
 
@@ -1210,10 +1475,27 @@
         const k = 1 - Math.exp(-dt * 7.5);
         this.camera.position.lerp(this.targetCamPos, k);
         this.currentLookAt.lerp(this.targetLookAt, k);
+        if (this.shakeState) {
+          const elapsedShake = now - this.shakeState.startedAt;
+          if (elapsedShake < this.shakeState.durationMs) {
+            const decay = 1 - elapsedShake / this.shakeState.durationMs;
+            const amp = this.shakeState.intensity * decay;
+            this.camera.position.x += (Math.random() - 0.5) * 2 * amp;
+            this.camera.position.y += (Math.random() - 0.5) * 1.4 * amp;
+            this.camera.position.z += (Math.random() - 0.5) * 2 * amp;
+          } else {
+            this.shakeState = null;
+          }
+        }
         this.camera.lookAt(this.currentLookAt);
         if (Math.abs(this.camera.fov - this.targetFov) > 0.05) {
           this.camera.fov += (this.targetFov - this.camera.fov) * k;
           this.camera.updateProjectionMatrix();
+        }
+
+        // Hide hanging ceiling pendant lamp when viewing from topdown or high angle so it never blocks the board
+        if (this.pendantLampGroup) {
+          this.pendantLampGroup.visible = this.cameraMode !== 'topdown' && this.camera.position.y < 2.95;
         }
 
         this.renderer.render(this.scene, this.camera);
@@ -1265,7 +1547,18 @@
       });
 
       dom.addEventListener('pointermove', (e) => {
-        if (!this.activePointers.has(e.pointerId)) return;
+        if (!this.activePointers.has(e.pointerId)) {
+          if (this.onCanvasHover && this.raycaster && this.camera && this.THREE) {
+            const rect = this.renderer.domElement.getBoundingClientRect();
+            const ndc = new this.THREE.Vector2(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1,
+            );
+            this.raycaster.setFromCamera(ndc, this.camera);
+            this.onCanvasHover(this.raycaster, e);
+          }
+          return;
+        }
         this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (this.activePointers.size === 2) {
@@ -1286,7 +1579,12 @@
         this.lastPointerY = e.clientY;
         this.pointerMoved += Math.hypot(dx, dy);
 
-        if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
+        if (this.cameraMode === 'topdown') {
+          const panScale = 0.0022 * this.topdownDist;
+          this.topdownPanX = Math.max(-1.1, Math.min(1.1, this.topdownPanX - dx * panScale));
+          this.topdownPanZ = Math.max(-0.85, Math.min(0.85, this.topdownPanZ - dy * panScale));
+          this.lastUserDragAt = performance.now();
+        } else if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
           this.orbitTheta -= dx * 0.0065;
           const minPhi = this.cameraMode === 'god' ? 0.2 : 0.32;
           const maxPhi = this.cameraMode === 'god' ? 1.38 : 1.28;
@@ -1338,6 +1636,9 @@
         -((clientY - rect.top) / rect.height) * 2 + 1,
       );
       this.raycaster.setFromCamera(ndc, this.camera);
+      if (this.onCanvasClick && this.onCanvasClick(this.raycaster, { clientX, clientY })) {
+        return;
+      }
       const visibleMeshes = this.characterHitMeshes.filter((m) => m.parent && m.visible);
       const hits = this.raycaster.intersectObjects(visibleMeshes, false);
       if (hits.length > 0) {

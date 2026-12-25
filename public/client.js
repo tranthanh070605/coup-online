@@ -45,7 +45,65 @@
     btnCloseNotes: document.getElementById('btn-close-notes'),
     notesList: document.getElementById('notes-list'),
     btnClearNotes: document.getElementById('btn-clear-notes'),
+
+    btnUniversalReturnLobby: document.getElementById('btn-universal-return-lobby'),
+    returnLobbyBanner: document.getElementById('return-lobby-banner'),
   };
+
+  function renderReturnLobbyUI(currentState) {
+    const btn = el.btnUniversalReturnLobby;
+    const banner = el.returnLobbyBanner;
+    if (!btn || !banner) return;
+
+    if (!currentState || currentState.phase === 'LOBBY') {
+      btn.classList.add('hidden');
+      btn.classList.remove('is-voting', 'is-floating');
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+      if (btn.parentNode !== document.body) {
+        document.body.appendChild(btn);
+      }
+      return;
+    }
+
+    const plugin = window.GameRegistry.get(currentState.gameType);
+    const activeView = plugin && plugin.viewId ? document.getElementById(plugin.viewId) : null;
+    const topbarRight = activeView ? activeView.querySelector('.topbar-right, .bl-topbar-right') : null;
+    if (topbarRight) {
+      if (btn.parentNode !== topbarRight) {
+        topbarRight.appendChild(btn);
+      }
+      btn.classList.remove('is-floating');
+    } else {
+      if (btn.parentNode !== document.body) {
+        document.body.appendChild(btn);
+      }
+      btn.classList.add('is-floating');
+    }
+
+    const v = currentState.returnLobbyVote;
+    btn.classList.remove('hidden');
+    if (v && v.active) {
+      btn.textContent = `🚪 Về sảnh (${v.yesCount}/${v.totalCount})`;
+      btn.classList.add('is-voting');
+      banner.classList.remove('hidden');
+      banner.innerHTML = `
+        <div class="rlb-text">
+          🚪 <strong>${escapeHtml(v.proposerName)}</strong> đề nghị thoát về sảnh chờ (${v.yesCount}/${v.totalCount} đồng ý)
+          ${v.myVoted ? '<br><span class="hint">⏳ Bạn đã đồng ý — đang chờ các thành viên còn lại...</span>' : ''}
+        </div>
+        <div class="rlb-actions">
+          ${v.myVoted ? '' : '<button type="button" class="btn btn-xs btn-primary" data-rlb-vote="yes">✅ Đồng ý về sảnh</button>'}
+          <button type="button" class="btn btn-xs btn-ghost" data-rlb-vote="no">${v.myVoted ? '↩ Hủy đề nghị' : '❌ Từ chối'}</button>
+        </div>
+      `;
+    } else {
+      btn.textContent = '🚪 Về sảnh';
+      btn.classList.remove('is-voting');
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+    }
+  }
 
   function showToast(message, isError = false) {
     const div = document.createElement('div');
@@ -174,6 +232,7 @@
     if (activeViewId === 'view-home') {
       if (window.videoHuongDanChoi) window.videoHuongDanChoi.close();
       if (window.cardCatalog) window.cardCatalog.close();
+      renderReturnLobbyUI(null);
     }
     if (window.Lobby3D && typeof window.Lobby3D.setActive === 'function') {
       window.Lobby3D.setActive(activeViewId === 'view-lobby');
@@ -201,6 +260,29 @@
   // Initialize Lobby 3D cozy room
   if (window.Lobby3D && typeof window.Lobby3D.init === 'function') {
     window.Lobby3D.init({ emitAck, showToast });
+  }
+
+  // Universal Return-to-Lobby unanimous vote handlers
+  if (el.btnUniversalReturnLobby) {
+    el.btnUniversalReturnLobby.addEventListener('click', async () => {
+      if (!state || state.phase === 'LOBBY') return;
+      const res = await emitAck('game:voteReturnLobby', { vote: true });
+      if (res && res.ok) {
+        if (res.returnedToLobby) {
+          showToast('Cả phòng đã đồng ý — quay lại sảnh chờ!');
+        } else {
+          showToast('Đã gửi đề nghị về sảnh chờ — chờ các thành viên khác đồng ý.');
+        }
+      }
+    });
+  }
+  if (el.returnLobbyBanner) {
+    el.returnLobbyBanner.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-rlb-vote]');
+      if (!btn || !state || state.phase === 'LOBBY') return;
+      const agree = btn.dataset.rlbVote === 'yes';
+      emitAck('game:voteReturnLobby', { vote: agree });
+    });
   }
 
   // ---- Home & Lobby Events ----
@@ -642,6 +724,7 @@
   function render() {
     if (!state) return;
     if (state.phase === 'LOBBY') {
+      renderReturnLobbyUI(null);
       renderLobby();
       return;
     }
@@ -649,6 +732,7 @@
     if (!plugin) return;
     showView(plugin.viewId);
     plugin.renderGame(state);
+    renderReturnLobbyUI(state);
     renderNotesDrawer(false);
   }
 

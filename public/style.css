@@ -2730,3 +2730,71 @@ input[type="text"]:focus {
     max-width: 170px;
   }
 }
+
+/* Universal Return-to-Lobby unanimous vote UI (all 12 games) */
+.universal-return-lobby-btn {
+  border-color: rgba(245, 158, 11, 0.42);
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.universal-return-lobby-btn:hover {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fef3c7;
+}
+
+.universal-return-lobby-btn.is-voting {
+  background: rgba(217, 119, 6, 0.28);
+  border-color: #fbbf24;
+  color: #fffbeb;
+}
+
+.universal-return-lobby-btn.is-floating {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(8px);
+}
+
+.return-lobby-banner {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  width: min(540px, calc(100vw - 24px));
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: #f8fafc;
+}
+
+.return-lobby-banner.hidden {
+  display: none;
+}
+
+.rlb-text {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #fef3c7;
+  flex: 1 1 220px;
+}
+
+.rlb-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}

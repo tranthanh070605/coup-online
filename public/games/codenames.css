@@ -552,12 +552,12 @@
 
 .cn-board-grid.size-6 {
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 7px;
+  gap: 6px;
 }
 
 .cn-board-grid.size-7 {
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .cn-card {
@@ -580,7 +580,7 @@
 
 .cn-board-grid.size-6 .cn-card,
 .cn-board-grid.size-6 .cn-card-art-scrim {
-  min-height: 92px;
+  min-height: clamp(56px, calc((100dvh - 290px) / 6), 86px);
 }
 
 .cn-board-grid.size-6 .cn-card {
@@ -598,7 +598,7 @@
 
 .cn-board-grid.size-7 .cn-card,
 .cn-board-grid.size-7 .cn-card-art-scrim {
-  min-height: 82px;
+  min-height: clamp(46px, calc((100dvh - 300px) / 7), 72px);
 }
 
 .cn-board-grid.size-7 .cn-card {

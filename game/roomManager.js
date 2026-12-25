@@ -42,6 +42,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
       phase: 'LOBBY',
       gameType: registry.getDefaultId(),
       godModeSpectate: true,
+      returnLobbyVote: null,
       players: [],
       logs: [],
     };
@@ -185,7 +186,11 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
 
   function startGame(room, requesterId) {
     const game = getActiveGame(room);
-    return game ? game.startGame(room, requesterId) : { ok: false, error: 'Game không hợp lệ.' };
+    const res = game ? game.startGame(room, requesterId) : { ok: false, error: 'Game không hợp lệ.' };
+    if (res && res.ok) {
+      room.returnLobbyVote = null;
+    }
+    return res;
   }
 
   function restartToLobby(room, requesterId) {
@@ -194,9 +199,58 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
       ? game.restartToLobby(room, requesterId)
       : { ok: false, error: 'Game không hợp lệ.' };
     if (res && res.ok) {
+      room.returnLobbyVote = null;
       syncAllConfigs(room);
     }
     return res;
+  }
+
+  function getEligibleReturnLobbyVoters(room) {
+    const connected = room.players.filter((p) => p.connected);
+    return connected.length > 0 ? connected : room.players;
+  }
+
+  function voteReturnToLobby(room, playerId, vote = true) {
+    if (room.phase === 'LOBBY') {
+      return { ok: false, error: 'Phòng đang ở sảnh chờ.' };
+    }
+    const voter = room.players.find((p) => p.id === playerId);
+    if (!voter) {
+      return { ok: false, error: 'Người chơi không ở trong phòng.' };
+    }
+    if (vote === false) {
+      room.returnLobbyVote = null;
+      return { ok: true, cancelled: true, returnedToLobby: false };
+    }
+    const eligible = getEligibleReturnLobbyVoters(room);
+    if (!room.returnLobbyVote) {
+      room.returnLobbyVote = {
+        proposerId: playerId,
+        yesIds: [playerId],
+        startedAt: Date.now(),
+      };
+    } else if (!room.returnLobbyVote.yesIds.includes(playerId)) {
+      room.returnLobbyVote.yesIds.push(playerId);
+    }
+
+    const allAgreed =
+      eligible.length > 0 && eligible.every((p) => room.returnLobbyVote.yesIds.includes(p.id));
+    if (allAgreed) {
+      room.returnLobbyVote = null;
+      const prevPhase = room.phase;
+      // Allow unanimous mid-game return to lobby across all 12 games,
+      // even when an individual engine's restartToLobby checks phase === 'GAME_OVER'.
+      if (room.phase !== 'GAME_OVER') {
+        room.phase = 'GAME_OVER';
+      }
+      const restartRes = restartToLobby(room, room.hostId);
+      if (restartRes && restartRes.ok) {
+        return { ok: true, returnedToLobby: true };
+      }
+      room.phase = prevPhase;
+      return { ok: false, error: (restartRes && restartRes.error) || 'Không thể quay lại sảnh chờ.' };
+    }
+    return { ok: true, returnedToLobby: false };
   }
 
   function handleGameEvent(room, playerId, eventName, payload = {}) {
@@ -245,7 +299,27 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
       };
     }
 
-    return activeGame.sanitizeStateForPlayer(room, viewerPlayerId);
+    const gameState = activeGame.sanitizeStateForPlayer(room, viewerPlayerId);
+    if (gameState && typeof gameState === 'object') {
+      if (room.returnLobbyVote) {
+        const eligible = getEligibleReturnLobbyVoters(room);
+        const requiredIds = eligible.map((p) => p.id);
+        const yesIds = room.returnLobbyVote.yesIds.filter((id) => requiredIds.includes(id));
+        const proposer = room.players.find((p) => p.id === room.returnLobbyVote.proposerId);
+        gameState.returnLobbyVote = {
+          active: true,
+          proposerId: room.returnLobbyVote.proposerId,
+          proposerName: proposer ? proposer.name : 'Người chơi',
+          yesIds,
+          yesCount: yesIds.length,
+          totalCount: requiredIds.length,
+          myVoted: yesIds.includes(viewerPlayerId),
+        };
+      } else {
+        gameState.returnLobbyVote = null;
+      }
+    }
+    return gameState;
   }
 
   const coupPlugin = registry.get(GAME_TYPES.COUP);
@@ -273,6 +347,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     updateConfig,
     startGame,
     restartToLobby,
+    voteReturnToLobby,
     handleGameEvent,
     handleRealtimeInput,
     sanitizeStateForPlayer,
