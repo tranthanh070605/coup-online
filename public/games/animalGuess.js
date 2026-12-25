@@ -553,7 +553,7 @@
           </select>
         </label>
       </div>
-      <div class="ag-hint" style="margin-top:6px;">Tối đa 2 lượt hỏi/người mỗi vòng · ~210 con vật (gồm 50 sinh vật thần thoại).</div>
+      <div class="ag-hint" style="margin-top:6px;">Tối đa 2 lượt hỏi/người mỗi vòng · 215 con vật (gồm 50 sinh vật thần thoại).</div>
     `;
 
     if (isHost && ctx && typeof ctx.emit === 'function') {

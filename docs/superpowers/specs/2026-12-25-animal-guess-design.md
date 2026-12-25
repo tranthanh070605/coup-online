@@ -1,7 +1,7 @@
 # Thiết kế: Đoán Con Vật (`animal-guess`)
 
 - **Ngày:** 2026-12-25
-- **Mục tiêu:** Game thứ 13 kiểu Hedbanz 3D trên nền `coup-online`, người chơi hỏi Có/Không để tự đoán con vật trên đầu mình từ bảng 16/24/32 con (kho 210 con gồm 160 thật + 50 thần thoại, tên tiếng Việt).
+- **Mục tiêu:** Game thứ 13 kiểu Hedbanz 3D trên nền `coup-online`, người chơi hỏi Có/Không để tự đoán con vật trên đầu mình từ bảng 16/24/32 con (kho 215 con gồm 165 thật + 50 thần thoại, tên tiếng Việt).
 
 ## Các phương án đã cân nhắc
 1. **Tái dùng sân khấu 3D `CozyRoom3D` có sẵn (Đã chọn):** dùng lại 1 WebGL context, thú bông Lobby, hệ thống camera/overlay, thêm mode `'animal-guess'` và reaction `nod`/`shake`, kèm chế độ 2D fallback. Nhẹ, đồng bộ giao diện, không phải dựng lại engine.

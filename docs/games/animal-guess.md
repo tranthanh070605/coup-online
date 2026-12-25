@@ -8,7 +8,7 @@
 - **Assets:** `public/assets/animal-guess/<id>.webp` (256×256 sticker; thiếu ảnh tự fallback emoji).
 
 ## Luật chơi & Pha
-- Kho chung **1 pool** (không chia gói): **160 con thật + 50 sinh vật thần thoại** (210 con), tên tiếng Việt.
+- Kho chung **1 pool** (không chia gói): **165 con thật + 50 sinh vật thần thoại** (215 con), tên tiếng Việt.
 - Mỗi vòng bốc ngẫu nhiên bảng **16 / 24 / 32** con (mặc định 24). Mỗi người đeo 1 thẻ con vật khác nhau trên đầu nằm trong bảng; server sanitize giấu `animalId` của chính người xem cho tới khi đoán đúng hoặc kết thúc vòng.
 - **Vòng lượt:** `ASK` (45/60/90s, mặc định 60s) → `ANSWER` (20s, tất cả người khác bấm `yes` / `no` / `unsure`, đủ phiếu chuyển sớm) → `GUESS` (20s, bấm ô đoán hoặc `ag:skip`).
 - Hết giờ hỏi → mất lượt (`turnsUsed += 1`). Hết giờ đoán → tự bỏ qua.

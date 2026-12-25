@@ -1,7 +1,7 @@
 'use strict';
 
 // Single shared catalog (1 pool, Vietnamese names, English names for image generation prompts).
-// 160 real animals + 50 mythical creatures = 210 total.
+// 165 real animals + 50 mythical creatures = 215 total.
 const ANIMALS = [
   // === THÚ CÓ VÚ (Mammals) ===
   { id: 'dog', name: 'Chó', en: 'dog', emoji: '🐶', mythical: false },
