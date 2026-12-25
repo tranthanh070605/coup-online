@@ -169,6 +169,9 @@
       if (window.videoHuongDanChoi) window.videoHuongDanChoi.close();
       if (window.cardCatalog) window.cardCatalog.close();
     }
+    if (window.Lobby3D && typeof window.Lobby3D.setActive === 'function') {
+      window.Lobby3D.setActive(activeViewId === 'view-lobby');
+    }
   }
 
   // Initialize every registered game plugin
@@ -187,6 +190,11 @@
         console.error(`[GameRegistry] Failed to initialize plugin "${plugin.id}":`, err);
       }
     }
+  }
+
+  // Initialize Lobby 3D cozy room
+  if (window.Lobby3D && typeof window.Lobby3D.init === 'function') {
+    window.Lobby3D.init({ emitAck, showToast });
   }
 
   // ---- Home & Lobby Events ----
@@ -542,13 +550,31 @@
       const li = document.createElement('li');
       li.className = 'player-item';
       const left = document.createElement('div');
+      const av = window.Room3DCatalog ? window.Room3DCatalog.getAvatar(p.avatarId) : null;
       left.innerHTML = `
-        <strong>${idx + 1}. ${escapeHtml(p.name)}</strong>
+        <strong>${idx + 1}. ${av ? `${av.emoji} ` : ''}${escapeHtml(p.name)}</strong>
         ${p.isHost ? '<span class="badge badge-host">Chủ phòng</span>' : ''}
         ${p.isSelf ? '<span class="badge badge-self">Bạn</span>' : ''}
         ${!p.connected ? '<span class="badge badge-offline">Mất kết nối</span>' : ''}
       `;
       li.appendChild(left);
+
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'l3d-player-actions';
+      let hasActions = false;
+
+      if (window.Lobby3D && typeof window.Lobby3D.focusPlayer === 'function' && !p.isSelf) {
+        const zoomBtn = document.createElement('button');
+        zoomBtn.type = 'button';
+        zoomBtn.className = 'btn btn-xs btn-ghost';
+        zoomBtn.textContent = '🔍 Nhìn';
+        zoomBtn.title = `Phóng to nhìn rõ ${p.name}`;
+        zoomBtn.addEventListener('click', () => {
+          window.Lobby3D.focusPlayer(p.id);
+        });
+        actionsWrap.appendChild(zoomBtn);
+        hasActions = true;
+      }
 
       if (isHost && !p.isSelf) {
         const kickBtn = document.createElement('button');
@@ -558,7 +584,11 @@
         kickBtn.addEventListener('click', () => {
           emitAck('lobby:kick', { targetPlayerId: p.id });
         });
-        li.appendChild(kickBtn);
+        actionsWrap.appendChild(kickBtn);
+        hasActions = true;
+      }
+      if (hasActions) {
+        li.appendChild(actionsWrap);
       }
       el.lobbyPlayerList.appendChild(li);
     });
@@ -576,6 +606,10 @@
 
     if (window.cardCatalog) {
       window.cardCatalog.syncLobby(state);
+    }
+
+    if (window.Lobby3D && typeof window.Lobby3D.syncState === 'function') {
+      window.Lobby3D.syncState(state, { isHost, activePlugin });
     }
   }
 
@@ -649,6 +683,12 @@
     }
 
     render();
+  });
+
+  socket.on('lobby:emote', (payload) => {
+    if (window.Lobby3D && typeof window.Lobby3D.onRemoteEmote === 'function') {
+      window.Lobby3D.onRemoteEmote(payload);
+    }
   });
 
   socket.on('game:realtime', (frame) => {

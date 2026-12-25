@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const { createGameRegistry } = require('./registry');
+const { isValidAvatarId, pickDefaultAvatarId } = require('./avatars');
 
 const GAME_TYPES = {
   COUP: 'coup',
@@ -75,6 +76,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
       token: existingToken || crypto.randomUUID(),
       socketId,
       name,
+      avatarId: pickDefaultAvatarId(room.players),
       coins: 0,
       faction: null,
       cards: [],
@@ -151,6 +153,21 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     return { ok: true };
   }
 
+  function setPlayerAvatar(room, playerId, avatarId) {
+    if (room.phase !== 'LOBBY') {
+      return { ok: false, error: 'Chỉ đổi nhân vật được khi đang ở sảnh chờ.' };
+    }
+    if (!isValidAvatarId(avatarId)) {
+      return { ok: false, error: 'Nhân vật không hợp lệ.' };
+    }
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) {
+      return { ok: false, error: 'Không tìm thấy người chơi.' };
+    }
+    player.avatarId = avatarId;
+    return { ok: true, avatarId };
+  }
+
   function getActiveGame(room) {
     return registry.get(room.gameType) || registry.get(registry.getDefaultId());
   }
@@ -211,6 +228,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
         players: room.players.map((p) => ({
           id: p.id,
           name: p.name,
+          avatarId: p.avatarId || 'bear',
           alive: p.alive,
           connected: p.connected,
           isHost: p.id === room.hostId,
@@ -242,6 +260,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     setDisconnected,
     removePlayerInLobby,
     kickPlayerInLobby,
+    setPlayerAvatar,
     selectGame,
     updateConfig,
     startGame,

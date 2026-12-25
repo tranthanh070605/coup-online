@@ -1,0 +1,615 @@
+/* ===== COZY 3D LOBBY HUD (scoped strictly to #view-lobby) ===== */
+
+#view-lobby.active {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  display: block;
+  z-index: 20;
+  background: radial-gradient(circle at 50% 35%, #5c3c52 0%, #3b242c 60%, #24161a 100%);
+}
+
+/* Full-bleed 3D stage */
+#lobby3d-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#lobby3d-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#lobby3d-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#lobby3d-canvas-wrap canvas:active {
+  cursor: grabbing;
+}
+
+/* Graceful 2D fallback notice when WebGL unavailable */
+#lobby3d-fallback-banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  color: #fff4df;
+  background: radial-gradient(circle at 50% 30%, #6d4760 0%, #3c242b 70%);
+}
+#lobby3d-fallback-banner.hidden {
+  display: none;
+}
+
+/* Overhead floating nameplates projected from 3D headTop anchors */
+#lobby3d-seat-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+
+.l3d-seat-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+  will-change: transform;
+}
+
+.l3d-nameplate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 2px solid #f4dcb3;
+  background: rgba(66, 39, 23, 0.9);
+  color: #fff8ea;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 12px rgba(20, 10, 5, 0.45);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.l3d-nameplate:hover {
+  transform: scale(1.07);
+  background: rgba(94, 56, 33, 0.96);
+}
+
+.l3d-nameplate.is-self {
+  border-color: #ffd166;
+}
+
+.l3d-nameplate.is-offline {
+  opacity: 0.65;
+  border-color: #cbd5e1;
+}
+
+.l3d-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+  flex-shrink: 0;
+}
+
+.l3d-nameplate.is-offline .l3d-dot {
+  background: #94a3b8;
+  box-shadow: none;
+}
+
+.l3d-crown {
+  font-size: 0.85rem;
+}
+
+.l3d-off-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #fecaca;
+  margin-left: 2px;
+}
+
+.l3d-emote-bubble {
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: #fff8ea;
+  border: 2px solid #d99b52;
+  font-size: 1.35rem;
+  line-height: 1;
+  box-shadow: 0 6px 16px rgba(20, 10, 5, 0.35);
+  pointer-events: none;
+}
+
+.l3d-emote-bubble.hidden {
+  display: none;
+}
+
+.l3d-emote-bubble.pop {
+  animation: l3dEmotePop 0.38s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+@keyframes l3dEmotePop {
+  0% { transform: scale(0.3) translateY(10px); opacity: 0; }
+  70% { transform: scale(1.12) translateY(-4px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+/* Focus close-up bar */
+#lobby3d-focus-bar {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(66, 39, 23, 0.92);
+  border: 2px solid #f4dcb3;
+  color: #fff7e8;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+}
+
+#lobby3d-focus-bar.hidden {
+  display: none;
+}
+
+/* Top HUD Bar */
+#lobby3d-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) 14px 8px;
+  pointer-events: none;
+}
+
+#lobby3d-topbar > * {
+  pointer-events: auto;
+}
+
+.l3d-top-left,
+.l3d-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.l3d-top-right {
+  justify-content: flex-end;
+}
+
+.l3d-top-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: none;
+  flex: 1;
+  min-width: 140px;
+}
+
+.l3d-game-banner {
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: rgba(66, 39, 23, 0.82);
+  border: 2px solid rgba(255, 242, 214, 0.65);
+  color: #fff8ea;
+  font-size: 0.95rem;
+  font-weight: 900;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  white-space: nowrap;
+}
+
+.l3d-hint-pill {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #fff4df;
+  border: 1.5px solid #d4a66a;
+  color: #5b3720;
+  font-size: 0.74rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+/* Warm cream-brown pill buttons */
+.l3d-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 2px solid #e6c696;
+  background: #fff6e6;
+  color: #4a2d1b;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(24, 12, 6, 0.28);
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.l3d-pill-btn:hover {
+  background: #ffefd1;
+  transform: translateY(-1px);
+}
+
+.l3d-pill-btn:active {
+  transform: translateY(1px);
+}
+
+.l3d-pill-btn.active {
+  background: #5c3620;
+  color: #fff6e6;
+  border-color: #f4d399;
+}
+
+.l3d-pill-btn.l3d-icon-only {
+  width: 36px;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+.l3d-pill-btn.l3d-danger {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
+.l3d-pill-btn.l3d-danger:hover {
+  background: #fecaca;
+}
+
+#lobby3d-topbar .pill-code {
+  background: rgba(66, 39, 23, 0.9);
+  color: #ffe3a6;
+  border: 2px solid #e6c696;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 0.9rem;
+  font-weight: 900;
+  box-shadow: 0 4px 10px rgba(24, 12, 6, 0.3);
+}
+
+/* Bottom Dock */
+#lobby3d-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px max(12px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+#lobby3d-dock > * {
+  pointer-events: auto;
+}
+
+.l3d-dock-left,
+.l3d-dock-center,
+.l3d-dock-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.l3d-dock-center {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.l3d-start-btn {
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 2px solid #fff1cc;
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  color: #fffaf0;
+  font-size: 0.88rem;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 5px 16px rgba(180, 83, 9, 0.48);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.l3d-start-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.l3d-start-btn:disabled {
+  background: rgba(82, 58, 44, 0.86);
+  border-color: rgba(230, 198, 150, 0.4);
+  color: rgba(255, 245, 228, 0.72);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* Emote popover bar */
+#lobby3d-emote-bar {
+  position: absolute;
+  right: 14px;
+  bottom: 66px;
+  z-index: 15;
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: rgba(66, 39, 23, 0.94);
+  border: 2px solid #e6c696;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+#lobby3d-emote-bar.hidden {
+  display: none;
+}
+
+.l3d-emote-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 235, 200, 0.35);
+  background: rgba(255, 246, 230, 0.12);
+  font-size: 1.28rem;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.l3d-emote-btn:hover {
+  transform: scale(1.14) translateY(-2px);
+  background: rgba(255, 246, 230, 0.28);
+}
+
+/* Floating collapsible sheets */
+#lobby3d-sheets-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 76px 14px 72px;
+}
+
+.l3d-sheet {
+  pointer-events: auto;
+  width: min(760px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: rgba(45, 28, 22, 0.92);
+  backdrop-filter: blur(10px);
+  border: 2.5px solid #e6c696;
+  box-shadow: 0 18px 46px rgba(10, 4, 2, 0.6);
+  color: #fff6e6;
+  overflow: hidden;
+  animation: l3dSheetIn 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.l3d-sheet.hidden {
+  display: none;
+}
+
+#lobby3d-sheet-avatars {
+  width: min(680px, 100%);
+}
+
+#lobby3d-sheet-players {
+  width: min(460px, 100%);
+}
+
+@keyframes l3dSheetIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.l3d-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  background: rgba(88, 52, 31, 0.9);
+  border-bottom: 1.5px solid rgba(230, 198, 150, 0.35);
+}
+
+.l3d-sheet-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+  color: #fff3db;
+}
+
+.l3d-sheet-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 12-animal Avatar picker grid */
+.l3d-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.l3d-avatar-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: 16px;
+  border: 2px solid rgba(230, 198, 150, 0.25);
+  background: rgba(255, 245, 228, 0.08);
+  color: #fff6e6;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.l3d-avatar-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(244, 211, 153, 0.7);
+  background: rgba(255, 245, 228, 0.16);
+}
+
+.l3d-avatar-card.selected {
+  border-color: #ffd166;
+  background: rgba(217, 155, 82, 0.3);
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.35);
+}
+
+.l3d-avatar-swatch {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.85rem;
+  border: 3px solid rgba(255, 250, 240, 0.85);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+
+.l3d-avatar-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.2;
+}
+
+/* Player list zoom button enhancement */
+#lobby-player-list .player-item {
+  gap: 8px;
+}
+
+.l3d-player-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Responsive mobile layout */
+@media (max-width: 720px) {
+  #lobby3d-topbar {
+    flex-wrap: wrap;
+    padding: max(8px, env(safe-area-inset-top)) 8px 6px;
+    gap: 6px;
+  }
+
+  .l3d-top-center {
+    order: 3;
+    width: 100%;
+    flex: none;
+  }
+
+  .l3d-game-banner {
+    font-size: 0.82rem;
+    padding: 3px 12px;
+  }
+
+  .l3d-pill-btn {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: 0.73rem;
+  }
+
+  .l3d-pill-btn.l3d-icon-only {
+    width: 32px;
+  }
+
+  #lobby3d-dock {
+    padding: 6px 8px max(10px, env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .l3d-dock-center {
+    gap: 6px;
+  }
+
+  .l3d-start-btn {
+    min-height: 38px;
+    padding: 0 14px;
+    font-size: 0.8rem;
+  }
+
+  #lobby3d-sheets-layer {
+    padding: 96px 8px 104px;
+  }
+
+  .l3d-avatar-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  #lobby3d-emote-bar {
+    right: 8px;
+    bottom: 104px;
+  }
+
+  .l3d-emote-btn {
+    width: 38px;
+    height: 38px;
+    font-size: 1.1rem;
+  }
+}

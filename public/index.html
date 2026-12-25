@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/games/kingOfTokyo.css" />
   <link rel="stylesheet" href="/games/deception.css" />
   <link rel="stylesheet" href="/games/pigeonAgents.css" />
+  <link rel="stylesheet" href="/games/lobby3d.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container"></div>
@@ -55,47 +56,62 @@
     </div>
   </main>
 
-  <!-- LOBBY VIEW -->
+  <!-- LOBBY VIEW (Cozy 3D Round Table Room) -->
   <main id="view-lobby" class="view">
-    <header class="topbar">
-      <div class="topbar-left">
-        <span class="pill-code" id="lobby-room-code">-----</span>
-        <button id="btn-copy-code" class="btn btn-xs btn-ghost">Sao chép mã</button>
+    <div id="lobby3d-stage">
+      <div id="lobby3d-canvas-wrap" aria-label="Phòng chờ 3D bàn tròn"></div>
+      <div id="lobby3d-fallback-banner" class="hidden">
+        <strong>Chế độ Sảnh 2D nhẹ</strong>
+        <span>Thiết bị không hỗ trợ WebGL — bạn vẫn chọn game, nhân vật và bắt đầu bình thường.</span>
       </div>
-      <div class="topbar-right">
-        <button type="button" id="btn-open-cards-lobby" class="btn btn-xs btn-ghost btn-card-catalog hidden" data-open-card-catalog>🃏 Xem lá bài</button>
-        <button type="button" id="btn-open-video-lobby" class="btn btn-xs btn-ghost btn-video-guide" data-open-video-guide>🎬 Video hướng dẫn chơi</button>
-        <button type="button" id="btn-open-rules-lobby" class="btn btn-xs btn-ghost" data-open-rules>📖 Luật</button>
-        <button id="btn-leave-lobby" class="btn btn-xs btn-danger-outline">Rời phòng</button>
+      <div id="lobby3d-seat-overlay" aria-live="polite"></div>
+      <div id="lobby3d-focus-bar" class="hidden">
+        <span id="lobby3d-focus-name">Đang nhìn: ...</span>
+        <button type="button" id="btn-l3d-clear-focus" class="l3d-pill-btn">↩ Quay lại bàn</button>
+      </div>
+    </div>
+
+    <header id="lobby3d-topbar">
+      <div class="l3d-top-left">
+        <span class="pill-code" id="lobby-room-code">-----</span>
+        <button type="button" id="btn-copy-code" class="l3d-pill-btn">📋 Sao chép</button>
+      </div>
+
+      <div class="l3d-top-center">
+        <div id="lobby3d-game-banner" class="l3d-game-banner">🃏 Coup</div>
+        <span class="l3d-hint-pill" id="lobby-min-hint">Cần tối thiểu 2 người</span>
+      </div>
+
+      <div class="l3d-top-right">
+        <button type="button" id="btn-l3d-toggle-cam" class="l3d-pill-btn" title="Xem toàn cảnh cả bàn tròn và nhân vật của bạn">👁️ Toàn cảnh</button>
+        <button type="button" id="btn-l3d-zoom-out" class="l3d-pill-btn l3d-icon-only" title="Thu nhỏ" aria-label="Thu nhỏ">−</button>
+        <button type="button" id="btn-l3d-zoom-in" class="l3d-pill-btn l3d-icon-only" title="Phóng to" aria-label="Phóng to">+</button>
+        <button type="button" id="btn-open-cards-lobby" class="l3d-pill-btn btn-card-catalog hidden" data-open-card-catalog>🃏 Lá bài</button>
+        <button type="button" id="btn-open-video-lobby" class="l3d-pill-btn btn-video-guide" data-open-video-guide>🎬 Video</button>
+        <button type="button" id="btn-open-rules-lobby" class="l3d-pill-btn" data-open-rules>📖 Luật</button>
+        <button type="button" id="btn-leave-lobby" class="l3d-pill-btn l3d-danger">Rời phòng</button>
       </div>
     </header>
 
-    <div class="lobby-grid">
-      <section class="panel">
-        <div class="panel-header">
-          <h2>Người chơi (<span id="lobby-player-count">0</span>/<span id="lobby-player-max">12</span>)</h2>
-          <span class="hint" id="lobby-min-hint">Cần tối thiểu 2 người</span>
+    <div id="lobby3d-sheets-layer">
+      <!-- Sheet 1: Chọn game & Cài đặt (preserves all 12 game plugin DOM IDs) -->
+      <section id="lobby3d-sheet-game" class="l3d-sheet">
+        <div class="l3d-sheet-header">
+          <h2>🎮 Chọn game &amp; Cấu hình <span class="hint" id="lobby-host-badge">Chủ phòng điều chỉnh</span></h2>
+          <button type="button" class="l3d-pill-btn l3d-icon-only" data-l3d-close-sheet aria-label="Thu gọn bảng">×</button>
         </div>
-        <ul id="lobby-player-list" class="player-list"></ul>
-      </section>
-
-      <section class="panel">
-        <div class="panel-header">
-          <h2>Chọn game &amp; Cấu hình</h2>
-          <span class="hint" id="lobby-host-badge">Chủ phòng điều chỉnh</span>
-        </div>
-
-        <div class="config-block">
-          <div class="config-label"><span>Chọn trò chơi cho phòng này</span></div>
-          <div class="seg-group seg-group-auto" id="cfg-gametype-group">
-            <button type="button" class="seg-btn" data-gametype="coup">🃏 Coup (2–8 người)</button>
-            <button type="button" class="seg-btn" data-gametype="werewolf">🐺 Ma Sói (5–10 người)</button>
-            <button type="button" class="seg-btn" data-gametype="secret-hitler">🦅 Secret Hitler (5–10 người)</button>
-            <button type="button" class="seg-btn" data-gametype="love-letter">💌 Love Letter (2–8 người)</button>
+        <div class="l3d-sheet-body">
+          <div class="config-block">
+            <div class="config-label"><span>Chọn trò chơi cho phòng này</span></div>
+            <div class="seg-group seg-group-auto" id="cfg-gametype-group">
+              <button type="button" class="seg-btn" data-gametype="coup">🃏 Coup (2–8 người)</button>
+              <button type="button" class="seg-btn" data-gametype="werewolf">🐺 Ma Sói (5–10 người)</button>
+              <button type="button" class="seg-btn" data-gametype="secret-hitler">🦅 Secret Hitler (5–10 người)</button>
+              <button type="button" class="seg-btn" data-gametype="love-letter">💌 Love Letter (2–8 người)</button>
+            </div>
           </div>
-        </div>
 
-        <div id="lobby-card-preview-strip" class="card-preview-strip hidden" role="button" tabindex="0" aria-label="Xem trước các lá bài và tác dụng"></div>
+          <div id="lobby-card-preview-strip" class="card-preview-strip hidden" role="button" tabindex="0" aria-label="Xem trước các lá bài và tác dụng"></div>
 
         <div id="lobby-config-coup">
           <div class="config-block">
@@ -670,12 +686,52 @@
             </div>
           </div>
         </div>
+        </div>
+      </section>
 
-        <button id="btn-start-game" class="btn btn-primary btn-lg btn-block" disabled>
-          Bắt đầu game (Cần đủ 2 người)
-        </button>
+      <!-- Sheet 2: Chọn 12 nhân vật 3D -->
+      <section id="lobby3d-sheet-avatars" class="l3d-sheet hidden">
+        <div class="l3d-sheet-header">
+          <h2>🧸 Chọn nhân vật 3D (12 thú bông)</h2>
+          <button type="button" class="l3d-pill-btn l3d-icon-only" data-l3d-close-sheet aria-label="Thu gọn bảng">×</button>
+        </div>
+        <div class="l3d-sheet-body">
+          <div id="lobby3d-avatar-grid" class="l3d-avatar-grid"></div>
+        </div>
+      </section>
+
+      <!-- Sheet 3: Danh sách người chơi -->
+      <section id="lobby3d-sheet-players" class="l3d-sheet hidden">
+        <div class="l3d-sheet-header">
+          <h2>👥 Người chơi (<span id="lobby-player-count">0</span>/<span id="lobby-player-max">12</span>)</h2>
+          <button type="button" class="l3d-pill-btn l3d-icon-only" data-l3d-close-sheet aria-label="Thu gọn bảng">×</button>
+        </div>
+        <div class="l3d-sheet-body">
+          <ul id="lobby-player-list" class="player-list"></ul>
+        </div>
       </section>
     </div>
+
+    <div id="lobby3d-emote-bar" class="hidden" role="toolbar" aria-label="Biểu cảm nhanh"></div>
+
+    <footer id="lobby3d-dock">
+      <div class="l3d-dock-left">
+        <button type="button" id="btn-l3d-sheet-avatars" class="l3d-pill-btn">🧸 Nhân vật</button>
+      </div>
+
+      <div class="l3d-dock-center">
+        <button type="button" id="btn-l3d-collapse" class="l3d-pill-btn l3d-icon-only" title="Thu gọn bảng">▼</button>
+        <button type="button" id="btn-l3d-sheet-game" class="l3d-pill-btn active">🎮 Chọn game</button>
+        <button type="button" id="btn-l3d-sheet-players" class="l3d-pill-btn">👥 <span id="l3d-dock-player-count">0/12</span></button>
+        <button type="button" id="btn-start-game" class="l3d-start-btn" disabled>
+          Bắt đầu game (Cần đủ 2 người)
+        </button>
+      </div>
+
+      <div class="l3d-dock-right">
+        <button type="button" id="btn-l3d-emote" class="l3d-pill-btn l3d-icon-only" title="Gửi biểu cảm" aria-label="Gửi biểu cảm">😊</button>
+      </div>
+    </footer>
   </main>
 
   <!-- GAME VIEW (Coup Round Table) -->
@@ -2326,6 +2382,10 @@
   <script src="/games/pigeonAgentsAudio.js"></script>
   <script src="/games/pigeonAgents3d.js"></script>
   <script src="/games/pigeonAgents.js"></script>
+  <script src="/games/room3dCatalog.js"></script>
+  <script src="/games/room3dCharacters.js"></script>
+  <script src="/games/room3dScene.js"></script>
+  <script src="/games/lobby3d.js"></script>
   <script src="/client.js"></script>
 </body>
 </html>

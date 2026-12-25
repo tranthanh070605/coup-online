@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const { createRoomManager } = require('./game/roomManager');
 const { createServerGuard, extractClientIp } = require('./game/serverGuard');
 const { PHASES } = require('./game/rules');
+const { isValidEmoteId } = require('./game/avatars');
 
 function generateRoomCode(existingRooms) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -313,6 +314,42 @@ function createAppServer(options = {}) {
         (room, playerId) => engine.selectGame(room, playerId, payload.gameType),
         'lobby:selectGame',
       );
+    });
+
+    socket.on('lobby:setAvatar', (payload = {}, cb) => {
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.setPlayerAvatar(room, playerId, payload.avatarId),
+        'lobby:setAvatar',
+      );
+    });
+
+    socket.on('lobby:emote', (payload = {}, cb) => {
+      if (!guardSocketAction(socket, 'lobby:emote', cb)) return;
+      const ctx = getContext(socket);
+      if (!ctx || ctx.room.phase !== PHASES.LOBBY) {
+        safeAck(cb, { ok: false, error: 'Chỉ gửi biểu cảm được khi đang ở sảnh chờ.' });
+        return;
+      }
+      const emoteId = payload && payload.emoteId;
+      if (!isValidEmoteId(emoteId)) {
+        safeAck(cb, { ok: false, error: 'Biểu cảm không hợp lệ.' });
+        return;
+      }
+      const eventPayload = {
+        playerId: ctx.playerId,
+        emoteId,
+        ts: Date.now(),
+      };
+      for (const player of ctx.room.players) {
+        if (!player.connected || !player.socketId) continue;
+        const targetSocket = io.sockets.sockets.get(player.socketId);
+        if (targetSocket) {
+          targetSocket.emit('lobby:emote', eventPayload);
+        }
+      }
+      safeAck(cb, { ok: true });
     });
 
     socket.on('lobby:updateConfig', (payload = {}, cb) => {
