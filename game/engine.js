@@ -31,6 +31,7 @@ const {
   clearFxEvents,
   snapshotFxEvents,
 } = require('./fxQueue');
+const { isGodModeEnabled, canViewerUseGodMode } = require('./spectatorGodMode');
 
 function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
   const timers = {
@@ -47,6 +48,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       code: roomCode,
       hostId: null,
       phase: PHASES.LOBBY,
+      godModeSpectate: true,
       config: {
         roleMode: 6,
         copiesPerRole: 3,
@@ -1409,7 +1411,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
     return { ok: true };
   }
 
-  function sanitizePendingForPlayer(room, viewerPlayerId) {
+  function sanitizePendingForPlayer(room, viewerPlayerId, isGodMode = false) {
     const p = room.pending;
     if (!p) return null;
 
@@ -1442,13 +1444,14 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       out.exchange = {
         playerId: p.exchange.playerId,
         keepCount: p.exchange.keepCount,
-        pool: p.exchange.playerId === viewerPlayerId ? p.exchange.pool.slice() : null,
+        pool: p.exchange.playerId === viewerPlayerId || isGodMode ? p.exchange.pool.slice() : null,
       };
     }
 
     if (p.examine) {
       const canSeeRole =
-        room.phase === PHASES.RESOLVE_EXAMINE_DECIDE && p.examine.actorId === viewerPlayerId;
+        room.phase === PHASES.RESOLVE_EXAMINE_DECIDE &&
+        (p.examine.actorId === viewerPlayerId || isGodMode);
       out.examine = {
         actorId: p.examine.actorId,
         targetId: p.examine.targetId,
@@ -1469,12 +1472,15 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         : null;
 
     const recommendedCopies = getRecommendedCopies(room.players.length);
+    const isGodMode = canViewerUseGodMode(room, viewerPlayerId);
 
     return {
       code: room.code,
       hostId: room.hostId,
       myPlayerId: viewerPlayerId,
       phase: room.phase,
+      godModeSpectate: isGodModeEnabled(room),
+      isGodMode,
       config: {
         roleMode: room.config.roleMode,
         copiesPerRole: room.config.copiesPerRole,
@@ -1496,6 +1502,7 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
       players: room.players.map((p) => ({
         id: p.id,
         name: p.name,
+        avatarId: p.avatarId || 'bear',
         coins: p.coins,
         faction: p.faction,
         alive: p.alive,
@@ -1503,11 +1510,11 @@ function createGameEngine(onStateChange = () => {}, timersOverride = {}) {
         isHost: p.id === room.hostId,
         isSelf: p.id === viewerPlayerId,
         cards: p.cards.map((c) => ({
-          role: c.revealed || p.id === viewerPlayerId ? c.role : null,
+          role: c.revealed || p.id === viewerPlayerId || isGodMode ? c.role : null,
           revealed: c.revealed,
         })),
       })),
-      pending: sanitizePendingForPlayer(room, viewerPlayerId),
+      pending: sanitizePendingForPlayer(room, viewerPlayerId, isGodMode),
       availableActions:
         room.phase === PHASES.WAITING_ACTION
           ? getAvailableActionsForPlayer(room, viewerPlayerId)

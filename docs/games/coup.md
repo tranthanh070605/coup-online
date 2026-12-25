@@ -5,10 +5,10 @@
 - **Sĩ số:** `2–8` người (`PLAYER_LIMITS`)
 - **Mở ván:** Đấu trí `120s` (cấu hình chung module `firstPlayerChallenge`, mặc định Coup 120s) chọn số `0–9` quyết định người đi đầu tiên.
 - **Files chính:**
-  - Backend: `game/games/coup.js`, `game/rules.js`, `game/engine.js`
-  - Frontend: `public/games/coup.js`, `public/games/coupFx.js`, `public/games/coup.css`
+  - Backend: `game/games/coup.js`, `game/rules.js`, `game/engine.js`, `game/spectatorGodMode.js`
+  - Frontend: `public/games/coup.js`, `public/games/coupFx.js`, `public/games/coup.css`, `public/games/coup3d.js`, `public/games/coup3d.css`, `public/games/coupAudio.js`
   - Assets: `public/assets/coup/` (7 ảnh lá bài Neo-Renaissance: 6 nhân vật + mặt lưng)
-  - Test: `test/engine.test.js`
+  - Test: `test/engine.test.js`, `test/coup3d.test.js`
 
 ## 2. State & State Machine (`game/engine.js`)
 - **Schema `room`:** `code`, `hostId`, `phase`, `config` (`roleMode: 5|6`, `copiesPerRole: 3|4`, `manualCopies`, `reformation`), `players`, `deck`, `treasury`, `currentTurnIndex`, `pending`, `winnerId`, `logs` (giữ tối đa 80, gửi client 30), `timerEndsAt`, `_timerHandle`, `_stepSeq`, `_continuation`.
@@ -45,5 +45,10 @@
 - `game:examinePick` (`{ cardIndex }`)
 - `game:examineDecide` (`{ decision, actorCardIndex }`)
 
-## 4. Gotchas
+## 4. Coup 3D & Chế độ Thượng Đế dùng chung
+- **Coup 3D (`public/games/coup3d.js`, `coup3d.css`, `coupAudio.js`):** Tái sử dụng duy nhất 1 sân khấu `CozyRoom3D` (1 WebGL context) từ Phòng chờ 3D qua `attachHost(...)` + `setTableMode('coup')` (thảm nhung đỏ `#5c1a29` viền vàng `#e5b95c`, đèn bàn ấm rọi trung tâm). Có chồng bài rút 3D, chén Quỹ dự trữ 3D, bài lật ngửa & chồng xu 3D tại từng ghế, chọn mục tiêu bằng click trực tiếp thú bông 3D hoặc nút nhanh HUD, hiệu ứng xu/bài bay 3D, phản ứng thú bông, camera POV liếc nhẹ, emote ngay trong ván (`lobby:emote`), âm thanh Tabletop SFX Web Audio thuần, và nút chuyển nhanh `🎲 3D ↔ 📋 2D` (lưu `localStorage['coup_view_mode']`, tự động fallback 2D khi lỗi WebGL).
+- **Chế độ Thượng Đế dùng chung (`game/spectatorGodMode.js`):** Công tắc cấp phòng `room.godModeSpectate` (mặc định **BẬT**, chỉnh ở Lobby qua `lobby:setGodMode` bởi chủ phòng). Khi người chơi đã bị loại (`alive === false`) và phòng bật chế độ này, server trả `isGodMode: true`, mở khóa góc nhìn `god` 360° trong `CozyRoom3D` và cho phép xem xuyên bài úp (`revealed: false`), `exchange.pool` & `examine.examinedRole`. Người còn sống **không bao giờ** nhận thông tin mật.
+
+## 5. Gotchas
 - `ROLES`, `FACTIONS`, `PHASE_DURATIONS_MS` được khai báo song song ở backend (`game/rules.js`) và frontend (`public/games/coup.js`) → sửa vai trò/timer phải cập nhật cả 2 phía.
+- `sanitizeStateForPlayer` luôn trả kèm `avatarId` của từng người chơi để đồng bộ nhân vật 3D từ Lobby vào ván Coup.

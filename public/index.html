@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/games/tableBase.css" />
   <link rel="stylesheet" href="/games/coup.css" />
+  <link rel="stylesheet" href="/games/coup3d.css" />
   <link rel="stylesheet" href="/games/secretHitler.css" />
   <link rel="stylesheet" href="/games/werewolf.css" />
   <link rel="stylesheet" href="/games/loveLetter.css" />
@@ -108,6 +109,17 @@
               <button type="button" class="seg-btn" data-gametype="werewolf">🐺 Ma Sói (5–10 người)</button>
               <button type="button" class="seg-btn" data-gametype="secret-hitler">🦅 Secret Hitler (5–10 người)</button>
               <button type="button" class="seg-btn" data-gametype="love-letter">💌 Love Letter (2–8 người)</button>
+            </div>
+          </div>
+
+          <div class="config-block" id="lobby-godmode-block">
+            <div class="config-label">
+              <span>👁️ Chế độ Thượng Đế (Người bị loại)</span>
+              <span class="config-summary" id="cfg-godmode-summary">Đang bật</span>
+            </div>
+            <div class="seg-group" id="cfg-godmode-group">
+              <button type="button" class="seg-btn active" data-godmode="true">👁️ BẬT — Xem xuyên bài &amp; góc nhìn tự do</button>
+              <button type="button" class="seg-btn" data-godmode="false">🔒 TẮT — Ẩn bài chống soi</button>
             </div>
           </div>
 
@@ -736,12 +748,28 @@
 
   <!-- GAME VIEW (Coup Round Table) -->
   <main id="view-game" class="view">
+    <div id="coup3d-stage" aria-label="Bàn tròn Coup 3D">
+      <div id="coup3d-canvas-wrap"></div>
+      <div id="coup3d-seat-overlay" aria-live="polite"></div>
+      <div id="coup3d-focus-bar" class="hidden">
+        <span id="coup3d-focus-name">Đang nhìn: ...</span>
+        <button type="button" id="btn-coup3d-clear-focus" class="l3d-pill-btn">↩ Quay lại bàn</button>
+      </div>
+      <div id="coup3d-god-banner" class="hidden">👁️ CHẾ ĐỘ THƯỢNG ĐẾ — Xem xuyên bài &amp; góc nhìn tự do</div>
+      <div id="coup3d-toast-layer" aria-live="polite"></div>
+    </div>
+
     <header class="topbar game-topbar">
       <div class="topbar-left">
         <span class="pill-code" id="game-room-code">-----</span>
         <span class="stat-pill coup-mode-pill" id="coup-mode-pill">🃏 6 NV • Phe phái</span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="btn-coup-cam-mode" class="btn btn-sm btn-ghost coup-3d-only" title="Chuyển góc nhìn Toàn cảnh / Ngồi bàn">👁️ Toàn cảnh</button>
+        <button type="button" id="btn-coup-zoom-out" class="btn btn-sm btn-ghost coup-3d-only" title="Thu nhỏ" aria-label="Thu nhỏ">−</button>
+        <button type="button" id="btn-coup-zoom-in" class="btn btn-sm btn-ghost coup-3d-only" title="Phóng to" aria-label="Phóng to">+</button>
+        <button type="button" id="btn-coup-toggle-audio" class="btn btn-sm btn-ghost coup-3d-only" title="Bật/tắt âm thanh bàn chơi">🔊 Âm</button>
+        <button type="button" id="btn-coup-toggle-3d" class="btn btn-sm btn-secondary" title="Chuyển nhanh giữa Coup 3D và 2D cổ điển">📋 2D</button>
         <button type="button" id="btn-coup-toggle-logs" class="btn btn-sm btn-secondary chat-toggle-btn">
           📜 Nhật ký <span id="coup-log-badge" class="chat-badge hidden">0</span>
         </button>
@@ -772,6 +800,7 @@
           </div>
           <div class="coup-hub-timer">
             <span id="coup-timer-text" class="coup-timer-text">--</span>
+            <button type="button" id="btn-coup-toggle-tray" class="btn btn-xs btn-ghost coup-3d-only" title="Thu gọn / mở lại bảng hành động">▼ Thu gọn</button>
           </div>
         </div>
 
@@ -805,6 +834,11 @@
       <!-- Floating Animation Overlay -->
       <div id="coup-fx-layer" class="fx-layer coup-fx-layer" aria-hidden="true"></div>
     </section>
+
+    <div id="coup3d-emote-dock">
+      <div id="coup3d-emote-bar" class="hidden" aria-label="Gửi biểu cảm"></div>
+      <button type="button" id="btn-coup-emote" title="Gửi biểu cảm trên bàn 3D" aria-label="Gửi biểu cảm">😊</button>
+    </div>
   </main>
 
   <!-- WEREWOLF GAME VIEW (Round Table: Night Forest & Dawn Campfire) -->
@@ -2366,6 +2400,8 @@
   <script src="/games/blocadeFx.js"></script>
   <script src="/games/kingOfTokyoFx.js"></script>
   <script src="/games/deceptionFx.js"></script>
+  <script src="/games/coupAudio.js"></script>
+  <script src="/games/coup3d.js"></script>
   <script src="/games/coup.js"></script>
   <script src="/games/werewolfVoice.js"></script>
   <script src="/games/werewolf.js"></script>

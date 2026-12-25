@@ -5,6 +5,7 @@
   const { computeSeatPositions, getOrderedOpponents, formatCountdown } = window.RoundTable;
 
   const FX_STORAGE_KEY = 'coup_fx_enabled';
+  const VIEW_MODE_STORAGE_KEY = 'coup_view_mode';
 
   const ROLES = {
     DUKE: { id: 'DUKE', name: 'Công tước', color: '#a855f7', shortDesc: 'Thu thuế +3 xu; Chặn Viện trợ.' },
@@ -65,8 +66,33 @@
   let justStartedFromLobby = false;
   let fxController = null;
   let ctx = null;
+  let viewMode = '3d';
+  let webglFailed = false;
+  let actionTrayCollapsed = false;
+  let emoteBarOpen = false;
+  let c3dActivated = false;
+  let c3dActivating = false;
+  let prevWasMyTurn = false;
+  let prevPhase = null;
 
   const el = {
+    viewGame: document.getElementById('view-game'),
+    coup3dCanvasWrap: document.getElementById('coup3d-canvas-wrap'),
+    coup3dSeatOverlay: document.getElementById('coup3d-seat-overlay'),
+    coup3dToastLayer: document.getElementById('coup3d-toast-layer'),
+    coup3dFocusBar: document.getElementById('coup3d-focus-bar'),
+    coup3dFocusName: document.getElementById('coup3d-focus-name'),
+    btnCoup3dClearFocus: document.getElementById('btn-coup3d-clear-focus'),
+    coup3dGodBanner: document.getElementById('coup3d-god-banner'),
+    btnCamMode: document.getElementById('btn-coup-cam-mode'),
+    btnZoomOut: document.getElementById('btn-coup-zoom-out'),
+    btnZoomIn: document.getElementById('btn-coup-zoom-in'),
+    btnToggleAudio: document.getElementById('btn-coup-toggle-audio'),
+    btnToggle3d: document.getElementById('btn-coup-toggle-3d'),
+    btnToggleTray: document.getElementById('btn-coup-toggle-tray'),
+    btnEmote: document.getElementById('btn-coup-emote'),
+    emoteBar: document.getElementById('coup3d-emote-bar'),
+
     cfgDeckSummary: document.getElementById('cfg-deck-summary'),
     cfgCopiesGroup: document.getElementById('cfg-copies-group'),
     recTag3: document.getElementById('rec-tag-3'),
@@ -177,6 +203,130 @@
     }
   }
 
+  function loadViewModePreference() {
+    try {
+      const saved = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+      return saved === '2d' ? '2d' : '3d';
+    } catch {
+      return '3d';
+    }
+  }
+
+  function saveViewModePreference(mode) {
+    try {
+      localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode === '2d' ? '2d' : '3d');
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  function is3DActive() {
+    return viewMode === '3d' && !webglFailed && Boolean(window.Coup3D) && Boolean(el.coup3dCanvasWrap);
+  }
+
+  function update3DButtonLabels() {
+    if (el.btnToggle3d) {
+      el.btnToggle3d.textContent = is3DActive() ? '📋 2D' : '🎲 3D';
+      el.btnToggle3d.title = is3DActive() ? 'Chuyển sang giao diện 2D cổ điển' : 'Chuyển sang bàn tròn Coup 3D';
+    }
+    if (el.btnToggleAudio && window.CoupAudio) {
+      el.btnToggleAudio.textContent = window.CoupAudio.isMuted() ? '🔇 Tắt' : '🔊 Âm';
+    }
+    if (el.btnToggleTray) {
+      el.btnToggleTray.textContent = actionTrayCollapsed ? '▲ Hành động' : '▼ Thu gọn';
+    }
+  }
+
+  function updateCameraButtonLabel(mode) {
+    if (!el.btnCamMode) return;
+    if (mode === 'god') {
+      el.btnCamMode.textContent = '👁️ Thượng Đế';
+      el.btnCamMode.classList.add('active');
+    } else if (mode === 'overview') {
+      el.btnCamMode.textContent = '🪑 Ngồi bàn';
+      el.btnCamMode.classList.add('active');
+    } else {
+      el.btnCamMode.textContent = '👁️ Toàn cảnh';
+      el.btnCamMode.classList.remove('active');
+    }
+  }
+
+  function renderCoupEmoteBar() {
+    if (!el.emoteBar || !window.Room3DCatalog) return;
+    el.emoteBar.innerHTML = '';
+    for (const em of window.Room3DCatalog.listEmotes()) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'c3d-emote-btn';
+      btn.title = em.label;
+      btn.setAttribute('aria-label', em.label);
+      btn.textContent = em.icon;
+      btn.addEventListener('click', async () => {
+        emoteBarOpen = false;
+        el.emoteBar.classList.add('hidden');
+        if (ctx && typeof ctx.emitAck === 'function') {
+          await ctx.emitAck('lobby:emote', { emoteId: em.id });
+        }
+      });
+      el.emoteBar.appendChild(btn);
+    }
+  }
+
+  function sync3DViewClasses(state) {
+    if (!el.viewGame) return;
+    const use3d = is3DActive();
+    el.viewGame.classList.toggle('coup-3d-active', use3d);
+
+    const phase = state.phase;
+    const isMyTurn = phase === 'WAITING_ACTION' && state.currentTurnPlayerId === state.myPlayerId;
+    const isTargeting = Boolean(isMyTurn && pendingTargetAction);
+    const isReaction = phase === 'REACTION_CHALLENGE' || phase === 'REACTION_BLOCK';
+    const isModal =
+      phase === 'FIRST_PLAYER_PICK' ||
+      phase === 'FIRST_PLAYER_RESULT' ||
+      phase === 'RESOLVE_LOSE_CARD' ||
+      phase === 'RESOLVE_EXCHANGE' ||
+      phase === 'RESOLVE_EXAMINE_PICK' ||
+      phase === 'RESOLVE_EXAMINE_DECIDE' ||
+      phase === 'GAME_OVER';
+    const isIdle = !isMyTurn && !isReaction && !isModal;
+
+    el.viewGame.classList.toggle('coup-phase-my-turn', isMyTurn && !isTargeting);
+    el.viewGame.classList.toggle('coup-phase-targeting', isTargeting);
+    el.viewGame.classList.toggle('coup-phase-reaction', isReaction);
+    el.viewGame.classList.toggle('coup-phase-modal', isModal);
+    el.viewGame.classList.toggle('coup-phase-idle', isIdle);
+    el.viewGame.classList.toggle('coup-tray-collapsed', actionTrayCollapsed);
+    el.viewGame.classList.toggle('coup-god-mode', Boolean(state.isGodMode));
+
+    if (el.coup3dGodBanner) {
+      el.coup3dGodBanner.classList.toggle('hidden', !(use3d && state.isGodMode));
+    }
+  }
+
+  function ensureCoup3DActivated(state) {
+    if (!is3DActive() || c3dActivated || c3dActivating) return;
+    c3dActivating = true;
+    Promise.resolve(window.Coup3D.activate())
+      .then((ok) => {
+        c3dActivating = false;
+        if (ok) {
+          c3dActivated = true;
+          const cur = ctx ? ctx.getState() : state;
+          if (cur && cur.phase !== 'LOBBY' && is3DActive()) {
+            const fxEnabled = fxController ? fxController.isEnabled() : true;
+            const audioEnabled = window.CoupAudio ? !window.CoupAudio.isMuted() : true;
+            window.Coup3D.syncState(cur, { pendingTargetAction, fxEnabled, audioEnabled });
+            window.Coup3D.enqueueFx(cur.fxEvents, { replayAll: justStartedFromLobby, enabled: fxEnabled, audioEnabled });
+            justStartedFromLobby = false;
+          }
+        }
+      })
+      .catch(() => {
+        c3dActivating = false;
+      });
+  }
+
   function updateFxButtonLabel() {
     if (!el.btnToggleFx || !fxController) return;
     el.btnToggleFx.textContent = fxController.isEnabled() ? '✨ Hiệu ứng: Bật' : '✨ Hiệu ứng: Tắt';
@@ -197,6 +347,7 @@
 
   function init(hostCtx) {
     ctx = hostCtx;
+    viewMode = loadViewModePreference();
 
     if (window.CoupFX && el.arena && el.fxLayer) {
       fxController = window.CoupFX.createFxController({
@@ -207,6 +358,109 @@
       });
       fxController.setEnabled(loadFxPreference());
       updateFxButtonLabel();
+    }
+
+    if (window.Coup3D && el.coup3dCanvasWrap) {
+      window.Coup3D.init({
+        canvasWrap: el.coup3dCanvasWrap,
+        overlayEl: el.coup3dSeatOverlay,
+        toastLayerEl: el.coup3dToastLayer,
+        focusBarEl: el.coup3dFocusBar,
+        focusNameEl: el.coup3dFocusName,
+        onTargetSelect: (pid) => submitTargetChoice(pid),
+        onCameraModeChange: updateCameraButtonLabel,
+        onFallback: () => {
+          webglFailed = true;
+          viewMode = '2d';
+          c3dActivated = false;
+          update3DButtonLabels();
+          const st = ctx ? ctx.getState() : null;
+          if (st && st.phase !== 'LOBBY') {
+            renderGame(st);
+          }
+          if (ctx && typeof ctx.showToast === 'function') {
+            ctx.showToast('Thiết bị không hỗ trợ WebGL — đã chuyển sang Coup 2D.', false);
+          }
+        },
+      });
+    }
+
+    renderCoupEmoteBar();
+    update3DButtonLabels();
+
+    if (el.viewGame && window.CoupAudio) {
+      el.viewGame.addEventListener(
+        'pointerdown',
+        () => {
+          window.CoupAudio.unlock();
+        },
+        { once: true, passive: true },
+      );
+    }
+
+    if (el.btnToggle3d) {
+      el.btnToggle3d.addEventListener('click', () => {
+        if (webglFailed) {
+          if (ctx && typeof ctx.showToast === 'function') {
+            ctx.showToast('Thiết bị này không hỗ trợ 3D WebGL.', true);
+          }
+          return;
+        }
+        viewMode = viewMode === '3d' ? '2d' : '3d';
+        saveViewModePreference(viewMode);
+        if (viewMode === '2d' && window.Coup3D) {
+          window.Coup3D.deactivate();
+          c3dActivated = false;
+        }
+        update3DButtonLabels();
+        const st = ctx ? ctx.getState() : null;
+        if (st && st.phase !== 'LOBBY') {
+          renderGame(st);
+        }
+      });
+    }
+
+    if (el.btnCamMode) {
+      el.btnCamMode.addEventListener('click', () => {
+        if (window.Coup3D) window.Coup3D.toggleCameraMode();
+      });
+    }
+    if (el.btnZoomIn) {
+      el.btnZoomIn.addEventListener('click', () => {
+        if (window.Coup3D) window.Coup3D.adjustZoom(1);
+      });
+    }
+    if (el.btnZoomOut) {
+      el.btnZoomOut.addEventListener('click', () => {
+        if (window.Coup3D) window.Coup3D.adjustZoom(-1);
+      });
+    }
+    if (el.btnCoup3dClearFocus) {
+      el.btnCoup3dClearFocus.addEventListener('click', () => {
+        if (window.Coup3D) window.Coup3D.clearFocus();
+      });
+    }
+    if (el.btnToggleAudio && window.CoupAudio) {
+      el.btnToggleAudio.addEventListener('click', () => {
+        window.CoupAudio.toggleMute();
+        update3DButtonLabels();
+      });
+    }
+    if (el.btnToggleTray) {
+      el.btnToggleTray.addEventListener('click', () => {
+        actionTrayCollapsed = !actionTrayCollapsed;
+        update3DButtonLabels();
+        const st = ctx ? ctx.getState() : null;
+        if (st && st.phase !== 'LOBBY') {
+          sync3DViewClasses(st);
+        }
+      });
+    }
+    if (el.btnEmote && el.emoteBar) {
+      el.btnEmote.addEventListener('click', () => {
+        emoteBarOpen = !emoteBarOpen;
+        el.emoteBar.classList.toggle('hidden', !emoteBarOpen);
+      });
     }
 
     el.cfgCopiesGroup.addEventListener('click', (e) => {
@@ -388,6 +642,15 @@
               <div class="mini-card revealed" style="--role-color:${r ? r.color : '#64748b'}" title="${escapeHtml(roleLabel(c.role))} (Đã lật)">
                 <img class="mini-card-art" src="${roleImgSrc(c.role)}" alt="${escapeHtml(roleLabel(c.role))}" />
                 <span class="mini-card-label">${escapeHtml(roleLabel(c.role))}</span>
+              </div>
+            `;
+          }
+          if (state.isGodMode && c.role) {
+            const r = ROLES[c.role];
+            return `
+              <div class="mini-card facedown god-xray" style="--role-color:${r ? r.color : '#eab308'}" title="👁️ ${escapeHtml(roleLabel(c.role))} (Thượng Đế)">
+                <img class="mini-card-art" src="${roleImgSrc(c.role)}" alt="${escapeHtml(roleLabel(c.role))}" />
+                <span class="mini-card-label">👁️ ${escapeHtml(roleLabel(c.role))}</span>
               </div>
             `;
           }
@@ -785,6 +1048,25 @@
           ctx.emitAck('game:exchange', { keptIndices: selectedExchangeIndices });
         });
         controls.appendChild(confirmBtn);
+      } else if (state.isGodMode && Array.isArray(p.exchange.pool)) {
+        const peek = document.createElement('div');
+        peek.className = 'coup-god-peek-box';
+        peek.innerHTML = `
+          <div>👁️ <strong>Thượng Đế soi bài đổi của ${escapeHtml(owner ? owner.name : '')}:</strong></div>
+          <div class="coup-god-peek-cards">
+            ${p.exchange.pool
+              .map(
+                (rId) => `
+                  <span class="coup-god-peek-item" style="--role-color:${ROLES[rId] ? ROLES[rId].color : '#eab308'}">
+                    <img src="${roleImgSrc(rId)}" alt="" />
+                    <span>${escapeHtml(roleLabel(rId))}</span>
+                  </span>
+                `,
+              )
+              .join('')}
+          </div>
+        `;
+        controls.appendChild(peek);
       } else {
         controls.innerHTML = `<span class="hint">Đang chờ ${escapeHtml(owner ? owner.name : '')} chọn bài...</span>`;
       }
@@ -919,6 +1201,25 @@
           });
           controls.appendChild(cancelBtn);
         }
+      } else if (state.isGodMode && p.examine.examinedRole) {
+        const seenRole = p.examine.examinedRole;
+        const roleMeta = ROLES[seenRole];
+        renderStageHeader(
+          '👁️ Thanh tra ra quyết định',
+          `<strong>${escapeHtml(exActor ? exActor.name : '')}</strong> đang xem bài của <strong>${escapeHtml(exTarget ? exTarget.name : '')}</strong>...`,
+        );
+        const peek = document.createElement('div');
+        peek.className = 'coup-god-peek-box';
+        peek.innerHTML = `
+          <div>👁️ <strong>Thượng Đế soi lá bị kiểm tra:</strong></div>
+          <div class="coup-god-peek-cards">
+            <span class="coup-god-peek-item" style="--role-color:${roleMeta ? roleMeta.color : '#eab308'}">
+              <img src="${roleImgSrc(seenRole)}" alt="" />
+              <span>${escapeHtml(roleLabel(seenRole))}</span>
+            </span>
+          </div>
+        `;
+        controls.appendChild(peek);
       } else {
         renderStageHeader(
           '👁️ Thanh tra ra quyết định',
@@ -1031,32 +1332,79 @@
     renderSelfSeat(state);
     renderCenterStage(state);
     renderLogs(state);
+    sync3DViewClasses(state);
+    update3DButtonLabels();
 
-    // Enqueue animations AFTER DOM seats & [data-fx-anchor] elements are mounted
-    if (fxController) {
+    const fxEnabled = fxController ? fxController.isEnabled() : true;
+    const audioEnabled = window.CoupAudio ? !window.CoupAudio.isMuted() : true;
+
+    if (is3DActive()) {
+      if (!c3dActivated) {
+        ensureCoup3DActivated(state);
+      } else {
+        window.Coup3D.syncState(state, { pendingTargetAction, fxEnabled, audioEnabled });
+        const replayAll = justStartedFromLobby;
+        justStartedFromLobby = false;
+        window.Coup3D.enqueueFx(state.fxEvents, { replayAll, enabled: fxEnabled, audioEnabled });
+      }
+    } else if (fxController) {
       const replayAll = justStartedFromLobby;
       justStartedFromLobby = false;
       fxController.enqueue(state.fxEvents, { replayAll });
     }
   }
 
-  function onStateChange(nextState, prevPhase, timerChanged) {
+  function onLeaveView() {
+    emoteBarOpen = false;
+    if (el.emoteBar) el.emoteBar.classList.add('hidden');
+    if (el.coup3dGodBanner) el.coup3dGodBanner.classList.add('hidden');
+    if (el.viewGame) el.viewGame.classList.remove('coup-3d-active', 'coup-god-mode');
+    if (window.Coup3D && c3dActivated) {
+      window.Coup3D.deactivate();
+      c3dActivated = false;
+    }
+  }
+
+  function onStateChange(nextState, prevPhaseArg, timerChanged) {
     if (nextState.phase === 'LOBBY') {
       pendingTargetAction = null;
       selectedExchangeIndices = [];
       pendingSwapMode = false;
+      actionTrayCollapsed = false;
+      emoteBarOpen = false;
       logsOpen = false;
       unreadLogs = 0;
       lastSeenLogId = null;
       justStartedFromLobby = false;
+      prevWasMyTurn = false;
+      prevPhase = 'LOBBY';
       if (el.coupLogDrawer) el.coupLogDrawer.classList.add('hidden');
+      if (el.emoteBar) el.emoteBar.classList.add('hidden');
       if (fxController) fxController.reset();
+      if (window.Coup3D && typeof window.Coup3D.resetFx === 'function') window.Coup3D.resetFx();
       return;
     }
 
-    if (prevPhase === 'LOBBY' && nextState.phase !== 'LOBBY') {
+    if (prevPhaseArg === 'LOBBY' && nextState.phase !== 'LOBBY') {
       justStartedFromLobby = true;
     }
+
+    const isMyTurnNow =
+      nextState.phase === 'WAITING_ACTION' && nextState.currentTurnPlayerId === nextState.myPlayerId;
+    if (isMyTurnNow && !prevWasMyTurn) {
+      actionTrayCollapsed = false;
+      if (is3DActive() && window.CoupAudio && !window.CoupAudio.isMuted()) {
+        window.CoupAudio.playTurnStart();
+      }
+    }
+    prevWasMyTurn = isMyTurnNow;
+
+    if (nextState.phase === 'GAME_OVER' && prevPhase !== 'GAME_OVER') {
+      if (is3DActive() && window.CoupAudio && !window.CoupAudio.isMuted()) {
+        window.CoupAudio.playVictory();
+      }
+    }
+    prevPhase = nextState.phase;
 
     if (timerChanged) {
       selectedExchangeIndices = [];
@@ -1066,7 +1414,7 @@
     if (
       nextState.phase !== 'WAITING_ACTION' ||
       nextState.currentTurnPlayerId !== nextState.myPlayerId ||
-      prevPhase !== 'WAITING_ACTION'
+      prevPhaseArg !== 'WAITING_ACTION'
     ) {
       pendingTargetAction = null;
     }
@@ -1105,6 +1453,7 @@
     getStartStatus,
     renderGame,
     onStateChange,
+    onLeaveView,
     updateTimers,
     getNoteRoles,
   });

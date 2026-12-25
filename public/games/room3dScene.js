@@ -131,6 +131,7 @@
     constructor(opts = {}) {
       this.canvasWrap = opts.canvasWrap;
       this.overlayEl = opts.overlayEl;
+      this.onPlayerClick = typeof opts.onPlayerClick === 'function' ? opts.onPlayerClick : null;
       this.onPlayerFocusChange = typeof opts.onPlayerFocusChange === 'function' ? opts.onPlayerFocusChange : () => {};
       this.onCameraModeChange = typeof opts.onCameraModeChange === 'function' ? opts.onCameraModeChange : () => {};
       this.onFallback = typeof opts.onFallback === 'function' ? opts.onFallback : () => {};
@@ -139,13 +140,27 @@
       this.renderer = null;
       this.scene = null;
       this.camera = null;
+      this.hemiLight = null;
+      this.dirLight = null;
+      this.tableLampLight = null;
+      this.windowRimLight = null;
       this.tableGroup = null;
+      this.feltMat = null;
+      this.feltRingMat = null;
       this.tableCenterGroup = null;
+      this.lobbyEmblemGroup = null;
+      this.gamePropsGroup = null;
       this.tableEmblemMesh = null;
       this.tableEmblemMat = null;
       this.tableMatTop = null;
       this.chairsGroup = null;
       this.charactersGroup = null;
+
+      this.tableMode = 'lobby';
+      this.godModeEnabled = false;
+      this.updateHooks = new Map();
+      this.lastUserDragAt = 0;
+      this.autoGlance = null; // { playerId, until }
 
       this.ready = false;
       this.initializing = false;
@@ -254,6 +269,7 @@
 
       // Lighting: warm cozy evening living room
       const hemi = new THREE.HemisphereLight('#ffe9cc', '#6f4e5c', 1.1);
+      this.hemiLight = hemi;
       this.scene.add(hemi);
 
       const dir = new THREE.DirectionalLight('#ffd9a8', 1.25);
@@ -268,14 +284,17 @@
       dir.shadow.camera.top = d;
       dir.shadow.camera.bottom = -d;
       dir.shadow.bias = -0.0005;
+      this.dirLight = dir;
       this.scene.add(dir);
 
       const tableLampLight = new THREE.PointLight('#ffcf8a', 2.6, 11, 1.4);
       tableLampLight.position.set(0, 3.35, 0);
+      this.tableLampLight = tableLampLight;
       this.scene.add(tableLampLight);
 
       const windowRim = new THREE.PointLight('#9e7bd9', 1.4, 10, 1.5);
       windowRim.position.set(0, 2.3, -5.2);
+      this.windowRimLight = windowRim;
       this.scene.add(windowRim);
 
       this._buildRoomEnvironment(THREE);
@@ -293,8 +312,12 @@
       this.tableCenterGroup.position.set(0, this.tableTopY + 0.025, 0);
       this.scene.add(this.tableCenterGroup);
 
+      this.gamePropsGroup = new THREE.Group();
+      this.scene.add(this.gamePropsGroup);
+
       this._buildTable(THREE, this.tableRadius);
       this._buildTableCenterEmblem(THREE);
+      this._applyTableThemeImmediate();
     }
 
     _buildRoomEnvironment(THREE) {
@@ -452,9 +475,11 @@
         if (child.material) child.material.dispose();
       }
 
+      const theme = this._getTableTheme(this.tableMode);
       const woodMat = new THREE.MeshStandardMaterial({ color: '#b57b46', roughness: 0.62, metalness: 0.05 });
       const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#6b4022', roughness: 0.72 });
-      const feltMat = new THREE.MeshStandardMaterial({ color: '#a57aa8', roughness: 0.92 });
+      const feltMat = new THREE.MeshStandardMaterial({ color: theme.felt, roughness: 0.92 });
+      this.feltMat = feltMat;
 
       // Tabletop wood disc
       const top = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.98, 0.14, 48), woodMat);
@@ -470,16 +495,18 @@
       rim.receiveShadow = true;
       this.tableGroup.add(rim);
 
-      // Soft lavender-purple felt playmat in center (like reference screenshot)
+      // Soft felt playmat in center (color shifts per tableMode: lobby lavender <-> coup crimson)
       const mat = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.8, radius * 0.8, 0.022, 48), feltMat);
       mat.position.y = this.tableTopY + 0.011;
       mat.receiveShadow = true;
       this.tableGroup.add(mat);
 
-      // Inner cream decorative ring on felt
+      // Inner decorative ring on felt
+      const ringMat = new THREE.MeshBasicMaterial({ color: theme.ring, side: THREE.DoubleSide });
+      this.feltRingMat = ringMat;
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(radius * 0.44, radius * 0.47, 48),
-        new THREE.MeshBasicMaterial({ color: '#f8e6c8', side: THREE.DoubleSide }),
+        ringMat,
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = this.tableTopY + 0.024;
@@ -499,14 +526,18 @@
     }
 
     _buildTableCenterEmblem(THREE) {
-      // Reusable lobby centerpiece (Coup/Hitler/Werewolf can replace children of getTableCenterGroup())
+      // Reusable lobby centerpiece (hidden in game modes like Coup so gamePropsGroup owns the center)
+      const emblemGroup = new THREE.Group();
+      this.lobbyEmblemGroup = emblemGroup;
+      this.tableCenterGroup.add(emblemGroup);
+
       const disc = new THREE.Mesh(
         new THREE.CylinderGeometry(0.46, 0.5, 0.06, 24),
         new THREE.MeshStandardMaterial({ color: '#fff3da', roughness: 0.7 }),
       );
       disc.position.y = 0.03;
       disc.receiveShadow = true;
-      this.tableCenterGroup.add(disc);
+      emblemGroup.add(disc);
 
       this.tableEmblemMat = new THREE.MeshStandardMaterial({
         color: GAME_EMBLEM_COLORS[this.currentGameType] || '#d97706',
@@ -516,7 +547,7 @@
       this.tableEmblemMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.5), this.tableEmblemMat);
       this.tableEmblemMesh.position.y = 0.13;
       this.tableEmblemMesh.castShadow = true;
-      this.tableCenterGroup.add(this.tableEmblemMesh);
+      emblemGroup.add(this.tableEmblemMesh);
 
       const starCap = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.11, 0),
@@ -524,7 +555,7 @@
       );
       starCap.position.y = 0.34;
       starCap.name = 'center-star';
-      this.tableCenterGroup.add(starCap);
+      emblemGroup.add(starCap);
     }
 
     _buildChair(THREE) {
@@ -567,18 +598,212 @@
       return g;
     }
 
+    _getTableTheme(mode) {
+      if (mode === 'coup') {
+        return {
+          hemi: 0.72,
+          dir: 0.92,
+          lamp: 3.65,
+          felt: '#5c1a29',
+          ring: '#e5b95c',
+          showEmblem: false,
+        };
+      }
+      return {
+        hemi: 1.1,
+        dir: 1.25,
+        lamp: 2.6,
+        felt: '#a57aa8',
+        ring: '#f8e6c8',
+        showEmblem: true,
+      };
+    }
+
+    _applyTableThemeImmediate() {
+      const theme = this._getTableTheme(this.tableMode);
+      if (this.hemiLight) this.hemiLight.intensity = theme.hemi;
+      if (this.dirLight) this.dirLight.intensity = theme.dir;
+      if (this.tableLampLight) this.tableLampLight.intensity = theme.lamp;
+      if (this.feltMat) this.feltMat.color.set(theme.felt);
+      if (this.feltRingMat) this.feltRingMat.color.set(theme.ring);
+      if (this.lobbyEmblemGroup) this.lobbyEmblemGroup.visible = theme.showEmblem;
+    }
+
+    setTableMode(mode = 'lobby') {
+      this.tableMode = mode === 'coup' ? 'coup' : 'lobby';
+      const theme = this._getTableTheme(this.tableMode);
+      if (this.lobbyEmblemGroup) this.lobbyEmblemGroup.visible = theme.showEmblem;
+      if (!this.active || !this.ready) {
+        this._applyTableThemeImmediate();
+      }
+    }
+
+    attachHost(opts = {}) {
+      if (opts.canvasWrap) this.canvasWrap = opts.canvasWrap;
+      if (opts.overlayEl) this.overlayEl = opts.overlayEl;
+      this.onPlayerClick = typeof opts.onPlayerClick === 'function' ? opts.onPlayerClick : null;
+      if (typeof opts.onPlayerFocusChange === 'function') this.onPlayerFocusChange = opts.onPlayerFocusChange;
+      if (typeof opts.onCameraModeChange === 'function') this.onCameraModeChange = opts.onCameraModeChange;
+      if (typeof opts.onFallback === 'function') this.onFallback = opts.onFallback;
+
+      if (this.renderer && this.renderer.domElement && this.canvasWrap) {
+        if (this.renderer.domElement.parentNode !== this.canvasWrap) {
+          this.canvasWrap.innerHTML = '';
+          this.canvasWrap.appendChild(this.renderer.domElement);
+        }
+      }
+
+      if (this.overlayEl) {
+        this.overlayEl.innerHTML = '';
+        for (const entry of this.seatEntries.values()) {
+          if (entry.pillWrap) {
+            this.overlayEl.appendChild(entry.pillWrap);
+          }
+        }
+      }
+
+      if (this.resizeObserver && this.canvasWrap) {
+        this.resizeObserver.disconnect();
+        this.resizeObserver.observe(this.canvasWrap);
+      }
+
+      if (opts.mode) {
+        this.setTableMode(opts.mode);
+      }
+
+      if (this.ready) {
+        this._resize();
+      }
+    }
+
+    resetSeatsForLobby() {
+      for (const entry of this.seatEntries.values()) {
+        if (entry.charObj) {
+          entry.charObj.setHoldingCards(0);
+          entry.charObj.setTurnHighlight(false);
+          entry.charObj.setExpression('neutral');
+        }
+        if (entry.pillEl) {
+          this._renderDefaultLobbyPill(entry);
+        }
+      }
+    }
+
+    _renderDefaultLobbyPill(entry) {
+      const p = entry.player;
+      if (!entry.pillEl || !p) return;
+      entry.pillEl.className = `l3d-nameplate${p.isSelf ? ' is-self' : ''}${p.isHost ? ' is-host' : ''}${!p.connected ? ' is-offline' : ''}`;
+      const statusDot = `<span class="l3d-dot"></span>`;
+      const hostCrown = p.isHost ? '<span class="l3d-crown" title="Chủ phòng">👑</span>' : '';
+      const nameText = document.createElement('span');
+      nameText.className = 'l3d-name-text';
+      nameText.textContent = p.name;
+      entry.pillEl.innerHTML = `${statusDot}${hostCrown}`;
+      entry.pillEl.appendChild(nameText);
+      if (!p.connected) {
+        const off = document.createElement('span');
+        off.className = 'l3d-off-tag';
+        off.textContent = 'Mất mạng';
+        entry.pillEl.appendChild(off);
+      }
+      entry.pillEl.title = `Bấm để phóng to nhìn rõ ${p.name}`;
+      if (entry.extraOverlayEl && entry.extraOverlayEl.parentNode) {
+        entry.extraOverlayEl.parentNode.removeChild(entry.extraOverlayEl);
+        entry.extraOverlayEl = null;
+      }
+    }
+
+    getTHREE() {
+      return this.THREE;
+    }
+
+    getGamePropsGroup() {
+      return this.gamePropsGroup;
+    }
+
     getTableCenterGroup() {
       return this.tableCenterGroup;
     }
 
-    setTurnHighlight(playerId, active) {
+    getSeatTransform(playerId) {
       const entry = this.seatEntries.get(playerId);
-      if (entry && entry.charObj) entry.charObj.setTurnHighlight(active);
+      if (!entry) return null;
+      const edgeR = this.tableRadius * 0.72;
+      return {
+        seatAngle: entry.seatAngle,
+        worldX: entry.worldX,
+        worldZ: entry.worldZ,
+        tableEdgeX: Math.sin(entry.seatAngle) * edgeR,
+        tableEdgeZ: Math.cos(entry.seatAngle) * edgeR,
+        tableTopY: this.tableTopY,
+        tableRadius: this.tableRadius,
+        charObj: entry.charObj,
+        isSelf: entry.isSelf,
+        player: entry.player,
+      };
+    }
+
+    getAllSeatEntries() {
+      return Array.from(this.seatEntries.values());
+    }
+
+    registerUpdateHook(key, fn) {
+      if (!key || typeof fn !== 'function') return;
+      this.updateHooks.set(key, fn);
+    }
+
+    unregisterUpdateHook(key) {
+      if (!key) return;
+      this.updateHooks.delete(key);
+    }
+
+    setAutoGlanceTarget(playerId, durationMs = 2400) {
+      if (!playerId || !this.seatEntries.has(playerId)) {
+        this.autoGlance = null;
+        return;
+      }
+      this.autoGlance = { playerId, until: performance.now() + durationMs };
+    }
+
+    updateSeatOverlay(playerId, updaterFn) {
+      const entry = this.seatEntries.get(playerId);
+      if (!entry || typeof updaterFn !== 'function') return;
+      updaterFn(entry);
+    }
+
+    setTurnHighlight(playerId, active, color, pulseSpeed) {
+      const entry = this.seatEntries.get(playerId);
+      if (entry && entry.charObj) entry.charObj.setTurnHighlight(active, color, pulseSpeed);
     }
 
     setExpression(playerId, mood) {
       const entry = this.seatEntries.get(playerId);
       if (entry && entry.charObj) entry.charObj.setExpression(mood);
+    }
+
+    triggerReaction(playerId, reactionId, duration) {
+      const entry = this.seatEntries.get(playerId);
+      if (entry && entry.charObj && typeof entry.charObj.triggerReaction === 'function') {
+        entry.charObj.triggerReaction(reactionId, duration);
+      }
+    }
+
+    getCameraMode() {
+      return this.cameraMode;
+    }
+
+    setGodMode(enabled) {
+      const next = Boolean(enabled);
+      if (this.godModeEnabled === next) return;
+      this.godModeEnabled = next;
+      if (next) {
+        this.orbitPhi = 0.72;
+        this.orbitDist = 5.4;
+        this.setCameraMode('god');
+      } else if (this.cameraMode === 'god') {
+        this.orbitDist = Math.max(3.6, Math.min(9.2, this.orbitDist));
+        this.setCameraMode('pov');
+      }
     }
 
     setActive(active) {
@@ -596,7 +821,9 @@
     }
 
     setCameraMode(mode) {
-      const next = mode === 'overview' ? 'overview' : 'pov';
+      let next = 'pov';
+      if (mode === 'god' && this.godModeEnabled) next = 'god';
+      else if (mode === 'overview' || mode === 'god') next = 'overview';
       this.cameraMode = next;
       this.prevCameraMode = next;
       this.focusedPlayerId = null;
@@ -605,13 +832,19 @@
     }
 
     toggleCameraMode() {
-      this.setCameraMode(this.cameraMode === 'overview' ? 'pov' : 'overview');
+      if (this.cameraMode === 'pov') {
+        this.setCameraMode(this.godModeEnabled ? 'god' : 'overview');
+      } else {
+        this.setCameraMode('pov');
+      }
     }
 
     adjustZoom(delta) {
       // delta > 0 => zoom IN, delta < 0 => zoom OUT
-      if (this.cameraMode === 'overview') {
-        this.orbitDist = Math.max(3.6, Math.min(9.2, this.orbitDist - delta * 0.9));
+      if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
+        const minD = this.godModeEnabled ? 2.4 : 3.6;
+        const maxD = this.godModeEnabled ? 10.5 : 9.2;
+        this.orbitDist = Math.max(minD, Math.min(maxD, this.orbitDist - delta * 0.9));
       } else if (this.cameraMode === 'focus') {
         this.focusFov = Math.max(26, Math.min(58, this.focusFov - delta * 6));
       } else {
@@ -789,6 +1022,9 @@
         pillEl.title = `Bấm để phóng to nhìn rõ ${p.name}`;
         pillEl.addEventListener('click', (ev) => {
           ev.stopPropagation();
+          if (this.onPlayerClick && this.onPlayerClick(p.id)) {
+            return;
+          }
           this.focusPlayer(p.id);
         });
         pillWrap.appendChild(pillEl);
@@ -845,15 +1081,16 @@
         }
       }
 
-      if (this.cameraMode === 'overview') {
+      if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
         const sinP = Math.sin(this.orbitPhi);
+        const yBoost = this.cameraMode === 'god' ? 0.8 : 0.55;
         this.targetCamPos.set(
           Math.sin(this.orbitTheta) * sinP * this.orbitDist,
-          Math.cos(this.orbitPhi) * this.orbitDist + 0.55,
+          Math.cos(this.orbitPhi) * this.orbitDist + yBoost,
           Math.cos(this.orbitTheta) * sinP * this.orbitDist,
         );
-        this.targetLookAt.set(0, 0.95, 0);
-        this.targetFov = 48;
+        this.targetLookAt.set(0, this.cameraMode === 'god' ? 0.85 : 0.95, 0);
+        this.targetFov = this.cameraMode === 'god' ? 50 : 48;
         return;
       }
 
@@ -920,19 +1157,52 @@
         this.lastTime = now;
         this.elapsed += dt;
 
-        // Animate table centerpiece emblem gently
-        if (this.tableEmblemMesh) {
-          this.tableEmblemMesh.rotation.y += dt * 0.55;
-        }
-        const star = this.tableCenterGroup && this.tableCenterGroup.getObjectByName('center-star');
-        if (star) {
-          star.rotation.y -= dt * 1.1;
-          star.position.y = 0.34 + Math.sin(this.elapsed * 2.5) * 0.03;
+        // Animate table centerpiece emblem gently (only when visible in lobby)
+        if (this.lobbyEmblemGroup && this.lobbyEmblemGroup.visible) {
+          if (this.tableEmblemMesh) {
+            this.tableEmblemMesh.rotation.y += dt * 0.55;
+          }
+          const star = this.lobbyEmblemGroup.getObjectByName('center-star');
+          if (star) {
+            star.rotation.y -= dt * 1.1;
+            star.position.y = 0.34 + Math.sin(this.elapsed * 2.5) * 0.03;
+          }
         }
 
-        // Update all 12-style plush character rigs
+        // Smooth table theme transition (lighting + felt color)
+        const theme = this._getTableTheme(this.tableMode);
+        const tk = 1 - Math.exp(-dt * 4.5);
+        if (this.hemiLight) this.hemiLight.intensity += (theme.hemi - this.hemiLight.intensity) * tk;
+        if (this.dirLight) this.dirLight.intensity += (theme.dir - this.dirLight.intensity) * tk;
+        if (this.tableLampLight) this.tableLampLight.intensity += (theme.lamp - this.tableLampLight.intensity) * tk;
+        if (this.feltMat && this.THREE) this.feltMat.color.lerp(new this.THREE.Color(theme.felt), tk);
+        if (this.feltRingMat && this.THREE) this.feltRingMat.color.lerp(new this.THREE.Color(theme.ring), tk);
+
+        // Gentle POV auto-glance toward active challenger/actor (yields to manual drag for 3.5s)
+        if (
+          this.autoGlance &&
+          this.cameraMode === 'pov' &&
+          performance.now() - this.lastUserDragAt > 3500
+        ) {
+          if (performance.now() < this.autoGlance.until) {
+            const glanceEntry = this.seatEntries.get(this.autoGlance.playerId);
+            if (glanceEntry && !glanceEntry.isSelf) {
+              const targetYaw = Math.max(-0.92, Math.min(0.92, -Math.sin(glanceEntry.seatAngle) * 0.85));
+              this.povYaw += (targetYaw - this.povYaw) * (1 - Math.exp(-dt * 3.8));
+            }
+          } else {
+            this.autoGlance = null;
+          }
+        }
+
+        // Update all plush character rigs
         for (const entry of this.seatEntries.values()) {
           entry.charObj.update(dt, this.elapsed);
+        }
+
+        // Invoke active game adapter update hooks (e.g. Coup3D flying coins & cards)
+        for (const hookFn of this.updateHooks.values()) {
+          hookFn(dt, this.elapsed);
         }
 
         // Smooth camera damping
@@ -1016,12 +1286,16 @@
         this.lastPointerY = e.clientY;
         this.pointerMoved += Math.hypot(dx, dy);
 
-        if (this.cameraMode === 'overview') {
+        if (this.cameraMode === 'overview' || this.cameraMode === 'god') {
           this.orbitTheta -= dx * 0.0065;
-          this.orbitPhi = Math.max(0.32, Math.min(1.28, this.orbitPhi - dy * 0.0055));
+          const minPhi = this.cameraMode === 'god' ? 0.2 : 0.32;
+          const maxPhi = this.cameraMode === 'god' ? 1.38 : 1.28;
+          this.orbitPhi = Math.max(minPhi, Math.min(maxPhi, this.orbitPhi - dy * 0.0055));
+          this.lastUserDragAt = performance.now();
         } else if (this.cameraMode === 'pov') {
           this.povYaw = Math.max(-1.25, Math.min(1.25, this.povYaw - dx * 0.005));
           this.povPitch = Math.max(-0.42, Math.min(0.38, this.povPitch - dy * 0.004));
+          this.lastUserDragAt = performance.now();
         }
       });
 
@@ -1069,6 +1343,9 @@
       if (hits.length > 0) {
         const pid = hits[0].object.userData.playerId;
         if (pid) {
+          if (this.onPlayerClick && this.onPlayerClick(pid)) {
+            return;
+          }
           this.focusPlayer(pid);
           return;
         }

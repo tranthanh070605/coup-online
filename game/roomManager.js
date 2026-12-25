@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { createGameRegistry } = require('./registry');
 const { isValidAvatarId, pickDefaultAvatarId } = require('./avatars');
+const { isGodModeEnabled, setGodModeSpectate } = require('./spectatorGodMode');
 
 const GAME_TYPES = {
   COUP: 'coup',
@@ -40,6 +41,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
       hostId: null,
       phase: 'LOBBY',
       gameType: registry.getDefaultId(),
+      godModeSpectate: true,
       players: [],
       logs: [],
     };
@@ -168,6 +170,10 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     return { ok: true, avatarId };
   }
 
+  function setRoomGodMode(room, requesterId, enabled) {
+    return setGodModeSpectate(room, requesterId, enabled);
+  }
+
   function getActiveGame(room) {
     return registry.get(room.gameType) || registry.get(registry.getDefaultId());
   }
@@ -218,6 +224,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
         myPlayerId: viewerPlayerId,
         phase: 'LOBBY',
         gameType: activeGame ? activeGame.id : room.gameType,
+        godModeSpectate: isGodModeEnabled(room),
         roomMaxPlayers: ROOM_MAX_PLAYERS,
         availableGames: registry.listMetadata(),
         lobbyConfigs,
@@ -261,6 +268,7 @@ function createRoomManager(onStateChange = () => {}, timersOverride = {}, option
     removePlayerInLobby,
     kickPlayerInLobby,
     setPlayerAvatar,
+    setGodModeSpectate: setRoomGodMode,
     selectGame,
     updateConfig,
     startGame,

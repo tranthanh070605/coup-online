@@ -325,11 +325,21 @@ function createAppServer(options = {}) {
       );
     });
 
+    socket.on('lobby:setGodMode', (payload = {}, cb) => {
+      runRoomAction(
+        socket,
+        cb,
+        (room, playerId) => engine.setGodModeSpectate(room, playerId, payload.enabled),
+        'lobby:setGodMode',
+      );
+    });
+
     socket.on('lobby:emote', (payload = {}, cb) => {
       if (!guardSocketAction(socket, 'lobby:emote', cb)) return;
       const ctx = getContext(socket);
-      if (!ctx || ctx.room.phase !== PHASES.LOBBY) {
-        safeAck(cb, { ok: false, error: 'Chỉ gửi biểu cảm được khi đang ở sảnh chờ.' });
+      const canEmote = ctx && (ctx.room.phase === PHASES.LOBBY || ctx.room.gameType === 'coup');
+      if (!canEmote) {
+        safeAck(cb, { ok: false, error: 'Không thể gửi biểu cảm ở chế độ hiện tại.' });
         return;
       }
       const emoteId = payload && payload.emoteId;

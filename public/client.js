@@ -33,6 +33,8 @@
     lobbyPlayerList: document.getElementById('lobby-player-list'),
     lobbyHostBadge: document.getElementById('lobby-host-badge'),
     cfgGametypeGroup: document.getElementById('cfg-gametype-group'),
+    cfgGodmodeGroup: document.getElementById('cfg-godmode-group'),
+    cfgGodmodeSummary: document.getElementById('cfg-godmode-summary'),
     btnStartGame: document.getElementById('btn-start-game'),
 
     modalRules: document.getElementById('modal-rules'),
@@ -96,6 +98,10 @@
     if (activeViewId !== 'view-game') {
       const coupLogDrawer = document.getElementById('coup-log-drawer');
       if (coupLogDrawer) coupLogDrawer.classList.add('hidden');
+      const coupPlugin = window.GameRegistry.get('coup');
+      if (coupPlugin && typeof coupPlugin.onLeaveView === 'function') {
+        coupPlugin.onLeaveView();
+      }
     }
     if (activeViewId !== 'view-werewolf') {
       const chatDrawer = document.getElementById('chat-drawer');
@@ -259,6 +265,14 @@
     if (!btn || !state || state.hostId !== state.myPlayerId) return;
     emitAck('lobby:selectGame', { gameType: btn.dataset.gametype });
   });
+
+  if (el.cfgGodmodeGroup) {
+    el.cfgGodmodeGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-godmode]');
+      if (!btn || !state || state.hostId !== state.myPlayerId) return;
+      emitAck('lobby:setGodMode', { enabled: btn.dataset.godmode === 'true' });
+    });
+  }
 
   el.btnStartGame.addEventListener('click', () => {
     emitAck('game:start', {});
@@ -534,6 +548,18 @@
       btn.textContent = `${g.icon} ${g.name} (${g.minPlayers}–${g.maxPlayers} người)`;
       el.cfgGametypeGroup.appendChild(btn);
     });
+
+    // Toggle shared Spectator God Mode switch
+    const godEnabled = state.godModeSpectate !== false;
+    if (el.cfgGodmodeSummary) {
+      el.cfgGodmodeSummary.textContent = godEnabled ? 'Đang bật' : 'Đang tắt';
+    }
+    if (el.cfgGodmodeGroup) {
+      el.cfgGodmodeGroup.querySelectorAll('button').forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset.godmode === 'true') === godEnabled);
+        btn.disabled = !isHost;
+      });
+    }
 
     // Toggle each plugin's lobby config container
     window.GameRegistry.list().forEach((plugin) => {

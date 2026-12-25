@@ -461,23 +461,37 @@
     const EMOTE_DURATION = 2.4;
 
     let turnHighlight = false;
+    let turnPulseSpeed = 4.5;
     let currentMood = 'neutral';
     let holdingCardCount = 0;
+
+    let activeReaction = null;
+    let reactionRemaining = 0;
+    const REACTION_DURATION = 1.45;
 
     function triggerEmote(emoteId) {
       activeEmote = emoteId;
       emoteRemaining = EMOTE_DURATION;
     }
 
-    function setTurnHighlight(active) {
+    function triggerReaction(reactionId, duration = REACTION_DURATION) {
+      activeReaction = reactionId || null;
+      reactionRemaining = reactionId ? Math.max(0.3, Number(duration) || REACTION_DURATION) : 0;
+    }
+
+    function setTurnHighlight(active, color = '#ffd166', pulseSpeed = 4.5) {
       turnHighlight = Boolean(active);
+      turnPulseSpeed = Number(pulseSpeed) || 4.5;
+      if (color) {
+        turnRingMat.color.set(color);
+      }
     }
 
     function setExpression(mood) {
       currentMood = mood || 'neutral';
     }
 
-    function setHoldingCards(count = 0) {
+    function setHoldingCards(count = 0, opts = {}) {
       const clamped = Math.max(0, Math.min(8, Number(count) || 0));
       holdingCardCount = clamped;
       while (cardFanAnchor.children.length > 0) {
@@ -488,16 +502,19 @@
         return;
       }
       cardFanAnchor.visible = true;
+      const backMat = (opts && opts.cardBackMaterial) || cardBackMat;
+      const faceMats = opts && Array.isArray(opts.cardFaceMaterials) ? opts.cardFaceMaterials : null;
       const spread = Math.min(0.9, Math.max(0.24, (clamped - 1) * 0.2));
       for (let i = 0; i < clamped; i += 1) {
         const t = clamped === 1 ? 0 : i / (clamped - 1) - 0.5;
+        const innerFaceMat = (faceMats && faceMats[i]) || cardFaceMat;
         const cardMesh = new THREE.Mesh(cardGeo, [
           cardFaceMat,
           cardFaceMat,
           cardFaceMat,
           cardFaceMat,
-          cardBackMat,
-          cardFaceMat,
+          backMat,
+          innerFaceMat,
         ]);
         cardMesh.position.set(t * 0.17, Math.abs(t) * -0.025, i * 0.004);
         cardMesh.rotation.set(-0.22, t * 0.18, -t * spread);
@@ -534,6 +551,64 @@
         headRotX -= 0.06;
       } else if (currentMood === 'happy') {
         bodyY += Math.abs(Math.sin(t * 4.5)) * 0.025;
+      } else if (currentMood === 'eliminated') {
+        bodyY = baseBodyY + Math.sin(t * 0.9) * 0.005 - 0.025;
+        headRotX = 0.26 + Math.sin(t * 0.7) * 0.015;
+        headRotZ = 0.08;
+        lArmRotX = baseArmPitch + 0.22;
+        rArmRotX = baseArmPitch + 0.22;
+      }
+
+      // Snappy in-game reaction animation (Coup attack/block/challenge/hit/celebrate)
+      if (activeReaction && reactionRemaining > 0) {
+        reactionRemaining = Math.max(0, reactionRemaining - dt);
+        const p = 1 - Math.max(0, Math.min(1, reactionRemaining / REACTION_DURATION));
+        const env = Math.sin(Math.min(1, p / 0.16) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - p) / 0.26) * Math.PI * 0.5);
+
+        if (activeReaction === 'attack') {
+          bodyY += Math.sin(p * Math.PI) * 0.055;
+          headRotX -= 0.16 * env;
+          rArmRotX = baseArmPitch - 1.12 * env;
+          rArmRotY = -0.1 * env;
+          lArmRotX = baseArmPitch + 0.2 * env;
+        } else if (activeReaction === 'block') {
+          bodyY += 0.025 * env;
+          headRotX -= 0.08 * env;
+          lArmRotX = baseArmPitch - 0.85 * env;
+          rArmRotX = baseArmPitch - 0.85 * env;
+          lArmRotY = 0.65 * env;
+          rArmRotY = -0.65 * env;
+          lArmRotZ = -0.25 * env;
+          rArmRotZ = 0.25 * env;
+        } else if (activeReaction === 'challenge') {
+          bodyY += Math.abs(Math.sin(p * Math.PI * 3)) * 0.045 * env;
+          headRotZ += 0.18 * env;
+          headRotX -= 0.14 * env;
+          rArmRotX = baseArmPitch - 1.0 * env;
+          rArmRotZ = 0.22 * env;
+        } else if (activeReaction === 'hit') {
+          const shake = Math.sin(p * Math.PI * 10);
+          bodyY -= 0.03 * env;
+          bodyRotZ += shake * 0.09 * env;
+          headRotX += 0.18 * env;
+          headRotY += shake * 0.22 * env;
+          lArmRotX = baseArmPitch - 0.6 * env;
+          rArmRotX = baseArmPitch - 0.6 * env;
+        } else if (activeReaction === 'celebrate') {
+          const jump = Math.abs(Math.sin(p * Math.PI * 5));
+          bodyY += jump * 0.14 * env;
+          lArmRotX = baseArmPitch - 1.3 * env;
+          rArmRotX = baseArmPitch - 1.3 * env;
+          lArmRotZ = -0.28 * env;
+          rArmRotZ = 0.28 * env;
+          headRotX -= 0.15 * env;
+          lLegRotX = Math.sin(p * Math.PI * 5) * 0.24 * env;
+          rLegRotX = -Math.sin(p * Math.PI * 5) * 0.24 * env;
+        }
+
+        if (reactionRemaining <= 0) {
+          activeReaction = null;
+        }
       }
 
       // Active lobby emote animation
@@ -606,7 +681,7 @@
 
       // Turn highlight ring pulse
       if (turnHighlight) {
-        turnRingMat.opacity = 0.55 + Math.sin(elapsed * 4.5) * 0.25;
+        turnRingMat.opacity = 0.58 + Math.sin(elapsed * turnPulseSpeed) * 0.28;
       } else {
         turnRingMat.opacity = 0;
       }
@@ -653,6 +728,7 @@
       headTopY,
       update,
       triggerEmote,
+      triggerReaction,
       setTurnHighlight,
       setExpression,
       setHoldingCards,

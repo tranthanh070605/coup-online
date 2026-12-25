@@ -419,6 +419,53 @@
   gap: 8px;
 }
 
+.mini-card.god-xray {
+  border-color: #eab308;
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.55), 0 4px 10px rgba(234, 179, 8, 0.25);
+}
+
+.mini-card.god-xray .mini-card-label {
+  background: rgba(92, 54, 6, 0.92);
+  color: #fef08a;
+}
+
+.coup-god-peek-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(66, 40, 8, 0.85);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fef3c7;
+  font-size: 0.78rem;
+}
+
+.coup-god-peek-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.coup-god-peek-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 3px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid var(--role-color, #eab308);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.coup-god-peek-item img {
+  width: 24px;
+  height: 32px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
 .coup-target-quick-list {
   display: flex;
   flex-wrap: wrap;

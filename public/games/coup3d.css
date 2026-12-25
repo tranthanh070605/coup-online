@@ -1,0 +1,827 @@
+/* =====================================================================
+   Coup 3D HUD & Stage Overlay
+   Strictly scoped under #view-game.coup-3d-active so classic 2D stays 100% untouched.
+   Layout uses a non-overlapping Flexbox column for #coup-center-hub & #coup-self-seat.
+   ===================================================================== */
+
+#coup3d-stage,
+#coup3d-emote-dock,
+.coup-3d-only {
+  display: none;
+}
+
+#view-game.coup-3d-active {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #22141c;
+  z-index: 5;
+}
+
+/* Full-bleed 3D WebGL stage */
+#view-game.coup-3d-active #coup3d-stage {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+#coup3d-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#coup3d-canvas-wrap canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+#coup3d-seat-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+
+#coup3d-focus-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(24, 15, 22, 0.88);
+  border: 1px solid rgba(255, 209, 102, 0.48);
+  color: #fff6e0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+#coup3d-focus-bar.hidden {
+  display: none;
+}
+
+#coup3d-god-banner {
+  position: fixed;
+  top: 52px;
+  left: 56px;
+  z-index: 24;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(120, 74, 10, 0.92), rgba(78, 42, 6, 0.94));
+  border: 1px solid rgba(255, 214, 102, 0.72);
+  color: #fff7d6;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+#coup3d-god-banner.hidden {
+  display: none;
+}
+
+/* Floating 3D Toasts */
+#coup3d-toast-layer {
+  position: fixed;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.c3d-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(20, 14, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff7eb;
+  font-size: 0.78rem;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  animation: c3dToastIn 0.22s ease-out;
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+.c3d-toast.fade-out {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.c3d-toast.tone-danger {
+  border-color: rgba(248, 113, 113, 0.75);
+  background: rgba(68, 14, 24, 0.92);
+}
+
+.c3d-toast.tone-warn {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(64, 38, 8, 0.92);
+}
+
+.c3d-toast.tone-success {
+  border-color: rgba(52, 211, 153, 0.75);
+  background: rgba(10, 52, 38, 0.92);
+}
+
+@keyframes c3dToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Rich Overhead 3D Nameplates */
+.c3d-nameplate {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: rgba(22, 13, 20, 0.84);
+  border: 1.5px solid rgba(255, 226, 173, 0.34);
+  backdrop-filter: blur(8px);
+  color: #fff6ea;
+  min-width: 84px;
+  max-width: 170px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.c3d-nameplate.is-turn {
+  border-color: #ffd166;
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.35), 0 8px 20px rgba(255, 209, 102, 0.25);
+}
+
+.c3d-nameplate.is-targetable {
+  border-color: #ff5a36;
+  background: rgba(82, 18, 18, 0.92);
+  box-shadow: 0 0 0 2px rgba(255, 90, 54, 0.5), 0 0 18px rgba(255, 90, 54, 0.65);
+  animation: c3dTargetPulse 0.95s ease-in-out infinite;
+}
+
+.c3d-nameplate.is-dead {
+  opacity: 0.64;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.c3d-nameplate.is-winner {
+  border-color: #fbbf24;
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.6);
+}
+
+@keyframes c3dTargetPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.c3d-np-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.c3d-np-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #f6e2bd;
+  white-space: nowrap;
+}
+
+.c3d-faction {
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.c3d-faction-LOYALIST {
+  background: rgba(59, 130, 246, 0.28);
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.5);
+}
+
+.c3d-faction-REFORMIST {
+  background: rgba(244, 63, 94, 0.28);
+  color: #fecdd3;
+  border: 1px solid rgba(251, 113, 133, 0.5);
+}
+
+.c3d-status {
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.c3d-status.turn {
+  background: rgba(250, 204, 21, 0.26);
+  color: #fde68a;
+}
+
+.c3d-status.targetable {
+  background: rgba(255, 90, 54, 0.38);
+  color: #ffe2dc;
+}
+
+.c3d-status.passed {
+  background: rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+.c3d-status.dead {
+  background: rgba(15, 23, 42, 0.6);
+  color: #cbd5e1;
+}
+
+.c3d-status.winner {
+  background: rgba(245, 158, 11, 0.35);
+  color: #fef3c7;
+}
+
+/* God Mode X-ray secret cards under living opponent nameplates */
+.c3d-god-cards {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: rgba(28, 18, 6, 0.88);
+  border: 1px solid rgba(250, 204, 21, 0.68);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.c3d-god-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px 1px 1px;
+  border-radius: 5px;
+  border: 1px solid var(--role-color, #eab308);
+  background: rgba(15, 23, 42, 0.9);
+  color: #fef3c7;
+  font-size: 0.6rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.c3d-god-card img {
+  width: 14px;
+  height: 19px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+/* Show 3D-only buttons when in 3D mode */
+#view-game.coup-3d-active .coup-3d-only {
+  display: inline-flex;
+}
+
+/* Translucent Glass Topbar */
+#view-game.coup-3d-active .game-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 22;
+  padding: 6px 10px;
+  margin: 0;
+  background: linear-gradient(180deg, rgba(18, 10, 16, 0.88), rgba(18, 10, 16, 0.14));
+  border: none;
+  border-radius: 0;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+#view-game.coup-3d-active .game-topbar .topbar-left,
+#view-game.coup-3d-active .game-topbar .topbar-right {
+  pointer-events: auto;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#view-game.coup-3d-active .game-topbar .btn-sm {
+  padding: 4px 8px;
+  font-size: 0.72rem;
+  border-radius: 999px;
+  background: rgba(24, 15, 24, 0.8);
+  border: 1px solid rgba(255, 224, 178, 0.25);
+  color: #fff6e8;
+  backdrop-filter: blur(8px);
+}
+
+#view-game.coup-3d-active .game-topbar .btn-sm:hover {
+  background: rgba(58, 30, 42, 0.9);
+  border-color: rgba(255, 209, 102, 0.6);
+}
+
+/* =====================================================================
+   Non-overlapping Flexbox Column HUD Container
+   (Drag/zoom/click passes straight through empty areas to the 3D scene!)
+   ===================================================================== */
+#view-game.coup-3d-active #coup-arena {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 48px 10px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  pointer-events: none;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+#view-game.coup-3d-active.coup-phase-idle #coup-arena,
+#view-game.coup-3d-active.coup-phase-modal #coup-arena {
+  justify-content: space-between;
+}
+
+#view-game.coup-3d-active .coup-table-felt,
+#view-game.coup-3d-active #coup-seats-layer,
+#view-game.coup-3d-active #coup-fx-layer {
+  display: none !important;
+}
+
+/* Center Hub: normal flex item (NEVER overlaps #coup-self-seat) */
+#view-game.coup-3d-active #coup-center-hub {
+  position: relative;
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  transform: none;
+  width: min(700px, 100%);
+  max-width: none;
+  margin: 0;
+  padding: 7px 10px;
+  gap: 5px;
+  border-radius: 14px;
+  background: rgba(22, 12, 19, 0.88);
+  border: 1px solid rgba(255, 218, 150, 0.34);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+  z-index: 18;
+  flex-shrink: 0;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-deck-anchor {
+  padding: 2px 7px;
+  gap: 5px;
+  font-size: 0.72rem;
+  box-shadow: none;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-deck-thumb {
+  width: 18px;
+  height: 24px;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-treasury-anchor {
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-timer-text {
+  font-size: 0.78rem;
+  padding: 2px 7px;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-timer-track {
+  height: 4px;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-last-event {
+  padding: 3px 7px;
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+/* Keep stage hidden when waiting on opponent */
+#view-game.coup-3d-active.coup-phase-idle #coup-center-stage {
+  display: none;
+}
+
+#view-game.coup-3d-active.coup-phase-idle #coup-center-hub {
+  width: min(460px, 100%);
+  padding: 5px 10px;
+}
+
+/* My Turn: compact bottom action tray leaving most of the 3D table visible */
+#view-game.coup-3d-active.coup-phase-my-turn #coup-center-hub,
+#view-game.coup-3d-active.coup-phase-targeting #coup-center-hub,
+#view-game.coup-3d-active.coup-phase-reaction #coup-center-hub {
+  background: rgba(20, 11, 18, 0.92);
+  border-color: rgba(255, 209, 102, 0.48);
+}
+
+#view-game.coup-3d-active.coup-phase-targeting #coup-center-hub {
+  border-color: rgba(255, 90, 54, 0.8);
+}
+
+/* Remove redundant big header/subtext in 3D turn tray to save ~52px height */
+#view-game.coup-3d-active.coup-phase-my-turn #coup-center-stage > .coup-stage-head,
+#view-game.coup-3d-active.coup-phase-my-turn #coup-center-stage > .coup-stage-desc {
+  display: none;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-action-groups {
+  gap: 4px;
+  max-height: 26dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-action-group-label {
+  font-size: 0.62rem;
+  margin-bottom: 2px;
+  color: #f3d7a4;
+}
+
+#view-game.coup-3d-active #coup-center-hub .coup-actions-grid {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 4px;
+}
+
+#view-game.coup-3d-active #coup-center-hub .action-btn {
+  padding: 4px 7px;
+  border-radius: 8px;
+  gap: 1px;
+  min-height: 0;
+}
+
+#view-game.coup-3d-active #coup-center-hub .action-btn-title {
+  font-size: 0.74rem;
+  line-height: 1.15;
+}
+
+#view-game.coup-3d-active #coup-center-hub .action-btn-sub {
+  font-size: 0.62rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view-game.coup-3d-active.coup-tray-collapsed.coup-phase-my-turn #coup-center-stage,
+#view-game.coup-3d-active.coup-tray-collapsed.coup-phase-my-turn .coup-last-event {
+  display: none;
+}
+
+/* Special picker / first player / game over: centered glass modal above self dock */
+#view-game.coup-3d-active.coup-phase-modal #coup-center-hub {
+  margin: auto 0;
+  width: min(600px, 100%);
+  max-height: calc(100dvh - 148px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: rgba(20, 12, 20, 0.93);
+  border: 1.5px solid rgba(255, 209, 102, 0.55);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+}
+
+#view-game.coup-3d-active #btn-coup-toggle-tray {
+  display: none;
+}
+
+#view-game.coup-3d-active.coup-phase-my-turn #btn-coup-toggle-tray {
+  display: inline-flex;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  margin-left: 2px;
+}
+
+/* Self Hand Dock: sleek horizontal strip at very bottom (~58px tall) */
+#view-game.coup-3d-active #coup-self-seat {
+  position: relative;
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  width: min(700px, 100%);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(22, 12, 19, 0.92);
+  border: 1.5px solid rgba(255, 214, 130, 0.38);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+  z-index: 19;
+  flex-shrink: 0;
+}
+
+#view-game.coup-3d-active #coup-self-seat.active-turn {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.32), 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+#view-game.coup-3d-active #coup-self-seat .self-header {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 86px;
+  flex-shrink: 0;
+}
+
+#view-game.coup-3d-active #coup-self-seat .self-identity {
+  font-size: 0.82rem;
+  gap: 4px;
+}
+
+#view-game.coup-3d-active #coup-self-seat .self-coins {
+  font-size: 0.78rem;
+  padding: 1px 7px;
+}
+
+#view-game.coup-3d-active #coup-self-seat #mandatory-coup-alert {
+  padding: 3px 8px;
+  font-size: 0.7rem;
+  margin: 0;
+}
+
+#view-game.coup-3d-active #coup-self-seat .self-cards {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+#view-game.coup-3d-active #coup-self-seat .role-card {
+  flex: 0 1 170px;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  text-align: left;
+  padding: 4px 8px 4px 5px;
+  gap: 7px;
+  border-left-width: 3px;
+  border-top-width: 1.5px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+#view-game.coup-3d-active #coup-self-seat .role-card:not(.revealed):hover {
+  transform: translateY(-4px) scale(1.03);
+}
+
+#view-game.coup-3d-active #coup-self-seat .role-card-art-wrap {
+  width: 34px;
+  height: 46px;
+  flex-shrink: 0;
+}
+
+#view-game.coup-3d-active #coup-self-seat .role-card-info {
+  min-width: 0;
+}
+
+#view-game.coup-3d-active #coup-self-seat .role-card-title {
+  font-size: 0.76rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#view-game.coup-3d-active #coup-self-seat .role-card-desc {
+  display: none;
+}
+
+/* When eliminated in God Mode, keep self seat compact */
+#view-game.coup-3d-active.coup-god-mode #coup-self-seat {
+  opacity: 0.9;
+}
+
+/* God Mode live Exchange / Examine peek strip inside hub */
+.coup-god-peek-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(66, 40, 8, 0.85);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fef3c7;
+  font-size: 0.78rem;
+}
+
+.coup-god-peek-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.coup-god-peek-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 3px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid var(--role-color, #eab308);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.coup-god-peek-item img {
+  width: 24px;
+  height: 32px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+/* Floating Emote Dock relocated to top-left (zero overlap with bottom panels) */
+#view-game.coup-3d-active #coup3d-emote-dock {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  position: fixed;
+  top: 50px;
+  left: 10px;
+  bottom: auto;
+  z-index: 21;
+  pointer-events: auto;
+}
+
+#btn-coup-emote {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 214, 130, 0.45);
+  background: rgba(26, 15, 22, 0.86);
+  color: #fff;
+  font-size: 1.12rem;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s ease;
+}
+
+#btn-coup-emote:hover {
+  transform: scale(1.08);
+}
+
+#coup3d-emote-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(22, 13, 20, 0.92);
+  border: 1px solid rgba(255, 214, 130, 0.42);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+#coup3d-emote-bar.hidden {
+  display: none;
+}
+
+.c3d-emote-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.c3d-emote-btn:hover {
+  background: rgba(255, 209, 102, 0.25);
+  transform: scale(1.14);
+}
+
+/* Responsive Mobile Portrait */
+@media (max-width: 640px) {
+  #view-game.coup-3d-active .game-topbar {
+    padding: 5px 7px;
+  }
+
+  #view-game.coup-3d-active .game-topbar .btn-sm {
+    padding: 3px 6px;
+    font-size: 0.68rem;
+  }
+
+  #view-game.coup-3d-active #coup-arena {
+    padding: 76px 6px 6px;
+    gap: 5px;
+  }
+
+  #view-game.coup-3d-active #coup-center-hub .coup-actions-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+
+  #view-game.coup-3d-active #coup-center-hub .coup-action-groups {
+    max-height: 24dvh;
+  }
+
+  #view-game.coup-3d-active #coup-self-seat {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+
+  #view-game.coup-3d-active #coup-self-seat .role-card {
+    flex: 1 1 0;
+    padding: 3px 6px 3px 4px;
+    gap: 5px;
+  }
+
+  #view-game.coup-3d-active #coup-self-seat .role-card-art-wrap {
+    width: 28px;
+    height: 38px;
+  }
+
+  #view-game.coup-3d-active #coup-self-seat .role-card-title {
+    font-size: 0.7rem;
+  }
+
+  #view-game.coup-3d-active #coup3d-emote-dock {
+    top: 76px;
+    left: 6px;
+  }
+
+  #coup3d-god-banner {
+    top: 78px;
+    left: 50px;
+    font-size: 0.66rem;
+    padding: 4px 9px;
+  }
+}
+
+/* Responsive Mobile Landscape */
+@media (max-height: 500px) {
+  #view-game.coup-3d-active #coup-center-hub .coup-action-groups {
+    max-height: 30dvh;
+  }
+
+  #view-game.coup-3d-active #coup-self-seat .role-card-art-wrap {
+    width: 26px;
+    height: 34px;
+  }
+}

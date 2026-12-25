@@ -119,7 +119,7 @@
 
   function updateCameraButtonLabel(mode) {
     if (!els.btnToggleCam) return;
-    if (mode === 'overview') {
+    if (mode === 'overview' || mode === 'god') {
       els.btnToggleCam.textContent = '🪑 Ngồi bàn';
       els.btnToggleCam.title = 'Quay lại góc nhìn ngồi tại ghế của bạn';
       els.btnToggleCam.classList.add('active');
@@ -127,6 +127,16 @@
       els.btnToggleCam.textContent = '👁️ Toàn cảnh';
       els.btnToggleCam.title = 'Xem toàn cảnh cả bàn tròn và nhân vật của bạn';
       els.btnToggleCam.classList.remove('active');
+    }
+  }
+
+  function handleLobbyFocusChange(player) {
+    if (!els.focusBar || !els.focusName) return;
+    if (player) {
+      els.focusName.textContent = `Đang nhìn: ${player.name}`;
+      els.focusBar.classList.remove('hidden');
+    } else {
+      els.focusBar.classList.add('hidden');
     }
   }
 
@@ -177,6 +187,22 @@
     }
   }
 
+  function ensureScene() {
+    if (scene3d) return scene3d;
+    cacheEls();
+    if (!els.canvasWrap || !window.CozyRoom3D) return null;
+    scene3d = new window.CozyRoom3D({
+      canvasWrap: els.canvasWrap,
+      overlayEl: els.seatOverlay,
+      onPlayerFocusChange: handleLobbyFocusChange,
+      onCameraModeChange: updateCameraButtonLabel,
+      onFallback: () => {
+        if (els.fallbackBanner) els.fallbackBanner.classList.remove('hidden');
+      },
+    });
+    return scene3d;
+  }
+
   function init(opts = {}) {
     if (initialized) return;
     initialized = true;
@@ -191,31 +217,36 @@
     updateSheetUI();
     bindEvents();
 
-    scene3d = new window.CozyRoom3D({
-      canvasWrap: els.canvasWrap,
-      overlayEl: els.seatOverlay,
-      onPlayerFocusChange: (player) => {
-        if (!els.focusBar || !els.focusName) return;
-        if (player) {
-          els.focusName.textContent = `Đang nhìn: ${player.name}`;
-          els.focusBar.classList.remove('hidden');
-        } else {
-          els.focusBar.classList.add('hidden');
-        }
-      },
-      onCameraModeChange: (mode) => {
-        updateCameraButtonLabel(mode);
-      },
-      onFallback: () => {
-        if (els.fallbackBanner) els.fallbackBanner.classList.remove('hidden');
-      },
-    });
+    ensureScene();
   }
 
   function setActive(active) {
-    if (!scene3d) return;
-    scene3d.setActive(active);
-    if (!active) {
+    const s = active ? ensureScene() : scene3d;
+    if (!s) return;
+    if (active) {
+      if (typeof s.setGodMode === 'function') s.setGodMode(false);
+      if (typeof s.attachHost === 'function') {
+        s.attachHost({
+          canvasWrap: els.canvasWrap,
+          overlayEl: els.seatOverlay,
+          mode: 'lobby',
+          onPlayerClick: null,
+          onPlayerFocusChange: handleLobbyFocusChange,
+          onCameraModeChange: updateCameraButtonLabel,
+          onFallback: () => {
+            if (els.fallbackBanner) els.fallbackBanner.classList.remove('hidden');
+          },
+        });
+      }
+      if (typeof s.resetSeatsForLobby === 'function') {
+        s.resetSeatsForLobby();
+      }
+      if (lastState && Array.isArray(lastState.players)) {
+        s.syncPlayers(lastState.players, lastState.gameType || 'coup');
+      }
+      s.setActive(true);
+    } else {
+      s.setActive(false);
       emoteBarOpen = false;
       if (els.emoteBar) els.emoteBar.classList.add('hidden');
     }
@@ -262,5 +293,6 @@
     focusPlayer,
     onRemoteEmote,
     getScene: () => scene3d,
+    getOrInitScene: () => ensureScene(),
   };
 })();
