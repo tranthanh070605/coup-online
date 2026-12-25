@@ -113,8 +113,9 @@ test('strict anti-cheat: realtime birds[] leaks zero playerId, name, or isNpc', 
   assert.equal(birdsJson.includes('isNpc'), false);
   for (const b of snapForP2.birds) {
     assert.equal(Array.isArray(b), true);
-    assert.equal(b.length, 9);
+    assert.equal(b.length, 10);
     assert.ok(typeof b[0] === 'string' && b[0].startsWith('b'));
+    assert.ok(typeof b[9] === 'number' && Number.isFinite(b[9]));
   }
 
   const p1Bird = snapForP2.birds.find((b) => b[0] === room.pa.agents.p1.eid);
@@ -145,11 +146,11 @@ test('bandwidth optimization: 15 Hz, compact tuples (<1600B steady-state), and v
   assert.equal(Array.isArray(snap1.crumbs[0]), true);
   assert.equal(snap1.crumbs[0].length, 4);
 
-  // Second unchanged snapshot omits crumbs completely and stays < 1950 bytes!
+  // Second unchanged snapshot omits crumbs completely and stays < 2150 bytes (10-tuple with bodyYaw)!
   const snap2 = game.engine.buildRealtimeSnapshot(room, 'p1');
   assert.equal(snap2.crumbs, undefined, 'Unchanged crumbs must be omitted from steady-state frame');
   const steadyBytes = Buffer.byteLength(JSON.stringify(snap2), 'utf8');
-  assert.ok(steadyBytes < 1950, `Expected steady-state frame < 1950 bytes, got ${steadyBytes}`);
+  assert.ok(steadyBytes < 2150, `Expected steady-state frame < 2150 bytes, got ${steadyBytes}`);
 
   // Eating a crumb bumps crumbsVersion so next snapshot includes updated crumbs again
   const target = room.pa.crumbs[0];
@@ -755,4 +756,115 @@ test('pickRandomCratePosition never spawns buried inside solid colliders across 
       );
     }
   }
+});
+
+function normAngleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+test('neck articulation: standing still rotates only head within ±MAX_HEAD_YAW and pulls body beyond', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
+  const p1 = room.pa.agents.p1;
+  const now = Date.now();
+  p1.drawn = false;
+  p1.scoping = false;
+  p1.yaw = 0;
+  p1.bodyYaw = 0;
+
+  // Turn head 0.8 rad (~46 deg, within ±1.31) while standing still -> bodyYaw stays 0
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0.8, moveX: 0, moveZ: 0 } });
+  game.engine.stepSimulation(room, 0.05, now + 50);
+  assert.ok(Math.abs(p1.yaw - 0.8) < 1e-3);
+  assert.ok(Math.abs(p1.bodyYaw) < 1e-3, `Expected bodyYaw to stay stationary within limit, got ${p1.bodyYaw}`);
+
+  // Turn head 2.2 rad (~126 deg, beyond ±1.31) while standing still -> bodyYaw is pulled to limit
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 2.2, moveX: 0, moveZ: 0 } });
+  game.engine.stepSimulation(room, 0.05, now + 100);
+  const diff = Math.abs(normAngleDiff(p1.yaw, p1.bodyYaw));
+  assert.ok(diff <= PA_PHYSICS.MAX_HEAD_YAW + 1e-3, `Head diff ${diff} exceeded MAX_HEAD_YAW`);
+  assert.ok(p1.bodyYaw > 0.8, `Expected bodyYaw to follow beyond limit, got ${p1.bodyYaw}`);
+
+  game.destroyRoom(room);
+});
+
+test('neck articulation: moving steers bodyYaw toward movement heading while keeping independent look yaw', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
+  const p1 = room.pa.agents.p1;
+  const now = Date.now();
+  p1.x = 0;
+  p1.z = 0;
+  p1.drawn = false;
+  p1.scoping = false;
+  p1.yaw = 0;
+  p1.bodyYaw = 0;
+
+  // Strafe right (moveX = 1, moveZ = 0) with camera yaw = 0 -> moveYaw = -PI/2
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0, moveX: 1, moveZ: 0 } });
+  for (let i = 1; i <= 5; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
+  assert.ok(Math.abs(p1.yaw) < 1e-3, 'Look yaw should stay at 0');
+  assert.ok(p1.bodyYaw < -0.5, `Expected bodyYaw to steer toward strafe dir (-PI/2), got ${p1.bodyYaw}`);
+  assert.ok(Math.abs(normAngleDiff(p1.yaw, p1.bodyYaw)) <= PA_PHYSICS.MAX_HEAD_YAW + 1e-3);
+
+  game.destroyRoom(room);
+});
+
+test('neck articulation: drawing weapon or firing aligns bodyYaw with aim yaw', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
+  const p1 = room.pa.agents.p1;
+  const now = Date.now();
+  p1.yaw = 0.9;
+  p1.bodyYaw = 0;
+  p1.drawn = true;
+
+  // Drawn weapon steers bodyYaw quickly toward aim yaw
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0.9, drawn: true } });
+  game.engine.stepSimulation(room, 0.05, now + 50);
+  assert.ok(p1.bodyYaw > 0.7, `Expected drawn weapon to align bodyYaw toward 0.9, got ${p1.bodyYaw}`);
+
+  // Shooting snaps bodyYaw exactly to shot yaw
+  p1.bodyYaw = -0.3;
+  const res = game.handleEvent(room, 'p1', 'pa:shoot', { yaw: 1.1, pitch: 0.05 });
+  assert.equal(res.ok, true);
+  assert.ok(Math.abs(normAngleDiff(p1.bodyYaw, 1.1)) < 1e-3, `Expected shoot to snap bodyYaw to 1.1, got ${p1.bodyYaw}`);
+
+  game.destroyRoom(room);
+});
+
+test('neck articulation: NPC flock turns heads naturally within limits and serializes bodyYaw', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
+  const now = Date.now();
+
+  // Force NPCs into idle with immediate look updates so test is deterministic
+  for (const npc of room.pa.npcs) {
+    npc.aiState = 'idle';
+    npc.stateEndsAt = now + 20000;
+    npc.nextHeadLookAt = now - 10;
+  }
+  for (let i = 1; i <= 12; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
+
+  let anyTurnedHead = false;
+  let anyPitchedHead = false;
+  for (const npc of room.pa.npcs) {
+    const diff = Math.abs(normAngleDiff(npc.yaw, npc.bodyYaw));
+    assert.ok(diff <= PA_PHYSICS.MAX_HEAD_YAW + 1e-3, `NPC head diff ${diff} exceeded MAX_HEAD_YAW`);
+    if (diff > 0.05) anyTurnedHead = true;
+    if (Math.abs(npc.pitch || 0) > 0.02) anyPitchedHead = true;
+  }
+  assert.equal(anyTurnedHead, true, 'Expected at least some idle NPCs to turn their heads');
+  assert.equal(anyPitchedHead, true, 'Expected at least some idle NPCs to pitch their heads');
+
+  const snap = game.engine.buildRealtimeSnapshot(room, 'p1');
+  assert.ok(snap.birds.every((b) => b.length === 10 && typeof b[9] === 'number' && Number.isFinite(b[9])));
+  game.destroyRoom(room);
 });

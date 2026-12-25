@@ -35,6 +35,12 @@ function normalizeAngle(a) {
   return out;
 }
 
+function steerYaw(currentYaw, targetYaw, maxDelta) {
+  const diff = normalizeAngle(targetYaw - currentYaw);
+  if (Math.abs(diff) <= maxDelta) return targetYaw;
+  return normalizeAngle(currentYaw + Math.sign(diff) * maxDelta);
+}
+
 function dist3(ax, ay, az, bx, by, bz) {
   return Math.hypot(ax - bx, ay - by, az - bz);
 }
@@ -284,6 +290,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
         z: sp.z,
         vy: 0,
         yaw: Math.atan2(-sp.x, -sp.z),
+        bodyYaw: Math.atan2(-sp.x, -sp.z),
         pitch: 0,
         grounded: true,
         flapping: false,
@@ -822,6 +829,23 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     resolveMovement(room.pa.map, agent, vx, vz, dt, { isFlying });
     agent.flapping = isFlying || !agent.grounded;
 
+    // Separate bodyYaw from head/look yaw
+    if (typeof agent.bodyYaw !== 'number' || !Number.isFinite(agent.bodyYaw)) {
+      agent.bodyYaw = agent.yaw;
+    }
+    if (agent.drawn || agent.scoping) {
+      agent.bodyYaw = steerYaw(agent.bodyYaw, agent.yaw, PA_PHYSICS.BODY_AIM_SPEED * dt);
+    } else if (moving && Math.hypot(vx, vz) > 0.15) {
+      const moveYaw = Math.atan2(vx, vz);
+      agent.bodyYaw = steerYaw(agent.bodyYaw, moveYaw, PA_PHYSICS.BODY_FOLLOW_SPEED * dt);
+    }
+    const headDiff = normalizeAngle(agent.yaw - agent.bodyYaw);
+    if (headDiff > PA_PHYSICS.MAX_HEAD_YAW) {
+      agent.bodyYaw = normalizeAngle(agent.yaw - PA_PHYSICS.MAX_HEAD_YAW);
+    } else if (headDiff < -PA_PHYSICS.MAX_HEAD_YAW) {
+      agent.bodyYaw = normalizeAngle(agent.yaw + PA_PHYSICS.MAX_HEAD_YAW);
+    }
+
     // Detect nearby breadcrumb / golden mission spot
     let bestCrumb = null;
     let bestCrumbDist = PA_PHYSICS.CRUMB_EAT_RADIUS;
@@ -1087,6 +1111,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     const yaw = typeof payload.yaw === 'number' && Number.isFinite(payload.yaw) ? normalizeAngle(payload.yaw) : shooter.yaw;
     const pitch = typeof payload.pitch === 'number' && Number.isFinite(payload.pitch) ? clamp(payload.pitch, PA_PHYSICS.MIN_PITCH, PA_PHYSICS.MAX_PITCH) : shooter.pitch;
     shooter.yaw = yaw;
+    shooter.bodyYaw = yaw;
     shooter.pitch = pitch;
 
     const w = getWeapon(shooter.weaponId);
@@ -1436,8 +1461,8 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
 
   /**
    * STRICT ANTI-CHEAT compact realtime snapshot (~80% smaller bandwidth):
-   * - Every bird (player OR NPC) is encoded as a compact 9-tuple:
-   *   [id, x, y, z, yaw, pitch, animCode, wpCode, flags]
+   * - Every bird (player OR NPC) is encoded as a compact 10-tuple:
+   *   [id, x, y, z, yaw, pitch, animCode, wpCode, flags, bodyYaw]
    *   ZERO playerId, ZERO name, ZERO isNpc!
    * - `wpCode` is non-zero ONLY while the bird has drawn its weapon.
    * - `crumbs` is delta-encoded via `crumbsVersion` (omitted when unchanged!).
@@ -1461,6 +1486,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
         ANIM_CODE[a.anim] || 0,
         a.drawn ? (WP_CODE[a.weaponId] || 1) : 0,
         flags,
+        round2(typeof a.bodyYaw === 'number' ? a.bodyYaw : a.yaw),
       ]);
     }
     for (const npc of pa.npcs) {
@@ -1472,10 +1498,11 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
         round2(npc.y),
         round2(npc.z),
         round2(npc.yaw),
-        0,
+        round2(npc.pitch || 0),
         ANIM_CODE[npc.anim] || 0,
         0,
         flags,
+        round2(typeof npc.bodyYaw === 'number' ? npc.bodyYaw : npc.yaw),
       ]);
     }
     // Sort by anonymous eid so array order NEVER reveals players vs NPCs

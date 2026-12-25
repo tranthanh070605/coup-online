@@ -186,6 +186,10 @@ const PA_PHYSICS = {
   EYE_HEIGHT: 0.42,
   MIN_PITCH: -0.75,
   MAX_PITCH: 0.85,
+  MAX_HEAD_YAW: 1.31,        // ~75 deg natural neck turn left/right
+  MAX_HEAD_PITCH: 0.70,      // ~40 deg natural head look up/down
+  BODY_FOLLOW_SPEED: 9.5,    // rad/s when body turns to match movement
+  BODY_AIM_SPEED: 16.0,      // rad/s when body snaps to aim on draw/shoot
   TICK_HZ: 15,
   SAFE_ZONE_TRIGGER_SEC: 45,
   SAFE_ZONE_GRACE_MS: 0,

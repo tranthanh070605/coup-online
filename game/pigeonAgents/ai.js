@@ -24,6 +24,16 @@ function steerYaw(currentYaw, targetYaw, maxDelta) {
   return normalizeAngle(currentYaw + Math.sign(diff) * maxDelta);
 }
 
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function steerValue(current, target, maxDelta) {
+  const diff = target - current;
+  if (Math.abs(diff) <= maxDelta) return target;
+  return current + Math.sign(diff) * maxDelta;
+}
+
 function spawnNpcAt(npc, map, now = Date.now()) {
   const wp = pickRandom(map.waypoints);
   npc.x = wp.x + randRange(-1.8, 1.8);
@@ -31,7 +41,11 @@ function spawnNpcAt(npc, map, now = Date.now()) {
   npc.y = getGroundHeightAt(map, npc.x, npc.z, 5);
   npc.vy = 0;
   npc.yaw = randRange(-Math.PI, Math.PI);
+  npc.bodyYaw = npc.yaw;
   npc.pitch = 0;
+  npc.headTargetYawOffset = 0;
+  npc.headTargetPitch = 0;
+  npc.nextHeadLookAt = now + randRange(500, 1800);
   npc.grounded = true;
   npc.alive = true;
   npc.respawnAt = 0;
@@ -56,7 +70,11 @@ function createNpcFlock(map, count, now = Date.now()) {
       z: 0,
       vy: 0,
       yaw: 0,
+      bodyYaw: 0,
       pitch: 0,
+      headTargetYawOffset: 0,
+      headTargetPitch: 0,
+      nextHeadLookAt: now + randRange(500, 1800),
       grounded: true,
       alive: true,
       flapping: false,
@@ -122,6 +140,10 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
     return;
   }
 
+  if (typeof npc.bodyYaw !== 'number' || !Number.isFinite(npc.bodyYaw)) {
+    npc.bodyYaw = npc.yaw;
+  }
+
   // FLOCK PANIC: All NPCs take off and fly wildly up for 4 seconds!
   if (panicUntil && now < panicUntil) {
     npc.aiState = 'panic_fly';
@@ -132,7 +154,9 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
     const dx = Math.sin(npc.panicAngle) * speed;
     const dz = Math.cos(npc.panicAngle) * speed;
     const desiredYaw = Math.atan2(dx, dz);
+    npc.bodyYaw = steerYaw(npc.bodyYaw, desiredYaw, 5.5 * dt);
     npc.yaw = steerYaw(npc.yaw, desiredYaw, 5.5 * dt);
+    npc.pitch = steerValue(npc.pitch || 0, 0.15, 4.0 * dt);
 
     const hw = map.width / 2 - 2.6;
     const hd = map.depth / 2 - 2.6;
@@ -163,12 +187,14 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
       npc.vy = -3.4;
       npc.y = Math.max(groundY, npc.y + npc.vy * dt);
       npc.grounded = npc.y <= groundY;
+      npc.pitch = steerValue(npc.pitch || 0, 0, 4.0 * dt);
       return;
     }
     npc.y = groundY;
     npc.vy = 0;
     npc.grounded = true;
     npc.flapping = false;
+    npc.pitch = 0;
     chooseNextNormalState(npc, map, now, crumbs);
   }
 
@@ -179,6 +205,7 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
   let vx = 0;
   let vz = 0;
   let isFlying = false;
+  const maxHeadYaw = PA_PHYSICS.MAX_HEAD_YAW || 1.31;
 
   if (npc.aiState === 'walk' || npc.aiState === 'hop') {
     const diffX = npc.targetX - npc.x;
@@ -188,10 +215,22 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
       chooseNextNormalState(npc, map, now, crumbs);
     } else {
       const targetYaw = Math.atan2(diffX, diffZ);
-      npc.yaw = steerYaw(npc.yaw, targetYaw, 3.0 * dt);
+      npc.bodyYaw = steerYaw(npc.bodyYaw, targetYaw, 3.0 * dt);
+      if (now >= (npc.nextHeadLookAt || 0)) {
+        npc.headTargetYawOffset = Math.random() < 0.5 ? 0 : randRange(-0.45, 0.45);
+        npc.headTargetPitch = randRange(-0.12, 0.15);
+        npc.nextHeadLookAt = now + randRange(900, 2200);
+      }
+      const desiredHeadYaw = normalizeAngle(targetYaw + (npc.headTargetYawOffset || 0));
+      npc.yaw = steerYaw(npc.yaw, desiredHeadYaw, 5.2 * dt);
+      const headDiff = normalizeAngle(npc.yaw - npc.bodyYaw);
+      if (Math.abs(headDiff) > maxHeadYaw) {
+        npc.yaw = normalizeAngle(npc.bodyYaw + Math.sign(headDiff) * maxHeadYaw);
+      }
+      npc.pitch = steerValue(npc.pitch || 0, clamp(npc.headTargetPitch || 0, -0.12, 0.15), 3.5 * dt);
       // Match EXACTLY player walk speed so players can blend in!
-      vx = Math.sin(npc.yaw) * PA_PHYSICS.WALK_SPEED;
-      vz = Math.cos(npc.yaw) * PA_PHYSICS.WALK_SPEED;
+      vx = Math.sin(npc.bodyYaw) * PA_PHYSICS.WALK_SPEED;
+      vz = Math.cos(npc.bodyYaw) * PA_PHYSICS.WALK_SPEED;
       npc.anim = npc.grounded ? 'walk' : 'fly';
       if (npc.aiState === 'hop' && !npc.grounded) {
         isFlying = npc.vy > 0;
@@ -199,8 +238,24 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
     }
   } else if (npc.aiState === 'peck') {
     npc.anim = 'peck';
+    if (now >= (npc.nextHeadLookAt || 0)) {
+      npc.headTargetYawOffset = randRange(-0.35, 0.35);
+      npc.headTargetPitch = randRange(-0.32, -0.12);
+      npc.nextHeadLookAt = now + randRange(600, 1400);
+    }
+    const targetHeadYaw = normalizeAngle(npc.bodyYaw + clamp(npc.headTargetYawOffset || 0, -maxHeadYaw, maxHeadYaw));
+    npc.yaw = steerYaw(npc.yaw, targetHeadYaw, 7.5 * dt);
+    npc.pitch = steerValue(npc.pitch || 0, npc.headTargetPitch || -0.2, 4.5 * dt);
   } else {
     npc.anim = 'idle';
+    if (now >= (npc.nextHeadLookAt || 0)) {
+      npc.headTargetYawOffset = Math.random() < 0.25 ? 0 : randRange(-1.15, 1.15);
+      npc.headTargetPitch = randRange(-0.25, 0.35);
+      npc.nextHeadLookAt = now + randRange(800, 2400);
+    }
+    const targetHeadYaw = normalizeAngle(npc.bodyYaw + clamp(npc.headTargetYawOffset || 0, -maxHeadYaw, maxHeadYaw));
+    npc.yaw = steerYaw(npc.yaw, targetHeadYaw, 7.5 * dt);
+    npc.pitch = steerValue(npc.pitch || 0, npc.headTargetPitch || 0, 4.5 * dt);
   }
 
   resolveMovement(map, npc, vx, vz, dt, { isFlying });

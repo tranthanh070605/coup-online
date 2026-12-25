@@ -11,6 +11,13 @@
   const BACK_SPEED = 2.8;
   const SPRINT_SPEED = 7.4;
   const FLY_SPEED = 6.4;
+  const MAX_HEAD_YAW = 1.31;
+  const MAX_HEAD_PITCH = 0.70;
+  const BODY_FOLLOW_SPEED = 9.5;
+  const BODY_AIM_SPEED = 16.0;
+  const NECK_PIVOT = [0.0, 0.385, 0.145];
+  const NECK_Y_START = 0.355;
+  const NECK_Y_END = 0.445;
 
   function detectMobile() {
     if (typeof window === 'undefined') return false;
@@ -48,6 +55,7 @@
 
     // Instanced rendering assets
     let birdInstancedMesh = null;
+    let birdHeadAnglesAttr = null;
     let birdFallbackGeo = null;
     let birdFallbackMat = null;
     let birdGlbGeo = null;
@@ -90,7 +98,7 @@
     let lastFrameArrivalMs = 0;
     let myPredicted = null; // { yaw, pitch, scoping, drawn, weaponId }
     let localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false, turbo: false };
-    let localSim = { initialized: false, eid: null, x: 0, y: 0, z: 0, vy: 0, grounded: true };
+    let localSim = { initialized: false, eid: null, x: 0, y: 0, z: 0, vy: 0, bodyYaw: 0, grounded: true };
     let spectateIdx = 0;
     let onFrameTick = null;
 
@@ -323,13 +331,63 @@
       return geo;
     }
 
+    function applyNeckArticulationShader(mat) {
+      if (!mat || (mat.userData && mat.userData.hasNeckShader)) return mat;
+      mat.userData = mat.userData || {};
+      mat.userData.hasNeckShader = true;
+      mat.customProgramCacheKey = () => 'pigeon-neck-v1';
+      mat.onBeforeCompile = (shader) => {
+        const neckHelpers = `
+attribute vec2 aHeadAngles;
+vec3 rotatePigeonNeck(vec3 v, float hYaw, float hPitch) {
+  // Pitch around X first (-hPitch so positive pitch tilts +Z beak up to +Y)
+  float cp = cos(-hPitch);
+  float sp = sin(-hPitch);
+  vec3 p = vec3(v.x, v.y * cp - v.z * sp, v.y * sp + v.z * cp);
+  // Yaw around Y (+hYaw rotates +Z toward +X matching sin(yaw), cos(yaw))
+  float cy = cos(hYaw);
+  float sy = sin(hYaw);
+  return vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+}
+`;
+        shader.vertexShader = shader.vertexShader.replace('void main() {', `${neckHelpers}\nvoid main() {`);
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+float neckNormalW = smoothstep(${NECK_Y_START.toFixed(3)}, ${NECK_Y_END.toFixed(3)}, position.y);
+if (neckNormalW > 0.001) {
+  objectNormal = normalize(rotatePigeonNeck(objectNormal, aHeadAngles.x * neckNormalW, aHeadAngles.y * neckNormalW));
+}`,
+        );
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+float neckPosW = smoothstep(${NECK_Y_START.toFixed(3)}, ${NECK_Y_END.toFixed(3)}, position.y);
+if (neckPosW > 0.001) {
+  vec3 neckPivot = vec3(${NECK_PIVOT[0].toFixed(3)}, ${NECK_PIVOT[1].toFixed(3)}, ${NECK_PIVOT[2].toFixed(3)});
+  transformed = rotatePigeonNeck(transformed - neckPivot, aHeadAngles.x * neckPosW, aHeadAngles.y * neckPosW) + neckPivot;
+}`,
+        );
+      };
+      return mat;
+    }
+
     function ensureBirdInstancedMesh() {
       if (birdInstancedMesh) return birdInstancedMesh;
       const geo = birdGlbGeo || birdFallbackGeo || (birdFallbackGeo = createFallbackBirdGeometry());
       const mat =
         birdGlbMat ||
         birdFallbackMat ||
-        (birdFallbackMat = new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.7, metalness: 0.08 }));
+        (birdFallbackMat = applyNeckArticulationShader(
+          new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.7, metalness: 0.08 }),
+        ));
+      if (!birdHeadAnglesAttr) {
+        birdHeadAnglesAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BIRD_INSTANCES * 2), 2);
+        if (THREE.DynamicDrawUsage && typeof birdHeadAnglesAttr.setUsage === 'function') {
+          birdHeadAnglesAttr.setUsage(THREE.DynamicDrawUsage);
+        }
+      }
+      geo.setAttribute('aHeadAngles', birdHeadAnglesAttr);
       birdInstancedMesh = new THREE.InstancedMesh(geo, mat, MAX_BIRD_INSTANCES);
       birdInstancedMesh.count = 0;
       birdInstancedMesh.castShadow = false;
@@ -466,13 +524,17 @@
         y: 0,
         z: 0,
         yaw: 0,
+        bodyYaw: 0,
         pitch: 0,
+        headYaw: 0,
+        headPitch: 0,
         tx: 0,
         ty: 0,
         tz: 0,
         vx: 0,
         vz: 0,
         tyaw: 0,
+        tbodyYaw: 0,
         tpitch: 0,
         anim: 'idle',
         fl: false,
@@ -1638,6 +1700,7 @@
               : sourceMesh.material.clone();
             mat.roughness = Math.min(0.92, Math.max(0.48, mat.roughness || 0.72));
             mat.metalness = Math.min(0.2, mat.metalness || 0.05);
+            applyNeckArticulationShader(mat);
 
             birdGlbGeo = geo;
             birdGlbMat = mat;
@@ -1649,6 +1712,7 @@
               birdInstancedMesh.dispose?.();
               birdInstancedMesh = null;
             }
+            birdHeadAnglesAttr = null;
             ensureBirdInstancedMesh();
             resolve(true);
           },
@@ -1837,6 +1901,7 @@
               wp: WP_DECODE[raw[7]] || null,
               fl: Boolean(raw[8] & 1),
               al: Boolean(raw[8] & 2),
+              bodyYaw: typeof raw[9] === 'number' ? raw[9] : raw[4],
             }
           : raw;
         aliveIds.add(b.id);
@@ -1850,6 +1915,8 @@
           rig.ty = b.y;
           rig.tz = b.z;
           rig.yaw = b.yaw;
+          rig.bodyYaw = typeof b.bodyYaw === 'number' ? b.bodyYaw : b.yaw;
+          rig.tbodyYaw = rig.bodyYaw;
           rig.pitch = b.pitch || 0;
         } else {
           // Velocity estimate for smooth remote extrapolation between 15 Hz server ticks
@@ -1862,6 +1929,7 @@
         rig.ty = b.y;
         rig.tz = b.z;
         rig.tyaw = b.yaw;
+        rig.tbodyYaw = typeof b.bodyYaw === 'number' ? b.bodyYaw : b.yaw;
         rig.tpitch = b.pitch || 0;
         rig.anim = b.anim || 'idle';
         rig.fl = Boolean(b.fl);
@@ -2012,6 +2080,19 @@
       spectateIdx += 1;
     }
 
+    function normalizeAngle(a) {
+      let out = a;
+      while (out > Math.PI) out -= Math.PI * 2;
+      while (out < -Math.PI) out += Math.PI * 2;
+      return out;
+    }
+
+    function steerYaw(currentYaw, targetYaw, maxDelta) {
+      const diff = normalizeAngle(targetYaw - currentYaw);
+      if (Math.abs(diff) <= maxDelta) return targetYaw;
+      return normalizeAngle(currentYaw + Math.sign(diff) * maxDelta);
+    }
+
     function lerpAngle(a, b, t) {
       let diff = b - a;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -2059,10 +2140,12 @@
             localSim.y = rig.ty;
             localSim.z = rig.tz;
             localSim.vy = 0;
+            localSim.bodyYaw = rig.tbodyYaw;
             localSim.grounded = true;
           }
 
           const yaw = myPredicted && typeof myPredicted.yaw === 'number' ? myPredicted.yaw : rig.tyaw;
+          const drawnLocal = myPredicted && typeof myPredicted.drawn === 'boolean' ? myPredicted.drawn : Boolean(rig.wp);
           const forward = Math.max(-1, Math.min(1, localInput.moveZ));
           const strafe = Math.max(-1, Math.min(1, localInput.moveX));
           const mag = Math.hypot(forward, strafe);
@@ -2089,6 +2172,20 @@
 
           window.PigeonAgentsMaps.resolveMovementClient(currentMapDef, localSim, vx, vz, dt, isFlying);
 
+          // Predict bodyYaw locally using the exact same rules as server
+          if (drawnLocal || scoping) {
+            localSim.bodyYaw = steerYaw(localSim.bodyYaw, yaw, BODY_AIM_SPEED * dt);
+          } else if (moving && Math.hypot(vx, vz) > 0.15) {
+            const moveYaw = Math.atan2(vx, vz);
+            localSim.bodyYaw = steerYaw(localSim.bodyYaw, moveYaw, BODY_FOLLOW_SPEED * dt);
+          }
+          const localHeadDiff = normalizeAngle(yaw - localSim.bodyYaw);
+          if (localHeadDiff > MAX_HEAD_YAW) {
+            localSim.bodyYaw = normalizeAngle(yaw - MAX_HEAD_YAW);
+          } else if (localHeadDiff < -MAX_HEAD_YAW) {
+            localSim.bodyYaw = normalizeAngle(yaw + MAX_HEAD_YAW);
+          }
+
           const distErr = Math.hypot(rig.tx - localSim.x, rig.ty - localSim.y, rig.tz - localSim.z);
           if (distErr > 2.5) {
             localSim.x = rig.tx;
@@ -2104,6 +2201,7 @@
           rig.y = localSim.y;
           rig.z = localSim.z;
           rig.yaw = lerpAngle(rig.yaw, yaw, Math.min(1, dt * 26));
+          rig.bodyYaw = localSim.bodyYaw;
           rig.pitch = (myPredicted && myPredicted.pitch) || 0;
           rig.fl = isFlying || !localSim.grounded;
           if (rig.anim !== 'peck') {
@@ -2117,11 +2215,18 @@
           rig.y += (rig.ty - rig.y) * remoteBlend;
           rig.z += (predZ - rig.z) * remoteBlend;
           rig.yaw = lerpAngle(rig.yaw, rig.tyaw, remoteBlend);
+          rig.bodyYaw = lerpAngle(rig.bodyYaw, rig.tbodyYaw, remoteBlend);
           rig.pitch += (rig.tpitch - rig.pitch) * remoteBlend;
         }
 
         rig.root.position.set(rig.x, rig.y, rig.z);
-        rig.root.rotation.y = rig.yaw;
+        rig.root.rotation.y = rig.bodyYaw;
+
+        const targetHeadYaw = Math.max(-MAX_HEAD_YAW, Math.min(MAX_HEAD_YAW, normalizeAngle(rig.yaw - rig.bodyYaw)));
+        const targetHeadPitch = Math.max(-MAX_HEAD_PITCH, Math.min(MAX_HEAD_PITCH, rig.pitch || 0));
+        const headBlend = Math.min(1, 1 - Math.exp(-22 * dt));
+        rig.headYaw += (targetHeadYaw - rig.headYaw) * headBlend;
+        rig.headPitch += (targetHeadPitch - rig.headPitch) * headBlend;
 
         // Ground shadow projection stays on nearest perchable surface below bird
         const gY = currentMapDef ? window.PigeonAgentsMaps.getGroundHeightClient(currentMapDef, rig.x, rig.z, rig.y) : 0;
@@ -2170,6 +2275,9 @@
           rig.root.updateMatrixWorld(true);
           rig.bodyPivot.updateMatrixWorld(true);
           inst.setMatrixAt(slot, rig.bodyPivot.matrixWorld);
+          if (birdHeadAnglesAttr) {
+            birdHeadAnglesAttr.setXY(slot, rig.headYaw, rig.headPitch);
+          }
           instanceSlotToEid[slot] = rig.eid;
           if (isMe) myInstanceSlot = slot;
           slot += 1;
@@ -2190,6 +2298,7 @@
 
       inst.count = slot;
       inst.instanceMatrix.needsUpdate = true;
+      if (birdHeadAnglesAttr) birdHeadAnglesAttr.needsUpdate = true;
 
       // Subtle fountain jet shimmer
       if (fountainJetMesh) {
