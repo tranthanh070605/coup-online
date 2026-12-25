@@ -157,6 +157,7 @@
 
       this.currentPlayers = [];
       this.currentGameType = 'coup';
+      this.lastPlayersSig = '';
       this.seatRadius = 2.05;
       this.tableRadius = 1.78;
       this.tableTopY = 0.78;
@@ -672,6 +673,11 @@
       }
 
       if (!this.ready || !this.THREE) return;
+      const sig = this.currentPlayers
+        .map((p) => `${p.id}|${p.name}|${p.avatarId || ''}|${p.isHost ? 1 : 0}|${p.isSelf ? 1 : 0}|${p.connected ? 1 : 0}`)
+        .join(';');
+      if (sig === this.lastPlayersSig) return;
+      this.lastPlayersSig = sig;
       const THREE = this.THREE;
 
       const seatCount = Math.max(4, Math.min(12, this.currentPlayers.length));
