@@ -1133,7 +1133,8 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
       return { ok: false, error: 'Bạn đã bị loại.' };
     }
     if (!shooter.drawn) {
-      return { ok: false, error: 'Hãy rút súng trước khi bắn.' };
+      shooter.drawn = true;
+      if (shooter.input) shooter.input.drawn = true;
     }
     if (shooter.gunLockedUntil && now < shooter.gunLockedUntil) {
       const sec = ((shooter.gunLockedUntil - now) / 1000).toFixed(1);
@@ -1568,7 +1569,11 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
           drawn: meAgent.drawn,
           ammo: meAgent.ammo,
           maxAmmo: meAgent.maxAmmo,
+          kills: meAgent.kills || 0,
           reloadingUntil: meAgent.reloadingUntil,
+          ...(meAgent.reloadingUntil && now < meAgent.reloadingUntil
+            ? { reloadingDurationMs: getWeapon(meAgent.weaponId).reloadMs }
+            : {}),
           gunLockedUntil: meAgent.gunLockedUntil,
           scoping: meAgent.scoping,
           eatingProgress:
@@ -1581,6 +1586,10 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
           nearMissionId: meAgent.nearMissionId,
           outsideZone: Boolean(meAgent.outsideZone),
           item: meAgent.itemId || null,
+          skillSlots: [
+            meAgent.itemId ? { id: meAgent.itemId, charges: 1 } : null,
+            meAgent.extraSkillId ? { id: meAgent.extraSkillId, charges: meAgent.extraSkillCharges || 1 } : null,
+          ],
           ...(meAgent.nearCrateId ? { nearCrate: true } : {}),
           ...(meAgent.shieldUntil > now ? { shieldMs: meAgent.shieldUntil - now } : {}),
           ...(meAgent.turboUntil > now ? { turboMs: meAgent.turboUntil - now } : {}),

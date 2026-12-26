@@ -98,7 +98,7 @@
   position: absolute;
   top: 8px;
   left: 10px;
-  right: 10px;
+  right: 224px;
   z-index: 50;
   display: flex;
   align-items: center;
@@ -137,16 +137,243 @@
   color: #fde047;
   border-color: rgba(253, 224, 71, 0.45);
 }
-.pa-icon-btn {
-  background: rgba(16, 24, 36, 0.78);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  padding: 5px 9px;
-  font-size: 13px;
-  cursor: pointer;
+
+/* Top-Right Free Fire-style Tactical HUD */
+.pa-tactical-hud {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 51;
+  width: 204px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
 }
-.pa-icon-btn:active {
+.pa-stat-bar {
+  display: flex;
+  align-items: stretch;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+.pa-stat-cell {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 7px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+}
+.pa-stat-alive {
+  background: linear-gradient(90deg, #0f766e, #0d9488);
+}
+.pa-stat-kills {
+  background: linear-gradient(90deg, #991b1b, #b91c1c);
+}
+.pa-stat-cell .val {
+  font-size: 13px;
+  font-weight: 900;
+}
+.pa-stat-gear {
+  width: 32px;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  padding: 0;
+}
+.pa-stat-gear:active,
+.pa-stat-gear.pressed {
+  background: rgba(51, 65, 85, 0.95);
+}
+.pa-settings-menu {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  z-index: 60;
+  min-width: 152px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.pa-settings-item {
+  width: 100%;
+  border: none;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 10px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: none;
+}
+.pa-settings-item:active {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+.pa-weapon-box {
+  position: relative;
+  width: 100%;
+  min-height: 54px;
+  border: 1.5px solid rgba(255, 255, 255, 0.26);
+  background: rgba(20, 30, 46, 0.84);
+  color: #f8fafc;
+  padding: 6px 10px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  pointer-events: auto;
+  touch-action: none;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+}
+.pa-weapon-box .pa-weapon-svg {
+  width: 86px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  opacity: 0.72;
+  transition: opacity 0.12s;
+}
+.pa-weapon-box .pa-weapon-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+}
+.pa-weapon-box.active {
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.92), rgba(120, 53, 15, 0.45));
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.38);
+}
+.pa-weapon-box.active .pa-weapon-svg {
+  opacity: 1;
+}
+.pa-weapon-box.locked {
+  border-color: #ef4444;
+  background: rgba(69, 10, 10, 0.85);
+}
+.pa-weapon-box:active,
+.pa-weapon-box.pressed {
+  transform: scale(0.96);
+}
+.pa-weapon-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.05;
+  text-align: left;
+}
+.pa-weapon-ammo {
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+}
+.pa-weapon-state {
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+.pa-weapon-box.active .pa-weapon-state {
+  color: #fde68a;
+}
+.pa-weapon-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 4px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.pa-weapon-bar-fill {
+  height: 100%;
+  background: #f8fafc;
+  transition: width 0.08s linear;
+}
+.pa-weapon-box.reloading .pa-weapon-bar-fill {
+  background: #fbbf24;
+}
+
+.pa-sub-slots {
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+.pa-sub-slot {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  background: rgba(20, 30, 46, 0.82);
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(5px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+  pointer-events: auto;
+  touch-action: none;
+  padding: 2px 4px;
+}
+.pa-sub-slot .ico {
+  font-size: 17px;
+  line-height: 1;
+}
+.pa-sub-slot .lbl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.pa-slot-skill.empty {
+  opacity: 0.68;
+}
+.pa-slot-skill.ready {
+  opacity: 1;
+  border-color: #e9d5ff;
+  background: linear-gradient(135deg, rgba(109, 40, 217, 0.9), rgba(14, 116, 144, 0.9));
+  color: #fff;
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.45);
+}
+.pa-sub-slot:active,
+.pa-sub-slot.pressed {
   transform: scale(0.94);
 }
 
@@ -250,10 +477,10 @@
 .pa-item-btn {
   position: absolute;
   right: 14px;
-  bottom: 156px;
+  bottom: 192px;
   z-index: 50;
   min-width: 112px;
-  height: 44px;
+  height: 40px;
   padding: 0 12px;
   border-radius: 999px;
   border: 2px solid rgba(255, 255, 255, 0.25);
@@ -284,8 +511,9 @@
   box-shadow: 0 0 16px rgba(192, 132, 252, 0.6);
   animation: paBtnWarn 0.7s infinite alternate;
 }
-.pa-item-btn:active {
-  transform: scale(0.94);
+.pa-item-btn:active,
+.pa-item-btn.pressed {
+  transform: scale(0.93);
 }
 
 /* Mobile Portrait Rotate Prompt */
@@ -404,15 +632,6 @@
 .pa-stamina-fill.low {
   background: linear-gradient(90deg, #ef4444, #f97316);
 }
-.pa-ammo-pill {
-  background: rgba(15, 23, 42, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #f8fafc;
-  border-radius: 999px;
-  padding: 3px 12px;
-  font-size: 12px;
-  font-weight: 700;
-}
 
 /* Left Virtual Joystick */
 .pa-joystick {
@@ -440,81 +659,113 @@
   pointer-events: none;
 }
 
-/* Right Skill Grid (Always visible on mobile & desktop!) */
+/* Right MOBA Radial Skill Cluster (Always visible on mobile & desktop!) */
 .pa-skills {
   position: absolute;
   right: 14px;
   bottom: 14px;
   z-index: 50;
-  display: grid;
-  grid-template-columns: repeat(3, 66px);
-  gap: 8px;
+  width: 180px;
+  height: 174px;
+  pointer-events: none;
   touch-action: none;
 }
 .pa-skill-btn {
-  position: relative;
-  height: 62px;
-  border-radius: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.28);
-  background: rgba(15, 23, 42, 0.72);
+  position: absolute;
+  border-radius: 50%;
+  border: 2.5px solid rgba(251, 191, 36, 0.55);
+  background: radial-gradient(circle at 35% 30%, rgba(51, 65, 85, 0.88), rgba(15, 23, 42, 0.9));
   color: #f8fafc;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
   font-size: 11px;
   font-weight: 800;
   line-height: 1.05;
   cursor: pointer;
   backdrop-filter: blur(5px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  pointer-events: auto;
   touch-action: none;
   overflow: hidden;
   padding: 2px;
 }
+.pa-skill-arc {
+  width: 58px;
+  height: 58px;
+}
+.pa-arc-1 {
+  right: 112px;
+  bottom: 8px;
+}
+.pa-arc-2 {
+  right: 88px;
+  bottom: 86px;
+}
+.pa-arc-3 {
+  right: 10px;
+  bottom: 110px;
+}
+.pa-skill-main {
+  width: 78px;
+  height: 78px;
+  right: 4px;
+  bottom: 4px;
+  font-size: 13px;
+}
 .pa-skill-btn .ico {
   font-size: 20px;
 }
+.pa-skill-main .ico {
+  font-size: 26px;
+}
 .pa-skill-btn.active {
-  background: rgba(14, 165, 233, 0.85);
+  background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.95), rgba(14, 116, 144, 0.95));
   border-color: #bae6fd;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
 }
 .pa-skill-btn.fly {
-  border-color: rgba(56, 189, 248, 0.65);
+  border-color: rgba(56, 189, 248, 0.8);
 }
 .pa-skill-btn.fly.low {
   border-color: #ef4444;
   animation: paBtnWarn 0.8s infinite alternate;
 }
 .pa-skill-btn.eat {
-  border-color: rgba(251, 191, 36, 0.6);
+  border-color: rgba(251, 191, 36, 0.8);
 }
 .pa-skill-btn.eat.ready {
-  background: rgba(217, 119, 6, 0.92);
+  background: radial-gradient(circle at 35% 30%, rgba(245, 158, 11, 0.95), rgba(180, 83, 9, 0.95));
   border-color: #fef08a;
-  box-shadow: 0 0 16px rgba(250, 204, 21, 0.7);
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.72);
   animation: paBtnWarn 0.55s infinite alternate;
 }
 .pa-skill-btn.fire {
-  background: rgba(185, 28, 28, 0.82);
-  border-color: rgba(254, 202, 202, 0.7);
+  background: radial-gradient(circle at 35% 30%, rgba(239, 68, 68, 0.96), rgba(153, 27, 27, 0.96));
+  border: 3px solid rgba(254, 226, 226, 0.88);
+  box-shadow: 0 6px 20px rgba(185, 28, 28, 0.55), inset 0 2px 6px rgba(255, 255, 255, 0.25);
 }
 .pa-skill-btn.fire.locked {
-  background: rgba(55, 65, 81, 0.88);
+  background: radial-gradient(circle at 35% 30%, rgba(75, 85, 99, 0.92), rgba(31, 41, 55, 0.95));
   border-color: #ef4444;
   color: #fca5a5;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
-.pa-skill-btn:active {
-  transform: scale(0.93);
+.pa-skill-btn:active,
+.pa-skill-btn.pressed {
+  transform: scale(0.92);
 }
 .pa-skill-mini-bar {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  bottom: 4px;
+  left: 10px;
+  right: 10px;
   height: 4px;
-  background: rgba(0, 0, 0, 0.45);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
 }
 .pa-skill-mini-bar > div {
   height: 100%;
@@ -664,6 +915,96 @@
 }
 
 /* Mobile landscape tightening */
+@media (max-width: 900px), (max-height: 500px) {
+  .pa-topbar {
+    right: 186px;
+    top: 6px;
+    left: 8px;
+  }
+  .pa-tactical-hud {
+    width: 172px;
+    top: 6px;
+    right: 8px;
+    gap: 4px;
+  }
+  .pa-stat-cell {
+    font-size: 10px;
+    padding: 3px 5px;
+  }
+  .pa-stat-cell .val {
+    font-size: 12px;
+  }
+  .pa-stat-gear {
+    width: 28px;
+    font-size: 13px;
+  }
+  .pa-settings-menu {
+    top: 29px;
+  }
+  .pa-weapon-box {
+    min-height: 46px;
+    padding: 5px 8px 9px;
+  }
+  .pa-weapon-ammo {
+    font-size: 17px;
+  }
+  .pa-weapon-box .pa-weapon-svg {
+    width: 70px;
+    height: 28px;
+  }
+  .pa-sub-slot {
+    height: 40px;
+    font-size: 9px;
+  }
+  .pa-sub-slot .ico {
+    font-size: 15px;
+  }
+  .pa-skills {
+    width: 156px;
+    height: 148px;
+    right: 10px;
+    bottom: 10px;
+  }
+  .pa-skill-main {
+    width: 68px;
+    height: 68px;
+    right: 2px;
+    bottom: 2px;
+    font-size: 12px;
+  }
+  .pa-skill-main .ico {
+    font-size: 22px;
+  }
+  .pa-skill-arc {
+    width: 50px;
+    height: 50px;
+    font-size: 10px;
+  }
+  .pa-skill-arc .ico {
+    font-size: 17px;
+  }
+  .pa-arc-1 {
+    right: 96px;
+    bottom: 6px;
+  }
+  .pa-arc-2 {
+    right: 76px;
+    bottom: 72px;
+  }
+  .pa-arc-3 {
+    right: 8px;
+    bottom: 92px;
+  }
+  .pa-item-btn {
+    right: 10px;
+    bottom: 162px;
+    min-width: 98px;
+    height: 34px;
+    font-size: 11px;
+    padding: 0 10px;
+  }
+}
+
 @media (max-width: 720px) {
   .pa-minimap {
     width: 88px;
@@ -684,28 +1025,6 @@
   .pa-joystick-knob {
     width: 44px;
     height: 44px;
-  }
-  .pa-skills {
-    grid-template-columns: repeat(3, 58px);
-    gap: 6px;
-    right: 10px;
-    bottom: 10px;
-  }
-  .pa-item-btn {
-    right: 10px;
-    bottom: 132px;
-    min-width: 98px;
-    height: 38px;
-    font-size: 11px;
-    padding: 0 10px;
-  }
-  .pa-skill-btn {
-    height: 54px;
-    border-radius: 13px;
-    font-size: 10px;
-  }
-  .pa-skill-btn .ico {
-    font-size: 18px;
   }
   .pa-pc-hint {
     display: none;

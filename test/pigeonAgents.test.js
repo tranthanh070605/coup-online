@@ -975,3 +975,257 @@ test('neck articulation: NPC flock looks straight when walking and looks around 
   assert.ok(snap.birds.every((b) => b.length === 10 && typeof b[9] === 'number' && Number.isFinite(b[9])));
   game.destroyRoom(room);
 });
+
+test('handleShoot auto-draws and fires in one tap when weapon is holstered', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
+  const p1 = room.pa.agents.p1;
+  p1.drawn = false;
+  p1.input.drawn = false;
+  const beforeAmmo = p1.ammo;
+
+  const res = game.handleEvent(room, 'p1', 'pa:shoot', { yaw: 0.4, pitch: 0.02 });
+  assert.equal(res.ok, true);
+  assert.equal(p1.drawn, true);
+  assert.equal(p1.input.drawn, true);
+  assert.equal(p1.ammo, beforeAmmo - 1);
+  game.destroyRoom(room);
+});
+
+test('frontend multi-touch: skill buttons fire immediately while joystick is actively dragged', async () => {
+  const scriptCode = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'games', 'pigeonAgents.js'),
+    'utf8',
+  );
+  const registered = [];
+  const emittedEvents = [];
+  const emittedRealtime = [];
+  const elements = new Map();
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      toggle(cls, force) {
+        if (force === undefined) {
+          if (set.has(cls)) { set.delete(cls); return false; }
+          set.add(cls); return true;
+        }
+        if (force) set.add(cls); else set.delete(cls);
+        return Boolean(force);
+      },
+      add(cls) { set.add(cls); },
+      remove(cls) { set.delete(cls); },
+      contains(cls) { return set.has(cls); },
+    };
+  };
+  const makeEl = () => {
+    const listeners = new Map();
+    return {
+      classList: makeClassList(),
+      dataset: {},
+      style: {},
+      textContent: '',
+      innerHTML: '',
+      disabled: false,
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, evt = {}) {
+        const event = {
+          type,
+          preventDefault() {},
+          stopPropagation() {},
+          ...evt,
+        };
+        for (const fn of listeners.get(type) || []) fn(event);
+      },
+      setPointerCapture() {},
+      querySelectorAll() { return []; },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; },
+      getContext() {
+        return {
+          clearRect() {}, fillRect() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {},
+          closePath() {}, arc() {}, rect() {}, ellipse() {}, fill() {}, stroke() {}, save() {},
+          restore() {}, setLineDash() {},
+        };
+      },
+    };
+  };
+  const getEl = (id) => {
+    if (!elements.has(id)) elements.set(id, makeEl());
+    return elements.get(id);
+  };
+
+  let fakeNow = 1000;
+  const viewStateCalls = [];
+  const sandbox = {
+    window: {
+      GameRegistry: {
+        register: (p) => registered.push(p),
+        escapeHtml: (s) => String(s),
+      },
+      createPigeonAgents3D: () => ({
+        mount() {},
+        unmount() {},
+        applyRealtimeFrame() {},
+        setLocalViewState(s) { viewStateCalls.push(s); },
+        setLocalYawPitch() {},
+        setLocalInput() {},
+        getAimAnglesFromCrosshair: () => ({ yaw: 0.25, pitch: 0 }),
+      }),
+      addEventListener() {},
+    },
+    document: {
+      getElementById: getEl,
+      addEventListener() {},
+      fullscreenElement: null,
+      pointerLockElement: null,
+    },
+    performance: { now: () => { fakeNow += 100; return fakeNow; } },
+    Date,
+    Math,
+    console,
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+  };
+
+  vm.runInNewContext(scriptCode, sandbox);
+  const plugin = registered[0];
+  plugin.init({
+    emitGameEvent: async (event, payload) => {
+      emittedEvents.push({ event, payload });
+      return { ok: true };
+    },
+    emitRealtime: (event, payload) => {
+      emittedRealtime.push({ event, payload });
+    },
+    emitAck: () => {},
+    showToast: () => {},
+  });
+
+  plugin.renderGame({
+    gameType: 'pigeon-agents',
+    phase: 'PA_PLAYING',
+    hostId: 'p1',
+    myPlayerId: 'p1',
+    pa: { mapId: 'park', mode: 'mission', round: 1, totalRounds: 1 },
+  });
+  plugin.onRealtimeFrame({
+    mapId: 'park',
+    mode: 'mission',
+    round: 1,
+    totalRounds: 1,
+    aliveCount: 2,
+    totalPlayers: 2,
+    birds: [['b1', 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+    me: {
+      eid: 'b1',
+      alive: true,
+      hp: 2,
+      maxHp: 2,
+      stamina: 100,
+      maxStamina: 100,
+      weaponId: 'pistol',
+      ammo: 6,
+      maxAmmo: 6,
+      kills: 1,
+      completedMissions: 0,
+      item: 'smoke',
+      skillSlots: [{ id: 'smoke', charges: 1 }, null],
+    },
+  });
+
+  // Top-right tactical HUD fields & hidden empty skill slot 2
+  assert.equal(getEl('pa-hud-alive').textContent, '2');
+  assert.equal(getEl('pa-hud-kills').textContent, '1');
+  assert.equal(getEl('pa-weapon-ammo').textContent, '6/6');
+  const pistolSvg = getEl('pa-weapon-svg').innerHTML;
+  assert.ok(pistolSvg.includes('<svg'), 'Expected pistol SVG silhouette');
+  assert.equal(getEl('pa-slot0-label').textContent, 'Khói');
+  assert.equal(getEl('pa-slot-skill-1').classList.contains('hidden'), true, 'Empty skill slot 2 must stay hidden');
+  assert.equal(getEl('pa-draw-label').textContent, 'Đang cất');
+
+  // Finger 1 starts dragging joystick forward-right
+  const joy = getEl('pa-joystick');
+  joy.dispatch('pointerdown', { pointerId: 1, clientX: 80, clientY: 20 });
+  joy.dispatch('pointermove', { pointerId: 1, clientX: 80, clientY: 20 });
+
+  // Finger 2 taps weapon box -> draws weapon (Đang cầm) while joystick stays moving
+  getEl('pa-btn-draw').dispatch('pointerdown', { pointerId: 2, pointerType: 'touch' });
+  assert.equal(getEl('pa-draw-label').textContent, 'Đang cầm');
+  assert.ok(emittedRealtime.at(-1).payload.moveZ > 0, 'Joystick forward movement must stay active on draw tap');
+
+  // Finger 3 taps weapon box again -> holsters weapon (Đang cất)
+  getEl('pa-btn-draw').dispatch('pointerdown', { pointerId: 3, pointerType: 'touch' });
+  assert.equal(getEl('pa-draw-label').textContent, 'Đang cất');
+
+  // Finger 4 taps Fire while holstered & moving -> auto-draws immediately and shoots!
+  getEl('pa-btn-fire').dispatch('pointerdown', { pointerId: 4, pointerType: 'touch' });
+  await Promise.resolve();
+  assert.equal(getEl('pa-draw-label').textContent, 'Đang cầm');
+  assert.ok(viewStateCalls.some((c) => c.drawn === true), 'Expected immediate local drawn view state on fire');
+  assert.ok(emittedEvents.some((e) => e.event === 'pa:shoot'), 'Expected pa:shoot to fire immediately on pointerdown');
+  assert.ok(emittedRealtime.at(-1).payload.moveZ > 0, 'Joystick forward movement must stay active on fire tap');
+
+  // Finger 5 taps Scope, Finger 6 taps Reload, Finger 7 taps Item, Finger 8 taps top-right skill slot 0
+  getEl('pa-btn-scope').dispatch('pointerdown', { pointerId: 5, pointerType: 'touch' });
+  getEl('pa-btn-reload').dispatch('pointerdown', { pointerId: 6, pointerType: 'touch' });
+  getEl('pa-btn-item').dispatch('pointerdown', { pointerId: 7, pointerType: 'touch' });
+  getEl('pa-slot-skill-0').dispatch('pointerdown', { pointerId: 8, pointerType: 'touch' });
+  await Promise.resolve();
+
+  assert.ok(viewStateCalls.some((c) => c.scoping === true), 'Expected scope toggle while moving');
+  assert.ok(emittedEvents.some((e) => e.event === 'pa:reload'), 'Expected pa:reload while moving');
+  assert.equal(emittedEvents.filter((e) => e.event === 'pa:useItem').length, 2, 'Expected both item buttons to emit pa:useItem while moving');
+  assert.ok(emittedRealtime.at(-1).payload.moveZ > 0, 'Joystick forward movement must remain uninterrupted');
+
+  // Simulate dynamic Airdrop weapon swap (pistol -> sniper) and skill slot 2 appearing
+  plugin.onRealtimeFrame({
+    mapId: 'park',
+    mode: 'mission',
+    round: 1,
+    totalRounds: 1,
+    aliveCount: 2,
+    totalPlayers: 2,
+    birds: [['b1', 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+    me: {
+      eid: 'b1',
+      alive: true,
+      hp: 2,
+      maxHp: 2,
+      stamina: 100,
+      maxStamina: 100,
+      weaponId: 'sniper',
+      ammo: 2,
+      maxAmmo: 2,
+      kills: 2,
+      completedMissions: 0,
+      item: 'smoke',
+      skillSlots: [{ id: 'smoke', charges: 1 }, { id: 'radar', charges: 1 }],
+    },
+  });
+  assert.equal(getEl('pa-hud-kills').textContent, '2');
+  assert.equal(getEl('pa-weapon-ammo').textContent, '2/2');
+  assert.notEqual(getEl('pa-weapon-svg').innerHTML, pistolSvg, 'Weapon swap must update SVG silhouette immediately');
+  assert.equal(getEl('pa-slot-skill-1').classList.contains('hidden'), false, 'Skill slot 2 should appear once populated');
+  assert.equal(getEl('pa-slot1-label').textContent, 'Radar');
+
+  // Releasing unrelated pointer 4 must NOT cancel joystick held by pointer 1
+  joy.dispatch('pointerup', { pointerId: 4 });
+  getEl('pa-btn-draw').dispatch('pointerdown', { pointerId: 9, pointerType: 'touch' });
+  assert.ok(emittedRealtime.at(-1).payload.moveZ > 0, 'Unrelated pointerup must not reset joystick');
+});
+
+test('buildRealtimeSnapshot exposes me.kills and me.skillSlots for tactical HUD', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'shotgun', p2: 'pistol' });
+  const p1 = room.pa.agents.p1;
+  p1.kills = 3;
+  p1.itemId = 'shield';
+  const snap = game.engine.buildRealtimeSnapshot(room, 'p1');
+  assert.equal(snap.me.kills, 3);
+  assert.deepEqual(snap.me.skillSlots, [{ id: 'shield', charges: 1 }, null]);
+  game.destroyRoom(room);
+});

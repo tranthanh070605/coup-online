@@ -1569,19 +1569,54 @@
     <header class="pa-topbar">
       <div class="pa-hud-group">
         <span id="pa-hud-hp" class="pa-pill">❤️❤️</span>
-        <span id="pa-hud-alive" class="pa-pill">0/0</span>
         <span id="pa-hud-mode" class="pa-pill mission">🍞 0/3</span>
       </div>
       <div class="pa-hud-group">
         <span id="pa-hud-timer" class="pa-pill timer">3:00</span>
-      </div>
-      <div class="pa-hud-group">
         <span class="pa-pc-hint">WASD • Space Bay • E Ăn/Đổi • G Dùng đồ • Q Súng • F Nhòm • R Nạp</span>
-        <button type="button" id="pa-btn-mute" class="pa-icon-btn" title="Âm thanh">🔊</button>
-        <button type="button" id="pa-btn-fullscreen" class="pa-icon-btn" title="Toàn màn hình">⛶</button>
-        <button type="button" id="pa-btn-end-game" class="pa-icon-btn hidden" title="Kết thúc ván">⏹</button>
       </div>
     </header>
+
+    <div id="pa-tactical-hud" class="pa-tactical-hud" aria-label="Thông tin chiến đấu và vũ khí">
+      <div class="pa-stat-bar">
+        <div class="pa-stat-cell pa-stat-alive">
+          <span class="lbl">CÒN</span>
+          <span id="pa-hud-alive" class="val">0</span>
+        </div>
+        <div class="pa-stat-cell pa-stat-kills">
+          <span class="lbl">GIẾT</span>
+          <span id="pa-hud-kills" class="val">0</span>
+        </div>
+        <button type="button" id="pa-btn-settings" class="pa-stat-gear" title="Cài đặt">⚙️</button>
+      </div>
+      <div id="pa-settings-menu" class="pa-settings-menu hidden">
+        <button type="button" id="pa-btn-mute" class="pa-settings-item" title="Âm thanh">🔊 Âm thanh</button>
+        <button type="button" id="pa-btn-fullscreen" class="pa-settings-item" title="Toàn màn hình">⛶ Toàn màn hình</button>
+        <button type="button" id="pa-btn-end-game" class="pa-settings-item hidden" title="Kết thúc ván">⏹ Kết thúc</button>
+      </div>
+      <button type="button" id="pa-btn-draw" class="pa-weapon-box" title="Cất / Rút súng (Q)">
+        <div class="pa-weapon-meta">
+          <span id="pa-weapon-ammo" class="pa-weapon-ammo">6/6</span>
+          <span id="pa-draw-label" class="pa-weapon-state">Đang cất</span>
+        </div>
+        <div id="pa-weapon-svg" class="pa-weapon-svg" aria-hidden="true"></div>
+        <div class="pa-weapon-bar"><div id="pa-weapon-bar-fill" class="pa-weapon-bar-fill" style="width:100%"></div></div>
+      </button>
+      <div id="pa-sub-slots" class="pa-sub-slots">
+        <button type="button" id="pa-btn-reload" class="pa-sub-slot pa-slot-reload" title="Nạp đạn (R)">
+          <span class="ico">🔄</span>
+          <span class="lbl">Nạp</span>
+        </button>
+        <button type="button" id="pa-slot-skill-0" class="pa-sub-slot pa-slot-skill empty" title="Dùng kỹ năng (G)">
+          <span class="ico" id="pa-slot0-ico">🎒</span>
+          <span class="lbl" id="pa-slot0-label">Trống</span>
+        </button>
+        <button type="button" id="pa-slot-skill-1" class="pa-sub-slot pa-slot-skill hidden" title="Kỹ năng 2">
+          <span class="ico" id="pa-slot1-ico"></span>
+          <span class="lbl" id="pa-slot1-label"></span>
+        </button>
+      </div>
+    </div>
 
     <canvas id="pa-minimap" class="pa-minimap" width="128" height="128" aria-label="Bản đồ nhỏ"></canvas>
 
@@ -1606,7 +1641,6 @@
           <div id="pa-stamina-fill" class="pa-stamina-fill"></div>
         </div>
       </div>
-      <div id="pa-ammo-pill" class="pa-ammo-pill">🔫 6/6 (Cất)</div>
     </div>
 
     <button type="button" id="pa-btn-item" class="pa-item-btn empty" title="Dùng vật phẩm (G)">
@@ -1615,23 +1649,17 @@
     </button>
 
     <div id="pa-skills" class="pa-skills" aria-label="Ô kỹ năng">
-      <button type="button" id="pa-btn-scope" class="pa-skill-btn">
+      <button type="button" id="pa-btn-scope" class="pa-skill-btn pa-skill-arc pa-arc-1" title="Ống nhòm (F)">
         <span class="ico">🔭</span><span>Nhòm</span>
       </button>
-      <button type="button" id="pa-btn-eat" class="pa-skill-btn eat">
-        <span class="ico">🍞</span><span>Ăn bánh</span>
+      <button type="button" id="pa-btn-eat" class="pa-skill-btn pa-skill-arc pa-arc-2 eat" title="Ăn bánh / Đổi đồ (E)">
+        <span class="ico">🍞</span><span>Ăn</span>
       </button>
-      <button type="button" id="pa-btn-fly" class="pa-skill-btn fly">
+      <button type="button" id="pa-btn-fly" class="pa-skill-btn pa-skill-arc pa-arc-3 fly" title="Bay (Space)">
         <span class="ico">🪶</span><span>Bay</span>
         <div class="pa-skill-mini-bar"><div id="pa-fly-mini-fill" style="width:100%"></div></div>
       </button>
-      <button type="button" id="pa-btn-reload" class="pa-skill-btn">
-        <span class="ico">🔄</span><span>Nạp</span>
-      </button>
-      <button type="button" id="pa-btn-draw" class="pa-skill-btn">
-        <span class="ico">🔫</span><span>Súng</span>
-      </button>
-      <button type="button" id="pa-btn-fire" class="pa-skill-btn fire">
+      <button type="button" id="pa-btn-fire" class="pa-skill-btn pa-skill-main fire" title="Bắn (Click trái)">
         <span class="ico">💥</span><span id="pa-fire-label">Bắn</span>
       </button>
     </div>

@@ -21,10 +21,31 @@
     { id: 'station', label: '🚆 Sân Ga' },
   ];
 
+  const DEFAULT_WEAPON_SVG =
+    '<svg viewBox="0 0 120 40" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 16h74l4 3h22v4H90l-4 2H68l-2 11h-8l1-11H42l-5 11H28l3-11H12v-9zm18-3h18v3H30v-3z"/></svg>';
+
   const PA_WEAPONS_META = {
-    pistol: { id: 'pistol', name: 'Súng lục giảm thanh', icon: '🔫', desc: 'Tầm trung • 1 HP • 6 viên' },
-    shotgun: { id: 'shotgun', name: 'Shotgun', icon: '💥', desc: '5 tia chùm • Áp sát 2 HP • 2 viên' },
-    sniper: { id: 'sniper', name: 'Súng tỉa', icon: '🎯', desc: 'Zoom 3.2x • 2 HP hạ ngay • 2 viên' },
+    pistol: {
+      id: 'pistol',
+      name: 'Súng lục giảm thanh',
+      icon: '🔫',
+      desc: 'Tầm trung • 1 HP • 6 viên',
+      svg: '<svg viewBox="0 0 120 40" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M22 12h54v4h30v6H76v2H62l-3 14h-11l3-14H32l-4-2v-6l-6-1v-3z"/></svg>',
+    },
+    shotgun: {
+      id: 'shotgun',
+      name: 'Shotgun',
+      icon: '💥',
+      desc: '5 tia chùm • Áp sát 2 HP • 2 viên',
+      svg: '<svg viewBox="0 0 120 40" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M6 19l16-4h48v-2h44v5H84v4H68l-2 3H54l-2 9h-8l1-9H26L9 31l-3-12z"/></svg>',
+    },
+    sniper: {
+      id: 'sniper',
+      name: 'Súng tỉa',
+      icon: '🎯',
+      desc: 'Zoom 3.2x • 2 HP hạ ngay • 2 viên',
+      svg: '<svg viewBox="0 0 120 40" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M4 21l18-3h26v-3h6v-3h20v3h6v3h38v3H80v2H60l-3 11h-8l2-11H38l-3 6h-7l1-6H6l-2-2z"/></svg>',
+    },
   };
 
   const PA_ITEMS_META = {
@@ -52,16 +73,21 @@
   let minimapBgCache = { mapId: null, size: 0, canvas: null };
   let lastHudCache = {
     alive: '',
+    kills: '',
     mode: '',
     hp: '',
     stamina: '',
+    weaponId: '',
     ammo: '',
+    barPct: '',
     panic: '',
     lock: '',
     zone: '',
     uav: '',
     buffs: '',
     item: '',
+    slot0: '',
+    slot1: '',
     timer: '',
   };
 
@@ -252,6 +278,9 @@
     if (!me || !me.alive) return;
     if (!drawn) {
       drawn = true;
+      if (renderer3d && typeof renderer3d.setLocalViewState === 'function') {
+        renderer3d.setLocalViewState({ drawn: true });
+      }
       updateSkillStates();
       emitInput(true);
     }
@@ -344,6 +373,8 @@
 
     const btnDraw = qs('pa-btn-draw');
     if (btnDraw) btnDraw.classList.toggle('active', drawn);
+    const drawLabel = qs('pa-draw-label');
+    if (drawLabel) drawLabel.textContent = drawn ? 'Đang cầm' : 'Đang cất';
 
     const btnScope = qs('pa-btn-scope');
     if (btnScope) btnScope.classList.toggle('active', scoping);
@@ -366,27 +397,60 @@
       btnEat.classList.toggle('active', keys.eat);
     }
 
+    const slots =
+      me && Array.isArray(me.skillSlots)
+        ? me.skillSlots
+        : [me && me.item ? { id: me.item, charges: 1 } : null, null];
+    const slot0 = slots[0] || null;
+    const slot1 = slots[1] || null;
+    const meta0 = slot0 && slot0.id ? PA_ITEMS_META[slot0.id] : null;
+    const key0 = slot0 && slot0.id ? `${slot0.id}:${slot0.charges || 1}` : '';
+
     const btnItem = qs('pa-btn-item');
     if (btnItem) {
-      const itemId = me && me.alive ? me.item : null;
-      const meta = itemId ? PA_ITEMS_META[itemId] : null;
-      const key = itemId || '';
-      if (key !== lastHudCache.item) {
-        lastHudCache.item = key;
-        btnItem.classList.toggle('empty', !meta);
-        btnItem.classList.toggle('ready', Boolean(meta));
+      if (key0 !== lastHudCache.item) {
+        lastHudCache.item = key0;
+        btnItem.classList.toggle('empty', !meta0);
+        btnItem.classList.toggle('ready', Boolean(meta0));
         const icoEl = qs('pa-item-ico');
         const lblEl = qs('pa-item-label');
-        if (icoEl) icoEl.textContent = meta ? meta.icon : '🎒';
-        if (lblEl) lblEl.textContent = meta ? meta.short : 'Trống';
+        if (icoEl) icoEl.textContent = meta0 ? meta0.icon : '🎒';
+        if (lblEl) lblEl.textContent = meta0 ? meta0.short : 'Trống';
       }
       btnItem.classList.toggle('hidden', !me || !me.alive);
+    }
+
+    const slot0El = qs('pa-slot-skill-0');
+    if (slot0El && key0 !== lastHudCache.slot0) {
+      lastHudCache.slot0 = key0;
+      slot0El.classList.toggle('empty', !meta0);
+      slot0El.classList.toggle('ready', Boolean(meta0));
+      const icoEl = qs('pa-slot0-ico');
+      const lblEl = qs('pa-slot0-label');
+      if (icoEl) icoEl.textContent = meta0 ? meta0.icon : '🎒';
+      if (lblEl) lblEl.textContent = meta0 ? meta0.short : 'Trống';
+    }
+
+    const slot1El = qs('pa-slot-skill-1');
+    if (slot1El) {
+      const meta1 = slot1 && slot1.id ? PA_ITEMS_META[slot1.id] : null;
+      const key1 = slot1 && slot1.id ? `${slot1.id}:${slot1.charges || 1}` : '';
+      slot1El.classList.toggle('hidden', !slot1);
+      if (key1 !== lastHudCache.slot1) {
+        lastHudCache.slot1 = key1;
+        slot1El.classList.toggle('ready', Boolean(slot1));
+        const icoEl = qs('pa-slot1-ico');
+        const lblEl = qs('pa-slot1-label');
+        if (icoEl) icoEl.textContent = meta1 ? meta1.icon : (slot1 ? slot1.icon || '✨' : '');
+        if (lblEl) lblEl.textContent = meta1 ? meta1.short : (slot1 ? slot1.short || slot1.id : '');
+      }
     }
 
     const btnFire = qs('pa-btn-fire');
     const fireLabel = qs('pa-fire-label');
     const crosshair = qs('pa-crosshair');
     const locked = Boolean(me && me.gunLockedUntil && now < me.gunLockedUntil);
+    if (btnDraw) btnDraw.classList.toggle('locked', locked);
     if (btnFire) btnFire.classList.toggle('locked', locked);
     if (crosshair) crosshair.classList.toggle('locked', locked);
     if (fireLabel) {
@@ -745,11 +809,20 @@
     const now = Date.now();
     const me = frame.me;
 
-    const aliveText = `${frame.aliveCount}/${frame.totalPlayers}`;
+    const aliveText = `${frame.aliveCount}`;
     if (aliveText !== lastHudCache.alive) {
       lastHudCache.alive = aliveText;
       const aliveEl = qs('pa-hud-alive');
       if (aliveEl) aliveEl.textContent = aliveText;
+    }
+
+    if (me) {
+      const killsText = `${me.kills || 0}`;
+      if (killsText !== lastHudCache.kills) {
+        lastHudCache.kills = killsText;
+        const killsEl = qs('pa-hud-kills');
+        if (killsEl) killsEl.textContent = killsText;
+      }
     }
 
     const modeEl = qs('pa-hud-mode');
@@ -788,15 +861,40 @@
         if (stamText) stamText.textContent = stamTextVal;
       }
 
-      const w = PA_WEAPONS_META[me.weaponId] || PA_WEAPONS_META.pistol;
-      const ammoText =
-        me.reloadingUntil && now < me.reloadingUntil
-          ? `${w.icon} Đang nạp...`
-          : `${w.icon} ${me.ammo}/${me.maxAmmo}${drawn ? ' (Rút)' : ' (Cất)'}`;
+      const wId = me.weaponId || 'pistol';
+      const w = PA_WEAPONS_META[wId] || PA_WEAPONS_META.pistol;
+      if (wId !== lastHudCache.weaponId) {
+        lastHudCache.weaponId = wId;
+        const svgEl = qs('pa-weapon-svg');
+        if (svgEl) svgEl.innerHTML = w.svg || DEFAULT_WEAPON_SVG;
+        const drawBox = qs('pa-btn-draw');
+        if (drawBox) drawBox.title = `${w.name} — Cất / Rút súng (Q)`;
+      }
+
+      const reloading = Boolean(me.reloadingUntil && now < me.reloadingUntil);
+      const ammoText = reloading
+        ? `${((me.reloadingUntil - now) / 1000).toFixed(1)}s`
+        : `${me.ammo}/${me.maxAmmo}`;
       if (ammoText !== lastHudCache.ammo) {
         lastHudCache.ammo = ammoText;
-        const ammoEl = qs('pa-ammo-pill');
+        const ammoEl = qs('pa-weapon-ammo');
         if (ammoEl) ammoEl.textContent = ammoText;
+      }
+
+      const drawBox = qs('pa-btn-draw');
+      if (drawBox) drawBox.classList.toggle('reloading', reloading);
+      const barFill = qs('pa-weapon-bar-fill');
+      if (barFill) {
+        let pct = me.maxAmmo > 0 ? (me.ammo / me.maxAmmo) * 100 : 0;
+        if (reloading && me.reloadingDurationMs > 0) {
+          const remain = Math.max(0, me.reloadingUntil - now);
+          pct = Math.max(0, Math.min(100, (1 - remain / me.reloadingDurationMs) * 100));
+        }
+        const pctStr = `${Math.round(pct)}%`;
+        if (pctStr !== lastHudCache.barPct) {
+          lastHudCache.barPct = pctStr;
+          barFill.style.width = pctStr;
+        }
       }
 
       const eatBar = qs('pa-eat-bar');
@@ -813,6 +911,10 @@
       if (skillsEl) skillsEl.classList.toggle('hidden', !me.alive);
       const joyEl = qs('pa-joystick');
       if (joyEl) joyEl.classList.toggle('hidden', !me.alive);
+      const drawEl = qs('pa-btn-draw');
+      if (drawEl) drawEl.classList.toggle('hidden', !me.alive);
+      const subSlotsEl = qs('pa-sub-slots');
+      if (subSlotsEl) subSlotsEl.classList.toggle('hidden', !me.alive);
     }
 
     const panicBanner = qs('pa-panic-banner');
@@ -909,21 +1011,58 @@
 
   function bindHoldButton(el, onDown, onUp) {
     if (!el) return;
+    let activePointerId = null;
     el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (activePointerId !== null) return;
       e.preventDefault();
       e.stopPropagation();
+      activePointerId = e.pointerId !== undefined ? e.pointerId : -1;
       if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
+      el.classList?.add('pressed');
       el.setPointerCapture?.(e.pointerId);
       onDown();
     });
     const end = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+      const pid = e && e.pointerId !== undefined ? e.pointerId : -1;
+      if (activePointerId === null || (e && e.type !== 'pointercancel' && pid !== activePointerId)) return;
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      activePointerId = null;
+      el.classList?.remove('pressed');
       onUp();
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
-    el.addEventListener('pointerleave', () => onUp());
+    el.addEventListener('lostpointercapture', end);
+  }
+
+  function bindTapButton(el, onTap) {
+    if (!el) return;
+    let lastPointerAt = 0;
+    let pressTimer = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lastPointerAt = Date.now();
+      if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
+      el.classList?.add('pressed');
+      if (pressTimer) clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        el.classList?.remove('pressed');
+        pressTimer = null;
+      }, 110);
+      onTap();
+    });
+    el.addEventListener('click', (e) => {
+      if (Date.now() - lastPointerAt <= 400) {
+        e?.preventDefault?.();
+        return;
+      }
+      if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
+      onTap();
+    });
   }
 
   function bindControlsOnce() {
@@ -931,20 +1070,9 @@
     const knob = qs('pa-joystick-knob');
     if (joy && knob) {
       const maxR = 38;
-      joy.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
-        const rect = joy.getBoundingClientRect();
-        joyState.active = true;
-        joyState.id = e.pointerId;
-        joyState.startX = rect.left + rect.width / 2;
-        joyState.startY = rect.top + rect.height / 2;
-        joy.setPointerCapture?.(e.pointerId);
-      });
-      joy.addEventListener('pointermove', (e) => {
-        if (!joyState.active || e.pointerId !== joyState.id) return;
-        let dx = e.clientX - joyState.startX;
-        let dy = e.clientY - joyState.startY;
+      const updateJoyPos = (clientX, clientY) => {
+        let dx = clientX - joyState.startX;
+        let dy = clientY - joyState.startY;
         const dist = Math.hypot(dx, dy);
         if (dist > maxR) {
           dx = (dx / dist) * maxR;
@@ -953,9 +1081,30 @@
         knob.style.transform = `translate(${dx}px, ${dy}px)`;
         joyState.moveX = dx / maxR; // omnidirectional strafe relative to camera yaw
         joyState.moveZ = -dy / maxR; // up = forward
+      };
+      joy.addEventListener('pointerdown', (e) => {
+        if (joyState.active) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
+        const rect = joy.getBoundingClientRect();
+        joyState.active = true;
+        joyState.id = e.pointerId;
+        joyState.startX = rect.left + rect.width / 2;
+        joyState.startY = rect.top + rect.height / 2;
+        joy.setPointerCapture?.(e.pointerId);
+        if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+          updateJoyPos(e.clientX, e.clientY);
+          emitInput(true);
+        }
+      });
+      joy.addEventListener('pointermove', (e) => {
+        if (!joyState.active || e.pointerId !== joyState.id) return;
+        updateJoyPos(e.clientX, e.clientY);
       });
       const resetJoy = (e) => {
-        if (joyState.active && e.pointerId !== joyState.id && e.type !== 'pointercancel') return;
+        if (!joyState.active) return;
+        if (e && e.pointerId !== joyState.id && e.type !== 'pointercancel') return;
         joyState.active = false;
         joyState.id = null;
         joyState.moveX = 0;
@@ -971,7 +1120,7 @@
     const aimZone = qs('pa-aim-zone');
     if (aimZone) {
       aimZone.addEventListener('pointerdown', (e) => {
-        if (e.button === 2) return;
+        if (e.button === 2 || aimDrag.active) return;
         aimDrag.active = true;
         aimDrag.id = e.pointerId;
         aimDrag.lastY = e.clientY;
@@ -988,7 +1137,9 @@
         localPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, localPitch - dy * sens));
         localYaw -= dx * sens;
       });
-      const endAim = () => {
+      const endAim = (e) => {
+        if (!aimDrag.active) return;
+        if (e && e.pointerId !== aimDrag.id && e.type !== 'pointercancel') return;
         aimDrag.active = false;
         aimDrag.id = null;
       };
@@ -1050,22 +1201,15 @@
         emitInput(true);
       },
     );
-    qs('pa-btn-scope')?.addEventListener('click', () => {
-      if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
-      toggleScope();
-    });
-    qs('pa-btn-draw')?.addEventListener('click', () => {
-      if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
-      toggleDraw();
-    });
-    qs('pa-btn-fire')?.addEventListener('click', () => {
-      if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
-      fireWeapon();
-    });
-    qs('pa-btn-reload')?.addEventListener('click', () => reloadWeapon());
-    qs('pa-btn-item')?.addEventListener('click', () => {
-      if (window.PigeonAgentsAudio) window.PigeonAgentsAudio.unlock();
-      useHeldItem();
+    bindTapButton(qs('pa-btn-scope'), () => toggleScope());
+    bindTapButton(qs('pa-btn-draw'), () => toggleDraw());
+    bindTapButton(qs('pa-btn-fire'), () => fireWeapon());
+    bindTapButton(qs('pa-btn-reload'), () => reloadWeapon());
+    bindTapButton(qs('pa-btn-item'), () => useHeldItem());
+    bindTapButton(qs('pa-slot-skill-0'), () => useHeldItem());
+    bindTapButton(qs('pa-slot-skill-1'), () => {});
+    bindTapButton(qs('pa-btn-settings'), () => {
+      qs('pa-settings-menu')?.classList.toggle('hidden');
     });
 
     qs('pa-btn-mute')?.addEventListener('click', () => {
@@ -1436,7 +1580,26 @@
       cachedCrumbs = [];
       cachedCrates = [];
       lastKnownItem = null;
-      lastHudCache = { alive: '', mode: '', hp: '', stamina: '', ammo: '', panic: '', lock: '', zone: '', uav: '', buffs: '', item: '', timer: '' };
+      lastHudCache = {
+        alive: '',
+        kills: '',
+        mode: '',
+        hp: '',
+        stamina: '',
+        weaponId: '',
+        ammo: '',
+        barPct: '',
+        panic: '',
+        lock: '',
+        zone: '',
+        uav: '',
+        buffs: '',
+        item: '',
+        slot0: '',
+        slot1: '',
+        timer: '',
+      };
+      qs('pa-settings-menu')?.classList.add('hidden');
       qs('pa-rotate-overlay')?.classList.add('hidden');
       qs('pa-zone-banner')?.classList.add('hidden');
       qs('pa-uav-banner')?.classList.add('hidden');
