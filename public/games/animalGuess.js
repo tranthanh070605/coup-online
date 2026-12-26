@@ -534,7 +534,7 @@
     const isHost = Boolean(state && state.hostId === state.myPlayerId);
     const disabled = isHost ? '' : 'disabled';
     const hintText = topic === 'fruits'
-      ? 'Tối đa 2 lượt hỏi/người mỗi vòng · 76 loại trái cây & rau củ (40 ảnh 3D Fluent + 36 trái cây nhiệt đới).'
+      ? 'Tối đa 2 lượt hỏi/người mỗi vòng · 120 loại (60 trái cây + 60 rau củ/hạt, chia đều 50/50 mỗi bảng).'
       : 'Tối đa 2 lượt hỏi/người mỗi vòng · 215 con vật (gồm 50 sinh vật thần thoại).';
 
     container.innerHTML = `
@@ -543,7 +543,7 @@
           <span>Chủ đề</span>
           <select id="ag-cfg-topic" ${disabled}>
             <option value="animals" ${topic === 'animals' ? 'selected' : ''}>🐾 Động vật &amp; Thần thoại (215)</option>
-            <option value="fruits" ${topic === 'fruits' ? 'selected' : ''}>🍉 Trái cây &amp; Rau củ (76)</option>
+            <option value="fruits" ${topic === 'fruits' ? 'selected' : ''}>🍉 Trái cây &amp; Rau củ (120)</option>
           </select>
         </label>
         <label class="ag-cfg-field">

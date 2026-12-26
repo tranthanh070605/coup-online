@@ -351,12 +351,14 @@ test('room3dScene & room3dCharacters support animal-guess mode and nod/shake rea
   assert.ok(charSrc.includes("activeReaction === 'shake'"));
 });
 
-test('fruits catalog: >=70 items, unique fruit- ids, no overlap with animals, all 40 Fluent 3D webps valid', () => {
-  assert.ok(FRUITS.length >= 70, `Expected >=70 fruits, got ${FRUITS.length}`);
+test('fruits catalog: 120 items (60 fruits + 60 veg), unique fruit- ids, no overlap with animals, all 40 Fluent 3D webps valid', () => {
+  assert.equal(FRUITS.length, 120, `Expected 120 fruits/produce, got ${FRUITS.length}`);
   assert.equal(FRUITS_BY_ID.size, FRUITS.length);
   const assetsDir = path.join(__dirname, '..', 'public', 'assets', 'animal-guess');
   const ids = new Set();
   let fluentCount = 0;
+  let fruitCat = 0;
+  let vegCat = 0;
 
   for (const f of FRUITS) {
     assert.ok(f.id.startsWith('fruit-'), `Fruit id must start with fruit-: ${f.id}`);
@@ -364,6 +366,8 @@ test('fruits catalog: >=70 items, unique fruit- ids, no overlap with animals, al
     assert.equal(ANIMALS_BY_ID.has(f.id), false, `Overlap with animals: ${f.id}`);
     ids.add(f.id);
     assert.ok(typeof f.name === 'string' && f.name.trim().length > 0);
+    if (f.category === 'fruit') fruitCat += 1;
+    else if (f.category === 'veg') vegCat += 1;
     if (f.fluentDir) {
       fluentCount += 1;
       const wp = path.join(assetsDir, `${f.id}.webp`);
@@ -374,10 +378,12 @@ test('fruits catalog: >=70 items, unique fruit- ids, no overlap with animals, al
       assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
     }
   }
+  assert.equal(fruitCat, 60);
+  assert.equal(vegCat, 60);
   assert.equal(fluentCount, 40);
 });
 
-test('fruits topic gameplay: distinct assignments, fruit quick questions, topicLabel, sanitize privacy', () => {
+test('fruits topic gameplay: 50/50 board balance, distinct assignments, fruit quick questions, topicLabel, sanitize privacy', () => {
   const { game } = makeGame();
   const room = makeRoom(4);
   game.initRoom(room);
@@ -386,6 +392,10 @@ test('fruits topic gameplay: distinct assignments, fruit quick questions, topicL
 
   const boardIds = new Set(room.ag.board.map((b) => b.id));
   assert.equal(boardIds.size, 24);
+  const fCount = room.ag.board.filter((b) => b.category === 'fruit').length;
+  const vCount = room.ag.board.filter((b) => b.category === 'veg').length;
+  assert.equal(fCount, 12);
+  assert.equal(vCount, 12);
   for (const id of boardIds) {
     assert.ok(id.startsWith('fruit-'), `Expected fruit id on board, got ${id}`);
   }

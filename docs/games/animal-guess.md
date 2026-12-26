@@ -10,7 +10,7 @@
 ## Luật chơi & Pha
 - Hỗ trợ **2 chủ đề** (`topic` chọn ở sảnh):
   - `animals` (**Động vật & Thần thoại**): **165 con thật + 50 sinh vật thần thoại** (215 con), sticker chibi AI.
-  - `fruits` (**Trái cây & Rau củ**): **76 loại** (40 loại dùng **Microsoft Fluent Emoji 3D** có sẵn + 36 trái cây Việt Nam/nhiệt đới sẵn sàng vẽ AI 3D), kèm 12 câu hỏi nhanh riêng.
+  - `fruits` (**Trái cây & Rau củ**): **120 loại** (**60 trái cây + 60 rau củ/hạt/nấm**, tự chia đều 50/50 mỗi bảng & ưu tiên không lặp giữa các vòng; 40 loại dùng **Microsoft Fluent Emoji 3D** có sẵn + 80 loại vẽ AI 3D lưới 3×3), kèm 12 câu hỏi nhanh riêng.
 - File catalog: `game/animalGuess/animals.js`, `game/animalGuess/fruits.js`.
 - Mỗi vòng bốc ngẫu nhiên bảng **16 / 24 / 32** con (mặc định 24). Mỗi người đeo 1 thẻ con vật khác nhau trên đầu nằm trong bảng; server sanitize giấu `animalId` của chính người xem cho tới khi đoán đúng hoặc kết thúc vòng.
 - **Vòng lượt:** `ASK` (45/60/90s, mặc định 60s) → `ANSWER` (20s, tất cả người khác bấm `yes` / `no` / `unsure`, đủ phiếu chuyển sớm) → `GUESS` (20s, bấm ô đoán hoặc `ag:skip`).

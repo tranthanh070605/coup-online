@@ -42,11 +42,34 @@ function shuffle(arr, rng = Math.random) {
   return copy;
 }
 
-function pickBoardAndAssignments(players, boardSize, rng = Math.random, topic = 'animals') {
+function pickFromPoolPreferUnused(pool, count, usedIds, rng = Math.random) {
+  if (count <= 0 || pool.length === 0) return [];
+  const unused = usedIds ? pool.filter((item) => !usedIds.has(item.id)) : pool;
+  if (unused.length >= count) {
+    return shuffle(unused, rng).slice(0, count);
+  }
+  const picked = shuffle(unused, rng);
+  const usedSubset = pool.filter((item) => usedIds && usedIds.has(item.id));
+  return picked.concat(shuffle(usedSubset, rng).slice(0, count - picked.length));
+}
+
+function pickBoardAndAssignments(players, boardSize, rng = Math.random, topic = 'animals', usedIds = null) {
   const catalog = getCatalog(topic);
   const desired = Math.max(players.length, Math.min(catalog.length, Number(boardSize) || 24));
-  const pool = shuffle(catalog, rng);
-  const board = pool.slice(0, desired);
+  let board;
+
+  if (topic === 'fruits') {
+    const fruitsPool = catalog.filter((item) => item.category === 'fruit');
+    const vegPool = catalog.filter((item) => item.category === 'veg');
+    const halfA = Math.floor(desired / 2);
+    const halfB = desired - halfA;
+    const pickedFruits = pickFromPoolPreferUnused(fruitsPool, halfA, usedIds, rng);
+    const pickedVeg = pickFromPoolPreferUnused(vegPool, halfB, usedIds, rng);
+    board = shuffle(pickedFruits.concat(pickedVeg), rng);
+  } else {
+    board = pickFromPoolPreferUnused(catalog, desired, usedIds, rng);
+  }
+
   const shuffledBoardIds = shuffle(board.map((a) => a.id), rng);
   const assignments = {};
   players.forEach((p, idx) => {
@@ -58,9 +81,9 @@ function pickBoardAndAssignments(players, boardSize, rng = Math.random, topic = 
   };
 }
 
-function createRoundState(players, config, roundNumber = 1, prevStartIndex = -1, rng = Math.random) {
+function createRoundState(players, config, roundNumber = 1, prevStartIndex = -1, rng = Math.random, usedIds = null) {
   const n = players.length;
-  const { board, assignments } = pickBoardAndAssignments(players, config.boardSize, rng, config.topic);
+  const { board, assignments } = pickBoardAndAssignments(players, config.boardSize, rng, config.topic, usedIds);
   const startIndex = prevStartIndex >= 0 ? (prevStartIndex + 1) % n : Math.floor(rng() * n);
   const byPlayer = {};
   players.forEach((p) => {
@@ -274,7 +297,9 @@ function createAnimalGuessEngine(onStateChange = () => {}, timersOverride = {}, 
 
   function startNewRound(room, roundNumber, prevStartIndex) {
     const ag = room.ag;
-    const next = createRoundState(room.players || [], room.agConfig, roundNumber, prevStartIndex, rng);
+    if (!(ag.usedBoardIds instanceof Set)) ag.usedBoardIds = new Set();
+    const next = createRoundState(room.players || [], room.agConfig, roundNumber, prevStartIndex, rng, ag.usedBoardIds);
+    next.board.forEach((item) => ag.usedBoardIds.add(item.id));
     Object.assign(ag, next);
     const askerId = getCurrentAskerId(ag);
     const asker = getPlayer(room, askerId);
@@ -390,6 +415,7 @@ function createAnimalGuessEngine(onStateChange = () => {}, timersOverride = {}, 
       totalScores,
       fxEvents: [],
       timerEndsAt: null,
+      usedBoardIds: new Set(),
     };
     startNewRound(room, 1, -1);
     emit(room);
