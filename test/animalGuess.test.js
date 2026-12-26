@@ -351,8 +351,8 @@ test('room3dScene & room3dCharacters support animal-guess mode and nod/shake rea
   assert.ok(charSrc.includes("activeReaction === 'shake'"));
 });
 
-test('fruits catalog: 120 items (60 fruits + 60 veg), unique fruit- ids, no overlap with animals, all 40 Fluent 3D webps valid', () => {
-  assert.equal(FRUITS.length, 120, `Expected 120 fruits/produce, got ${FRUITS.length}`);
+test('fruits catalog: 200 items (100 fruits + 100 veg), unique fruit- ids, no overlap with animals, all 40 Fluent 3D webps valid', () => {
+  assert.equal(FRUITS.length, 200, `Expected 200 fruits/produce, got ${FRUITS.length}`);
   assert.equal(FRUITS_BY_ID.size, FRUITS.length);
   const assetsDir = path.join(__dirname, '..', 'public', 'assets', 'animal-guess');
   const ids = new Set();
@@ -378,12 +378,12 @@ test('fruits catalog: 120 items (60 fruits + 60 veg), unique fruit- ids, no over
       assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
     }
   }
-  assert.equal(fruitCat, 60);
-  assert.equal(vegCat, 60);
+  assert.equal(fruitCat, 100);
+  assert.equal(vegCat, 100);
   assert.equal(fluentCount, 40);
 });
 
-test('fruits topic gameplay: 50/50 board balance, distinct assignments, fruit quick questions, topicLabel, sanitize privacy', () => {
+test('fruits topic gameplay: distinct random assignments, fruit quick questions, topicLabel, sanitize privacy', () => {
   const { game } = makeGame();
   const room = makeRoom(4);
   game.initRoom(room);
@@ -392,10 +392,6 @@ test('fruits topic gameplay: 50/50 board balance, distinct assignments, fruit qu
 
   const boardIds = new Set(room.ag.board.map((b) => b.id));
   assert.equal(boardIds.size, 24);
-  const fCount = room.ag.board.filter((b) => b.category === 'fruit').length;
-  const vCount = room.ag.board.filter((b) => b.category === 'veg').length;
-  assert.equal(fCount, 12);
-  assert.equal(vCount, 12);
   for (const id of boardIds) {
     assert.ok(id.startsWith('fruit-'), `Expected fruit id on board, got ${id}`);
   }

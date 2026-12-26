@@ -56,19 +56,7 @@ function pickFromPoolPreferUnused(pool, count, usedIds, rng = Math.random) {
 function pickBoardAndAssignments(players, boardSize, rng = Math.random, topic = 'animals', usedIds = null) {
   const catalog = getCatalog(topic);
   const desired = Math.max(players.length, Math.min(catalog.length, Number(boardSize) || 24));
-  let board;
-
-  if (topic === 'fruits') {
-    const fruitsPool = catalog.filter((item) => item.category === 'fruit');
-    const vegPool = catalog.filter((item) => item.category === 'veg');
-    const halfA = Math.floor(desired / 2);
-    const halfB = desired - halfA;
-    const pickedFruits = pickFromPoolPreferUnused(fruitsPool, halfA, usedIds, rng);
-    const pickedVeg = pickFromPoolPreferUnused(vegPool, halfB, usedIds, rng);
-    board = shuffle(pickedFruits.concat(pickedVeg), rng);
-  } else {
-    board = pickFromPoolPreferUnused(catalog, desired, usedIds, rng);
-  }
+  const board = pickFromPoolPreferUnused(catalog, desired, usedIds, rng);
 
   const shuffledBoardIds = shuffle(board.map((a) => a.id), rng);
   const assignments = {};

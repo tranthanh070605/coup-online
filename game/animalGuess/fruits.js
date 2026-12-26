@@ -1,9 +1,9 @@
 'use strict';
 
 // Fruits & Produce catalog for animal-guess (topic: 'fruits').
-// Exact 50/50 balance: 60 fruits ('fruit') + 60 vegetables/roots/nuts/mushrooms ('veg') = 120 items.
+// 200 items total: 100 fruits ('fruit') + 100 vegetables/herbs/roots/nuts/mushrooms ('veg').
 // 40 items backed immediately by Microsoft Fluent Emoji 3D assets (fluentDir set: 21 fruit + 19 veg).
-// 80 items ready for 3x3 glossy-3D Fluent-style AI sprite sheets (fluentDir: null: 39 fruit + 41 veg).
+// 160 items ready for 3x3 glossy-3D Fluent-style AI sprite sheets (18 sheets: 79 fruit + 81 veg).
 const FRUITS = [
   // === 21 FRUITS WITH FLUENT EMOJI 3D ===
   { id: 'fruit-red-apple', name: 'Táo đỏ', en: 'red apple', emoji: '🍎', category: 'fruit', mythical: false, fluentDir: 'Red apple' },
@@ -69,6 +69,48 @@ const FRUITS = [
   { id: 'fruit-sugar-cane', name: 'Mía', en: 'green-purple bamboo-like sugar cane stalks', emoji: '🎋', category: 'fruit', mythical: false, fluentDir: null },
   { id: 'fruit-breadfruit', name: 'Sa kê', en: 'round green bumpy breadfruit', emoji: '🍈', category: 'fruit', mythical: false, fluentDir: null },
 
+  // === +40 MORE FRUITS (TOTAL 100 FRUITS) ===
+  { id: 'fruit-nectarine', name: 'Đào trơn', en: 'smooth glossy reddish-orange nectarine fruit', emoji: '🍑', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-clementine', name: 'Quýt Clementine', en: 'small bright orange clementine citrus', emoji: '🍊', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-grapefruit', name: 'Bưởi chùm', en: 'halved pink grapefruit citrus', emoji: '🍊', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-blood-orange', name: 'Cam đỏ', en: 'halved deep red blood orange citrus', emoji: '🍊', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-yuzu', name: 'Chanh Yuzu', en: 'bumpy bright yellow yuzu citrus fruit', emoji: '🍋', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-kumquat-green', name: 'Tắc xanh', en: 'small glossy green calamansi lime fruit', emoji: '🍋‍🟩', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-quince', name: 'Mộc qua', en: 'golden pear-shaped quince fruit', emoji: '🍐', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-asian-pear', name: 'Lê Nhật', en: 'round golden-yellow Asian pear', emoji: '🍐', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-honeydew', name: 'Dưa bở xanh', en: 'round pale green honeydew melon halved', emoji: '🍈', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-yellow-watermelon', name: 'Dưa hấu vàng', en: 'watermelon slice with bright yellow flesh', emoji: '🍉', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-black-grapes', name: 'Nho đen', en: 'bunch of glossy dark purple-black grapes', emoji: '🍇', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-green-grapes', name: 'Nho xanh', en: 'bunch of translucent green grapes', emoji: '🍇', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-red-currant', name: 'Lý chua đỏ', en: 'cluster of glossy translucent red currant berries', emoji: '🍒', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-black-currant', name: 'Lý chua đen', en: 'cluster of dark purple black currant berries', emoji: '🫐', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-elderberry', name: 'Cơm cháy', en: 'cluster of tiny dark purple elderberries', emoji: '🫐', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-boysenberry', name: 'Mâm xôi lai', en: 'large glossy maroon boysenberry', emoji: '🍓', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-acai', name: 'Quả Acai', en: 'dark purple glossy acai berries cluster', emoji: '🫐', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-goji-berry', name: 'Kỷ tử', en: 'bright red oval goji berries', emoji: '🍒', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-hawthorn', name: 'Táo gai', en: 'small bright red hawthorn berries on twig', emoji: '🍎', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-loquat', name: 'Nhót Nhật', en: 'cluster of small golden orange loquat fruits', emoji: '🍊', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-santol', name: 'Sấu đỏ', en: 'golden yellow velvety santol fruit', emoji: '🍑', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-langsat', name: 'Bòn bon', en: 'cluster of pale golden round langsat fruits', emoji: '🍇', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-canistel', name: 'Lê ki ma', en: 'pointed golden yellow eggfruit canistel', emoji: '🥭', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-mangaba', name: 'Bình bát', en: 'round pale yellow-pink custard fruit', emoji: '🍏', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-white-dragon', name: 'Thanh long ruột trắng', en: 'halved pink dragon fruit with white flesh and black seeds', emoji: '🍉', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-red-dragon', name: 'Thanh long ruột đỏ', en: 'halved dragon fruit with vibrant magenta red flesh', emoji: '🍓', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-cherimoya', name: 'Mãng cầu dai', en: 'green heart-shaped cherimoya fruit', emoji: '🍏', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-sweetsop', name: 'Mãng cầu ta', en: 'bumpy segmented green sweetsop fruit', emoji: '🍈', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-plantain', name: 'Chuối sáp', en: 'curved thick green-yellow plantain banana', emoji: '🍌', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-red-banana', name: 'Chuối đỏ', en: 'plump reddish-purple banana fruit', emoji: '🍌', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-green-coconut', name: 'Dừa xiêm xanh', en: 'fresh green young coconut with straw', emoji: '🥥', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-palmyra', name: 'Thốt nốt', en: 'glossy dark purple palmyra palm fruit', emoji: '🫐', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-water-apple', name: 'Mận An Phước', en: 'glossy deep red bell-shaped water apple', emoji: '🍎', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-star-gooseberry', name: 'Me rừng', en: 'translucent light green Indian gooseberry amla', emoji: '🍏', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-dracontomelon', name: 'Quả sấu', en: 'cluster of small round green dracontomelon fruits', emoji: '🫒', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-velvet-tamarind', name: 'Nhung me', en: 'tiny dark brown velvety tamarind fruit', emoji: '🟤', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-bael', name: 'Quả quách', en: 'round hard-shelled golden-green bael fruit', emoji: '🍈', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-jaboticaba', name: 'Nho thân gỗ', en: 'glossy dark purple round jaboticaba berries', emoji: '🍇', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-feijoa', name: 'Ổi dứa', en: 'oval green feijoa pineapple guava halved', emoji: '🥝', category: 'fruit', mythical: false, fluentDir: null },
+  { id: 'fruit-horned-melon', name: 'Dưa sừng', en: 'spiky bright orange kiwano horned melon', emoji: '🍈', category: 'fruit', mythical: false, fluentDir: null },
+
   // === 19 VEGETABLES / NUTS / MUSHROOMS WITH FLUENT EMOJI 3D ===
   { id: 'fruit-eggplant', name: 'Cà tím', en: 'eggplant', emoji: '🍆', category: 'veg', mythical: false, fluentDir: 'Eggplant' },
   { id: 'fruit-cucumber', name: 'Dưa chuột', en: 'cucumber', emoji: '🥒', category: 'veg', mythical: false, fluentDir: 'Cucumber' },
@@ -132,6 +174,48 @@ const FRUITS = [
   { id: 'fruit-cashew', name: 'Hạt điều', en: 'curved cream cashew nut', emoji: '🥜', category: 'veg', mythical: false, fluentDir: null },
   { id: 'fruit-pistachio', name: 'Hạt dẻ cười', en: 'cracked-open green pistachio nut', emoji: '🥜', category: 'veg', mythical: false, fluentDir: null },
   { id: 'fruit-sunflower-seed', name: 'Hạt hướng dương', en: 'striped black-and-white sunflower seeds', emoji: '🌻', category: 'veg', mythical: false, fluentDir: null },
+
+  // === +40 MORE VEGETABLES / HERBS / ROOTS / NUTS / MUSHROOMS (TOTAL 100 VEG) ===
+  { id: 'fruit-choy-sum', name: 'Cải ngọt', en: 'bunch of green choy sum flowering cabbage', emoji: '🥬', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-mustard-green', name: 'Cải bẹ xanh', en: 'leafy green mustard greens bunch', emoji: '🥬', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-napa-cabbage', name: 'Cải thảo', en: 'elongated pale green napa cabbage', emoji: '🥬', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-kale', name: 'Cải xoăn Kale', en: 'curly dark green kale leaves', emoji: '🥬', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-arugula', name: 'Rau xà lách rocket', en: 'fresh spiky green arugula leaves', emoji: '🌿', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-watercress', name: 'Cải xoong', en: 'small round leafy green watercress bunch', emoji: '🌿', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-malabar-spinach', name: 'Mồng tơi', en: 'glossy round green malabar spinach vine leaves', emoji: '🥬', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-amaranth', name: 'Rau dền', en: 'red-and-green leafy amaranth bunch', emoji: '🥬', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-chrysanthemum-greens', name: 'Cải cúc', en: 'feathery green garland chrysanthemum leaves', emoji: '🌿', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-brussels-sprout', name: 'Bắp cải mini', en: 'cute tiny round green brussels sprout', emoji: '🥬', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-fennel', name: 'Củ thì là', en: 'white bulbous fennel with feathery green fronds', emoji: '🧅', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-parsnip', name: 'Củ cải vàng', en: 'cream tapered parsnip root vegetable', emoji: '🥕', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-red-radish', name: 'Củ cải đỏ', en: 'small round bright red radish with green leaves', emoji: '🥕', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-horseradish', name: 'Cải ngựa', en: 'knobby white horseradish root', emoji: '🫚', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-galangal', name: 'Củ riềng', en: 'pinkish-cream knobby galangal root', emoji: '🫚', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-arrowroot', name: 'Củ dong', en: 'pale cream elongated arrowroot tuber', emoji: '🥔', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-water-chestnut', name: 'Củ năng', en: 'dark brown round water chestnut halved white', emoji: '🌰', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-burdock', name: 'Ngưu bàng', en: 'long slender brown burdock gobo root', emoji: '🥕', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-butternut-squash', name: 'Bí hồ lô', en: 'tan bell-shaped butternut squash', emoji: '🎃', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-bottle-gourd', name: 'Bầu sao', en: 'pale green long curved bottle gourd calabash', emoji: '🥒', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-ivy-gourd', name: 'Quả bình bát dây', en: 'small glossy green striped ivy gourd', emoji: '🥒', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-snake-gourd', name: 'Mướp rắn', en: 'long wavy green-and-white striped snake gourd', emoji: '🥒', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-winged-bean', name: 'Đậu rồng', en: 'green frilly four-winged bean pod', emoji: '🫛', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-yardlong-bean', name: 'Đậu đũa', en: 'bundle of long slender green yardlong beans', emoji: '🫛', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-snow-pea', name: 'Đậu Hà Lan dẹt', en: 'flat bright green snow pea pods', emoji: '🫛', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-mung-bean', name: 'Đậu xanh', en: 'small glossy green mung beans', emoji: '🫘', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-black-bean', name: 'Đậu đen', en: 'glossy black turtle beans', emoji: '🫘', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-chickpea', name: 'Đậu gà', en: 'round beige chickpeas garbanzo beans', emoji: '🫘', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-bean-sprout', name: 'Giá đỗ', en: 'cute white bean sprouts with tiny yellow tips', emoji: '🌱', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-oyster-mushroom', name: 'Nấm bào ngư', en: 'cluster of pale grey-white fan oyster mushrooms', emoji: '🍄', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-king-oyster', name: 'Nấm đùi gà', en: 'thick white-stemmed king oyster mushroom', emoji: '🍄', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-wood-ear', name: 'Mộc nhĩ', en: 'dark brown wavy wood ear mushroom', emoji: '🍄‍🟫', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-basil', name: 'Húng quế', en: 'sprig of fresh green sweet basil leaves', emoji: '🌿', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-mint', name: 'Bạc hà', en: 'sprig of fresh bright green mint leaves', emoji: '🌿', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-cilantro', name: 'Rau mùi', en: 'bunch of fresh green cilantro coriander leaves', emoji: '🌿', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-perilla', name: 'Tía tô', en: 'purple-and-green jagged perilla shiso leaves', emoji: '🌿', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-macadamia', name: 'Hạt mắc ca', en: 'round cream macadamia nut in cracked brown shell', emoji: '🌰', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-hazelnut', name: 'Hạt phỉ', en: 'glossy brown teardrop hazelnut', emoji: '🌰', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-pecan', name: 'Hạt hồ đào', en: 'oval reddish-brown pecan nut', emoji: '🥜', category: 'veg', mythical: false, fluentDir: null },
+  { id: 'fruit-pumpkin-seed', name: 'Hạt bí', en: 'flat pale green-white pumpkin seeds pepitas', emoji: '🌻', category: 'veg', mythical: false, fluentDir: null },
 ];
 
 const FRUITS_BY_ID = new Map(FRUITS.map((f) => [f.id, f]));
