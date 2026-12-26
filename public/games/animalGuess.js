@@ -512,7 +512,8 @@
       : `${askerName} đang suy nghĩ`;
     if (els.turnTitle) els.turnTitle.textContent = title;
     if (els.roundPill) {
-      els.roundPill.textContent = `Vòng ${state.round || 1}/${state.totalRounds || 3} · Con vật & Thần thoại`;
+      const label = state.topicLabel || (state.topic === 'fruits' ? 'Trái cây & Rau củ' : 'Động vật & Thần thoại');
+      els.roundPill.textContent = `Vòng ${state.round || 1}/${state.totalRounds || 3} · ${label}`;
     }
     if (els.lastQ) {
       const lq = state.lastQuestion;
@@ -528,12 +529,23 @@
 
   function renderLobby(container, state, ctx) {
     if (!container) return;
-    const cfg = (state && state.config) || { rounds: 3, boardSize: 24, askSeconds: 60 };
+    const cfg = (state && state.config) || { topic: 'animals', rounds: 3, boardSize: 24, askSeconds: 60 };
+    const topic = cfg.topic === 'fruits' ? 'fruits' : 'animals';
     const isHost = Boolean(state && state.hostId === state.myPlayerId);
     const disabled = isHost ? '' : 'disabled';
+    const hintText = topic === 'fruits'
+      ? 'Tối đa 2 lượt hỏi/người mỗi vòng · 76 loại trái cây & rau củ (40 ảnh 3D Fluent + 36 trái cây nhiệt đới).'
+      : 'Tối đa 2 lượt hỏi/người mỗi vòng · 215 con vật (gồm 50 sinh vật thần thoại).';
 
     container.innerHTML = `
       <div class="ag-lobby-config">
+        <label class="ag-cfg-field">
+          <span>Chủ đề</span>
+          <select id="ag-cfg-topic" ${disabled}>
+            <option value="animals" ${topic === 'animals' ? 'selected' : ''}>🐾 Động vật &amp; Thần thoại (215)</option>
+            <option value="fruits" ${topic === 'fruits' ? 'selected' : ''}>🍉 Trái cây &amp; Rau củ (76)</option>
+          </select>
+        </label>
         <label class="ag-cfg-field">
           <span>Số vòng</span>
           <select id="ag-cfg-rounds" ${disabled}>
@@ -543,7 +555,7 @@
         <label class="ag-cfg-field">
           <span>Cỡ bảng</span>
           <select id="ag-cfg-board" ${disabled}>
-            ${[16, 24, 32].map((n) => `<option value="${n}" ${Number(cfg.boardSize) === n ? 'selected' : ''}>${n} con</option>`).join('')}
+            ${[16, 24, 32].map((n) => `<option value="${n}" ${Number(cfg.boardSize) === n ? 'selected' : ''}>${n} ô</option>`).join('')}
           </select>
         </label>
         <label class="ag-cfg-field">
@@ -553,20 +565,21 @@
           </select>
         </label>
       </div>
-      <div class="ag-hint" style="margin-top:6px;">Tối đa 2 lượt hỏi/người mỗi vòng · 215 con vật (gồm 50 sinh vật thần thoại).</div>
+      <div class="ag-hint" style="margin-top:6px;">${hintText}</div>
     `;
 
     if (isHost && ctx && typeof ctx.emit === 'function') {
-      const bind = (id, key) => {
+      const bind = (id, key, isStr = false) => {
         const el = container.querySelector(id);
         if (el) {
           el.addEventListener('change', () => {
             const payload = {};
-            payload[key] = Number(el.value);
+            payload[key] = isStr ? String(el.value) : Number(el.value);
             ctx.emit('lobby:updateConfig', payload);
           });
         }
       };
+      bind('#ag-cfg-topic', 'topic', true);
       bind('#ag-cfg-rounds', 'rounds');
       bind('#ag-cfg-board', 'boardSize');
       bind('#ag-cfg-ask', 'askSeconds');

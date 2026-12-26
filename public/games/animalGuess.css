@@ -1,7 +1,7 @@
 /* Đoán Con Vật (animal-guess) — Warm Cozy Purple/Cream theme matching reference */
 .ag-lobby-config {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   padding: 10px;
   border-radius: 12px;

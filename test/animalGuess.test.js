@@ -7,10 +7,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { ANIMALS, ANIMALS_BY_ID } = require('../game/animalGuess/animals');
+const { FRUITS, FRUITS_BY_ID } = require('../game/animalGuess/fruits');
 const {
   AG_PHASES,
   TURNS_PER_ROUND,
   QUESTION_MAX_LEN,
+  TOPIC_LABELS,
+  FRUIT_QUICK_QUESTIONS,
   starsForCorrectGuess,
 } = require('../game/animalGuess/rules');
 const { AnimalGuessGame } = require('../game/games/animalGuess');
@@ -346,4 +349,60 @@ test('room3dScene & room3dCharacters support animal-guess mode and nod/shake rea
   const charSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'games', 'room3dCharacters.js'), 'utf8');
   assert.ok(charSrc.includes("activeReaction === 'nod'"));
   assert.ok(charSrc.includes("activeReaction === 'shake'"));
+});
+
+test('fruits catalog: >=70 items, unique fruit- ids, no overlap with animals, all 40 Fluent 3D webps valid', () => {
+  assert.ok(FRUITS.length >= 70, `Expected >=70 fruits, got ${FRUITS.length}`);
+  assert.equal(FRUITS_BY_ID.size, FRUITS.length);
+  const assetsDir = path.join(__dirname, '..', 'public', 'assets', 'animal-guess');
+  const ids = new Set();
+  let fluentCount = 0;
+
+  for (const f of FRUITS) {
+    assert.ok(f.id.startsWith('fruit-'), `Fruit id must start with fruit-: ${f.id}`);
+    assert.equal(ids.has(f.id), false, `Duplicate fruit id: ${f.id}`);
+    assert.equal(ANIMALS_BY_ID.has(f.id), false, `Overlap with animals: ${f.id}`);
+    ids.add(f.id);
+    assert.ok(typeof f.name === 'string' && f.name.trim().length > 0);
+    if (f.fluentDir) {
+      fluentCount += 1;
+      const wp = path.join(assetsDir, `${f.id}.webp`);
+      assert.equal(fs.existsSync(wp), true, `Missing Fluent 3D webp: ${f.id}.webp`);
+      const buf = fs.readFileSync(wp);
+      assert.ok(buf.length >= 12);
+      assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
+      assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
+    }
+  }
+  assert.equal(fluentCount, 40);
+});
+
+test('fruits topic gameplay: distinct assignments, fruit quick questions, topicLabel, sanitize privacy', () => {
+  const { game } = makeGame();
+  const room = makeRoom(4);
+  game.initRoom(room);
+  assert.equal(game.updateConfig(room, 'p1', { topic: 'fruits', rounds: 1, boardSize: 24, askSeconds: 60 }).ok, true);
+  assert.equal(game.startGame(room, 'p1').ok, true);
+
+  const boardIds = new Set(room.ag.board.map((b) => b.id));
+  assert.equal(boardIds.size, 24);
+  for (const id of boardIds) {
+    assert.ok(id.startsWith('fruit-'), `Expected fruit id on board, got ${id}`);
+  }
+
+  const assigned = Object.values(room.ag.byPlayer).map((x) => x.animalId);
+  assert.equal(new Set(assigned).size, 4);
+
+  const s = game.sanitizeStateForPlayer(room, 'p1');
+  assert.equal(s.topic, 'fruits');
+  assert.equal(s.topicLabel, TOPIC_LABELS.fruits);
+  assert.deepEqual(s.quickQuestions, FRUIT_QUICK_QUESTIONS);
+  const me = s.players.find((p) => p.id === 'p1');
+  assert.equal(me.animalId, null);
+  assert.equal(me.animal, null);
+  const other = s.players.find((p) => p.id === 'p2');
+  assert.ok(other.animalId && other.animalId.startsWith('fruit-'));
+  assert.ok(other.animal && other.animal.name);
+
+  game.destroyRoom(room);
 });

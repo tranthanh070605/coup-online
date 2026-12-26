@@ -8,6 +8,11 @@ const AG_LIMITS = {
 const ROUND_OPTIONS = [1, 3, 5];
 const BOARD_SIZES = [16, 24, 32];
 const ASK_SECONDS = [45, 60, 90];
+const TOPICS = ['animals', 'fruits'];
+const TOPIC_LABELS = {
+  animals: 'Động vật & Thần thoại',
+  fruits: 'Trái cây & Rau củ',
+};
 
 const ANSWER_MS = 20000;
 const GUESS_MS = 20000;
@@ -42,8 +47,28 @@ const QUICK_QUESTIONS = [
   'Đẻ trứng không?',
 ];
 
+const FRUIT_QUICK_QUESTIONS = [
+  'Có vị ngọt không?',
+  'Có vị chua không?',
+  'Vỏ màu đỏ hoặc cam?',
+  'Vỏ màu xanh lá?',
+  'Vỏ màu vàng?',
+  'Có nhiều hạt nhỏ?',
+  'Có 1 hạt lớn bên trong?',
+  'Ăn sống được ngay?',
+  'Mọc trên cây cao?',
+  'Mọc dưới đất?',
+  'Phải gọt vỏ trước khi ăn?',
+  'Vỏ có gai hoặc sần sùi?',
+];
+
+function getQuickQuestions(topic) {
+  return topic === 'fruits' ? FRUIT_QUICK_QUESTIONS : QUICK_QUESTIONS;
+}
+
 function createDefaultAGConfig() {
   return {
+    topic: 'animals',
     rounds: 3,
     boardSize: 24,
     askSeconds: 60,
@@ -51,10 +76,11 @@ function createDefaultAGConfig() {
 }
 
 function normalizeAGConfig(raw = {}) {
+  const topic = TOPICS.includes(raw.topic) ? raw.topic : 'animals';
   const rounds = ROUND_OPTIONS.includes(Number(raw.rounds)) ? Number(raw.rounds) : 3;
   const boardSize = BOARD_SIZES.includes(Number(raw.boardSize)) ? Number(raw.boardSize) : 24;
   const askSeconds = ASK_SECONDS.includes(Number(raw.askSeconds)) ? Number(raw.askSeconds) : 60;
-  return { rounds, boardSize, askSeconds };
+  return { topic, rounds, boardSize, askSeconds };
 }
 
 function starsForCorrectGuess(finishOrder, turnUsed) {
@@ -69,6 +95,8 @@ module.exports = {
   ROUND_OPTIONS,
   BOARD_SIZES,
   ASK_SECONDS,
+  TOPICS,
+  TOPIC_LABELS,
   ANSWER_MS,
   GUESS_MS,
   ROUND_END_MS,
@@ -79,6 +107,8 @@ module.exports = {
   AG_PHASES,
   VALID_ANSWERS,
   QUICK_QUESTIONS,
+  FRUIT_QUICK_QUESTIONS,
+  getQuickQuestions,
   createDefaultAGConfig,
   normalizeAGConfig,
   starsForCorrectGuess,

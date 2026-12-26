@@ -1,8 +1,10 @@
 'use strict';
 
 const { ANIMALS, getAnimalById, getAnimalPublic } = require('./animals');
+const { FRUITS, getFruitById, getFruitPublic } = require('./fruits');
 const {
   AG_LIMITS,
+  TOPIC_LABELS,
   ANSWER_MS,
   GUESS_MS,
   ROUND_END_MS,
@@ -10,11 +12,24 @@ const {
   QUESTION_MAX_LEN,
   AG_PHASES,
   VALID_ANSWERS,
-  QUICK_QUESTIONS,
+  getQuickQuestions,
   createDefaultAGConfig,
   normalizeAGConfig,
   starsForCorrectGuess,
 } = require('./rules');
+
+function getCatalog(topic) {
+  return topic === 'fruits' ? FRUITS : ANIMALS;
+}
+
+function getItemById(id) {
+  return getAnimalById(id) || getFruitById(id);
+}
+
+function getItemPublic(item) {
+  if (!item) return null;
+  return String(item.id || '').startsWith('fruit-') ? getFruitPublic(item) : getAnimalPublic(item);
+}
 
 function shuffle(arr, rng = Math.random) {
   const copy = arr.slice();
@@ -27,9 +42,10 @@ function shuffle(arr, rng = Math.random) {
   return copy;
 }
 
-function pickBoardAndAssignments(players, boardSize, rng = Math.random) {
-  const desired = Math.max(players.length, Math.min(ANIMALS.length, Number(boardSize) || 24));
-  const pool = shuffle(ANIMALS, rng);
+function pickBoardAndAssignments(players, boardSize, rng = Math.random, topic = 'animals') {
+  const catalog = getCatalog(topic);
+  const desired = Math.max(players.length, Math.min(catalog.length, Number(boardSize) || 24));
+  const pool = shuffle(catalog, rng);
   const board = pool.slice(0, desired);
   const shuffledBoardIds = shuffle(board.map((a) => a.id), rng);
   const assignments = {};
@@ -37,14 +53,14 @@ function pickBoardAndAssignments(players, boardSize, rng = Math.random) {
     assignments[p.id] = shuffledBoardIds[idx];
   });
   return {
-    board: board.map(getAnimalPublic),
+    board: board.map(getItemPublic),
     assignments,
   };
 }
 
 function createRoundState(players, config, roundNumber = 1, prevStartIndex = -1, rng = Math.random) {
   const n = players.length;
-  const { board, assignments } = pickBoardAndAssignments(players, config.boardSize, rng);
+  const { board, assignments } = pickBoardAndAssignments(players, config.boardSize, rng, config.topic);
   const startIndex = prevStartIndex >= 0 ? (prevStartIndex + 1) % n : Math.floor(rng() * n);
   const byPlayer = {};
   players.forEach((p) => {
@@ -331,6 +347,7 @@ function createAnimalGuessEngine(onStateChange = () => {}, timersOverride = {}, 
   function buildLobbyConfigView(room) {
     const cfg = normalizeAGConfig(room.agConfig || {});
     return {
+      topic: cfg.topic,
       rounds: cfg.rounds,
       boardSize: cfg.boardSize,
       askSeconds: cfg.askSeconds,
@@ -466,7 +483,7 @@ function createAnimalGuessEngine(onStateChange = () => {}, timersOverride = {}, 
     }
     const info = ag.byPlayer[playerId];
     const asker = getPlayer(room, playerId);
-    const tileAnimal = getAnimalById(tileId);
+    const tileAnimal = getItemById(tileId);
     const tileName = tileAnimal ? tileAnimal.name : tileId;
     const isCorrect = tileId === info.animalId;
 
@@ -554,7 +571,7 @@ function createAnimalGuessEngine(onStateChange = () => {}, timersOverride = {}, 
       const info = ag.byPlayer[p.id] || {};
       const isSelf = p.id === viewerPlayerId;
       const canSeeCard = !isSelf || Boolean(info.revealed) || ag.phase === AG_PHASES.ROUND_END || ag.phase === AG_PHASES.GAME_OVER;
-      const animal = canSeeCard && info.animalId ? getAnimalPublic(getAnimalById(info.animalId)) : null;
+      const animal = canSeeCard && info.animalId ? getItemPublic(getItemById(info.animalId)) : null;
       return {
         id: p.id,
         name: p.name,
@@ -593,6 +610,8 @@ function createAnimalGuessEngine(onStateChange = () => {}, timersOverride = {}, 
       roomPhase: room.phase,
       round: ag.round,
       totalRounds: cfg.rounds,
+      topic: cfg.topic,
+      topicLabel: TOPIC_LABELS[cfg.topic] || TOPIC_LABELS.animals,
       config: cfg,
       askerId,
       board: ag.board,
@@ -602,7 +621,7 @@ function createAnimalGuessEngine(onStateChange = () => {}, timersOverride = {}, 
       answerCounts: countAnswers(ag.answers),
       lastQuestion: ag.lastQuestion || null,
       myHistory: (ag.historyByPlayer && ag.historyByPlayer[viewerPlayerId]) || [],
-      quickQuestions: QUICK_QUESTIONS,
+      quickQuestions: getQuickQuestions(cfg.topic),
       fxEvents: ag.fxEvents || [],
       logs: (room.logs || []).slice(0, 30),
       timerEndsAt: ag.timerEndsAt || null,
