@@ -15,6 +15,8 @@
   const MAX_HEAD_PITCH = 0.70;
   const BODY_FOLLOW_SPEED = 9.5;
   const BODY_AIM_SPEED = 16.0;
+  const HEAD_MOVE_SPEED = 14.0;
+  const HEAD_TRACK_SPEED = 15.0;
   const NECK_PIVOT = [0.0, 0.385, 0.145];
   const NECK_Y_START = 0.355;
   const NECK_Y_END = 0.445;
@@ -98,7 +100,21 @@
     let lastFrameArrivalMs = 0;
     let myPredicted = null; // { yaw, pitch, scoping, drawn, weaponId }
     let localInput = { moveX: 0, moveZ: 0, sprint: false, fly: false, turbo: false };
-    let localSim = { initialized: false, eid: null, x: 0, y: 0, z: 0, vy: 0, bodyYaw: 0, grounded: true };
+    let localSim = {
+      initialized: false,
+      eid: null,
+      x: 0,
+      y: 0,
+      z: 0,
+      vy: 0,
+      bodyYaw: 0,
+      headYaw: 0,
+      headPitch: 0,
+      headTrackingCamera: true,
+      lastCamYaw: 0,
+      lastCamPitch: 0,
+      grounded: true,
+    };
     let spectateIdx = 0;
     let onFrameTick = null;
 
@@ -526,6 +542,8 @@ if (neckPosW > 0.001) {
         yaw: 0,
         bodyYaw: 0,
         pitch: 0,
+        headLookYaw: 0,
+        headLookPitch: 0,
         headYaw: 0,
         headPitch: 0,
         tx: 0,
@@ -1918,6 +1936,8 @@ if (neckPosW > 0.001) {
           rig.bodyYaw = typeof b.bodyYaw === 'number' ? b.bodyYaw : b.yaw;
           rig.tbodyYaw = rig.bodyYaw;
           rig.pitch = b.pitch || 0;
+          rig.headLookYaw = b.yaw;
+          rig.headLookPitch = b.pitch || 0;
         } else {
           // Velocity estimate for smooth remote extrapolation between 15 Hz server ticks
           const evx = (b.x - rig.tx) / frameDt;
@@ -2093,6 +2113,12 @@ if (neckPosW > 0.001) {
       return normalizeAngle(currentYaw + Math.sign(diff) * maxDelta);
     }
 
+    function steerValue(current, target, maxDelta) {
+      const diff = target - current;
+      if (Math.abs(diff) <= maxDelta) return target;
+      return current + Math.sign(diff) * maxDelta;
+    }
+
     function lerpAngle(a, b, t) {
       let diff = b - a;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -2141,10 +2167,20 @@ if (neckPosW > 0.001) {
             localSim.z = rig.tz;
             localSim.vy = 0;
             localSim.bodyYaw = rig.tbodyYaw;
+            localSim.headYaw = rig.tyaw;
+            localSim.headPitch = rig.tpitch || 0;
+            localSim.headTrackingCamera = true;
+            localSim.lastCamYaw = myPredicted && typeof myPredicted.yaw === 'number' ? myPredicted.yaw : rig.tyaw;
+            localSim.lastCamPitch = myPredicted && typeof myPredicted.pitch === 'number' ? myPredicted.pitch : (rig.tpitch || 0);
             localSim.grounded = true;
           }
 
           const yaw = myPredicted && typeof myPredicted.yaw === 'number' ? myPredicted.yaw : rig.tyaw;
+          const camPitch = myPredicted && typeof myPredicted.pitch === 'number' ? myPredicted.pitch : 0;
+          const clampedCamPitch = Math.max(-MAX_HEAD_PITCH, Math.min(MAX_HEAD_PITCH, camPitch));
+          const camMoved =
+            Math.abs(normalizeAngle(yaw - localSim.lastCamYaw)) > 0.015 ||
+            Math.abs(camPitch - localSim.lastCamPitch) > 0.015;
           const drawnLocal = myPredicted && typeof myPredicted.drawn === 'boolean' ? myPredicted.drawn : Boolean(rig.wp);
           const forward = Math.max(-1, Math.min(1, localInput.moveZ));
           const strafe = Math.max(-1, Math.min(1, localInput.moveX));
@@ -2172,19 +2208,39 @@ if (neckPosW > 0.001) {
 
           window.PigeonAgentsMaps.resolveMovementClient(currentMapDef, localSim, vx, vz, dt, isFlying);
 
-          // Predict bodyYaw locally using the exact same rules as server
+          // Predict bodyYaw, headYaw, headPitch locally using the exact same rules as server
           if (drawnLocal || scoping) {
+            localSim.headTrackingCamera = true;
+            localSim.headYaw = steerYaw(localSim.headYaw, yaw, BODY_AIM_SPEED * dt);
+            localSim.headPitch = steerValue(localSim.headPitch, clampedCamPitch, 10.0 * dt);
             localSim.bodyYaw = steerYaw(localSim.bodyYaw, yaw, BODY_AIM_SPEED * dt);
           } else if (moving && Math.hypot(vx, vz) > 0.15) {
+            localSim.headTrackingCamera = false;
             const moveYaw = Math.atan2(vx, vz);
+            localSim.headYaw = steerYaw(localSim.headYaw, moveYaw, HEAD_MOVE_SPEED * dt);
             localSim.bodyYaw = steerYaw(localSim.bodyYaw, moveYaw, BODY_FOLLOW_SPEED * dt);
+            const targetMovePitch = isFlying || !localSim.grounded ? 0.10 : 0;
+            localSim.headPitch = steerValue(localSim.headPitch, targetMovePitch, 6.0 * dt);
+          } else {
+            if (!localSim.headTrackingCamera && camMoved) {
+              localSim.headTrackingCamera = true;
+            }
+            if (localSim.headTrackingCamera) {
+              localSim.headYaw = steerYaw(localSim.headYaw, yaw, HEAD_TRACK_SPEED * dt);
+              localSim.headPitch = steerValue(localSim.headPitch, clampedCamPitch, 8.0 * dt);
+            } else {
+              localSim.headYaw = steerYaw(localSim.headYaw, localSim.bodyYaw, 8.0 * dt);
+              localSim.headPitch = steerValue(localSim.headPitch, 0, 6.0 * dt);
+            }
           }
-          const localHeadDiff = normalizeAngle(yaw - localSim.bodyYaw);
+          const localHeadDiff = normalizeAngle(localSim.headYaw - localSim.bodyYaw);
           if (localHeadDiff > MAX_HEAD_YAW) {
-            localSim.bodyYaw = normalizeAngle(yaw - MAX_HEAD_YAW);
+            localSim.bodyYaw = normalizeAngle(localSim.headYaw - MAX_HEAD_YAW);
           } else if (localHeadDiff < -MAX_HEAD_YAW) {
-            localSim.bodyYaw = normalizeAngle(yaw + MAX_HEAD_YAW);
+            localSim.bodyYaw = normalizeAngle(localSim.headYaw + MAX_HEAD_YAW);
           }
+          localSim.lastCamYaw = yaw;
+          localSim.lastCamPitch = camPitch;
 
           const distErr = Math.hypot(rig.tx - localSim.x, rig.ty - localSim.y, rig.tz - localSim.z);
           if (distErr > 2.5) {
@@ -2202,7 +2258,9 @@ if (neckPosW > 0.001) {
           rig.z = localSim.z;
           rig.yaw = lerpAngle(rig.yaw, yaw, Math.min(1, dt * 26));
           rig.bodyYaw = localSim.bodyYaw;
-          rig.pitch = (myPredicted && myPredicted.pitch) || 0;
+          rig.pitch = camPitch;
+          rig.headLookYaw = localSim.headYaw;
+          rig.headLookPitch = localSim.headPitch;
           rig.fl = isFlying || !localSim.grounded;
           if (rig.anim !== 'peck') {
             rig.anim = rig.fl ? 'fly' : moving ? (wantsSprint ? 'run' : 'walk') : 'idle';
@@ -2217,16 +2275,12 @@ if (neckPosW > 0.001) {
           rig.yaw = lerpAngle(rig.yaw, rig.tyaw, remoteBlend);
           rig.bodyYaw = lerpAngle(rig.bodyYaw, rig.tbodyYaw, remoteBlend);
           rig.pitch += (rig.tpitch - rig.pitch) * remoteBlend;
+          rig.headLookYaw = rig.yaw;
+          rig.headLookPitch = rig.pitch;
         }
 
         rig.root.position.set(rig.x, rig.y, rig.z);
         rig.root.rotation.y = rig.bodyYaw;
-
-        const targetHeadYaw = Math.max(-MAX_HEAD_YAW, Math.min(MAX_HEAD_YAW, normalizeAngle(rig.yaw - rig.bodyYaw)));
-        const targetHeadPitch = Math.max(-MAX_HEAD_PITCH, Math.min(MAX_HEAD_PITCH, rig.pitch || 0));
-        const headBlend = Math.min(1, 1 - Math.exp(-22 * dt));
-        rig.headYaw += (targetHeadYaw - rig.headYaw) * headBlend;
-        rig.headPitch += (targetHeadPitch - rig.headPitch) * headBlend;
 
         // Ground shadow projection stays on nearest perchable surface below bird
         const gY = currentMapDef ? window.PigeonAgentsMaps.getGroundHeightClient(currentMapDef, rig.x, rig.z, rig.y) : 0;
@@ -2239,6 +2293,7 @@ if (neckPosW > 0.001) {
         let pRotX = 0;
         let pRotZ = 0;
         let pPosY = 0;
+        let bobPitch = 0;
         if (rig.fl || heightAbove > 0.16) {
           rig.wingL.visible = true;
           rig.wingR.visible = true;
@@ -2259,12 +2314,19 @@ if (neckPosW > 0.001) {
             pRotZ = Math.sin(sec * spd + rig.phase) * (rig.anim === 'run' ? 0.14 : 0.085);
             pRotX = Math.sin(sec * spd * 2 + rig.phase) * 0.06 + (rig.anim === 'run' ? 0.12 : 0.02);
             pPosY = Math.abs(Math.sin(sec * spd + rig.phase)) * 0.035;
+            bobPitch = Math.sin(sec * spd * 2 + rig.phase) * (rig.anim === 'run' ? 0.13 : 0.095);
           } else {
             pRotX = Math.sin(sec * 1.8 + rig.phase) * 0.025;
           }
         }
         rig.bodyPivot.rotation.set(pRotX, 0, pRotZ);
         rig.bodyPivot.position.y = pPosY;
+
+        const targetHeadYaw = Math.max(-MAX_HEAD_YAW, Math.min(MAX_HEAD_YAW, normalizeAngle(rig.headLookYaw - rig.bodyYaw)));
+        const targetHeadPitch = Math.max(-MAX_HEAD_PITCH, Math.min(MAX_HEAD_PITCH, (rig.headLookPitch || 0) + bobPitch));
+        const headBlend = Math.min(1, 1 - Math.exp(-22 * dt));
+        rig.headYaw += (targetHeadYaw - rig.headYaw) * headBlend;
+        rig.headPitch += (targetHeadPitch - rig.headPitch) * headBlend;
 
         // Hide own mesh while scoping
         const hideSelf = isMe && scoping;

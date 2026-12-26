@@ -41,6 +41,12 @@ function steerYaw(currentYaw, targetYaw, maxDelta) {
   return normalizeAngle(currentYaw + Math.sign(diff) * maxDelta);
 }
 
+function steerValue(current, target, maxDelta) {
+  const diff = target - current;
+  if (Math.abs(diff) <= maxDelta) return target;
+  return current + Math.sign(diff) * maxDelta;
+}
+
 function dist3(ax, ay, az, bx, by, bz) {
   return Math.hypot(ax - bx, ay - by, az - bz);
 }
@@ -276,6 +282,7 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
               .map((m) => ({ ...m, done: false }))
           : [];
 
+      const initYaw = Math.atan2(-sp.x, -sp.z);
       agents[p.id] = {
         playerId: p.id,
         name: p.name,
@@ -289,9 +296,14 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
         y: getGroundHeightAt(map, sp.x, sp.z, sp.y + 1),
         z: sp.z,
         vy: 0,
-        yaw: Math.atan2(-sp.x, -sp.z),
-        bodyYaw: Math.atan2(-sp.x, -sp.z),
+        yaw: initYaw,
+        bodyYaw: initYaw,
+        headYaw: initYaw,
+        headPitch: 0,
         pitch: 0,
+        headTrackingCamera: true,
+        lastCamYaw: initYaw,
+        lastCamPitch: 0,
         grounded: true,
         flapping: false,
         anim: 'idle',
@@ -829,22 +841,52 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     resolveMovement(room.pa.map, agent, vx, vz, dt, { isFlying });
     agent.flapping = isFlying || !agent.grounded;
 
-    // Separate bodyYaw from head/look yaw
-    if (typeof agent.bodyYaw !== 'number' || !Number.isFinite(agent.bodyYaw)) {
-      agent.bodyYaw = agent.yaw;
-    }
+    // Separate headYaw/headPitch and bodyYaw from camera yaw/pitch
+    if (typeof agent.bodyYaw !== 'number' || !Number.isFinite(agent.bodyYaw)) agent.bodyYaw = agent.yaw;
+    if (typeof agent.headYaw !== 'number' || !Number.isFinite(agent.headYaw)) agent.headYaw = agent.yaw;
+    if (typeof agent.headPitch !== 'number' || !Number.isFinite(agent.headPitch)) agent.headPitch = 0;
+    if (typeof agent.headTrackingCamera !== 'boolean') agent.headTrackingCamera = true;
+    if (typeof agent.lastCamYaw !== 'number' || !Number.isFinite(agent.lastCamYaw)) agent.lastCamYaw = agent.yaw;
+    if (typeof agent.lastCamPitch !== 'number' || !Number.isFinite(agent.lastCamPitch)) agent.lastCamPitch = agent.pitch;
+
+    const clampedCamPitch = clamp(agent.pitch || 0, -PA_PHYSICS.MAX_HEAD_PITCH, PA_PHYSICS.MAX_HEAD_PITCH);
+    const camMoved =
+      Math.abs(normalizeAngle(agent.yaw - agent.lastCamYaw)) > 0.015 ||
+      Math.abs((agent.pitch || 0) - agent.lastCamPitch) > 0.015;
+
     if (agent.drawn || agent.scoping) {
+      agent.headTrackingCamera = true;
+      agent.headYaw = steerYaw(agent.headYaw, agent.yaw, PA_PHYSICS.BODY_AIM_SPEED * dt);
+      agent.headPitch = steerValue(agent.headPitch, clampedCamPitch, 10.0 * dt);
       agent.bodyYaw = steerYaw(agent.bodyYaw, agent.yaw, PA_PHYSICS.BODY_AIM_SPEED * dt);
     } else if (moving && Math.hypot(vx, vz) > 0.15) {
+      agent.headTrackingCamera = false;
       const moveYaw = Math.atan2(vx, vz);
+      agent.headYaw = steerYaw(agent.headYaw, moveYaw, PA_PHYSICS.HEAD_MOVE_SPEED * dt);
       agent.bodyYaw = steerYaw(agent.bodyYaw, moveYaw, PA_PHYSICS.BODY_FOLLOW_SPEED * dt);
+      const targetMovePitch = isFlying || !agent.grounded ? 0.10 : 0;
+      agent.headPitch = steerValue(agent.headPitch, targetMovePitch, 6.0 * dt);
+    } else {
+      if (!agent.headTrackingCamera && camMoved) {
+        agent.headTrackingCamera = true;
+      }
+      if (agent.headTrackingCamera) {
+        agent.headYaw = steerYaw(agent.headYaw, agent.yaw, PA_PHYSICS.HEAD_TRACK_SPEED * dt);
+        agent.headPitch = steerValue(agent.headPitch, clampedCamPitch, 8.0 * dt);
+      } else {
+        // Hold stopped pose naturally (align head gently with body, level pitch; do NOT snap 180 deg to camera)
+        agent.headYaw = steerYaw(agent.headYaw, agent.bodyYaw, 8.0 * dt);
+        agent.headPitch = steerValue(agent.headPitch, 0, 6.0 * dt);
+      }
     }
-    const headDiff = normalizeAngle(agent.yaw - agent.bodyYaw);
+    const headDiff = normalizeAngle(agent.headYaw - agent.bodyYaw);
     if (headDiff > PA_PHYSICS.MAX_HEAD_YAW) {
-      agent.bodyYaw = normalizeAngle(agent.yaw - PA_PHYSICS.MAX_HEAD_YAW);
+      agent.bodyYaw = normalizeAngle(agent.headYaw - PA_PHYSICS.MAX_HEAD_YAW);
     } else if (headDiff < -PA_PHYSICS.MAX_HEAD_YAW) {
-      agent.bodyYaw = normalizeAngle(agent.yaw + PA_PHYSICS.MAX_HEAD_YAW);
+      agent.bodyYaw = normalizeAngle(agent.headYaw + PA_PHYSICS.MAX_HEAD_YAW);
     }
+    agent.lastCamYaw = agent.yaw;
+    agent.lastCamPitch = agent.pitch || 0;
 
     // Detect nearby breadcrumb / golden mission spot
     let bestCrumb = null;
@@ -1113,6 +1155,11 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
     shooter.yaw = yaw;
     shooter.bodyYaw = yaw;
     shooter.pitch = pitch;
+    shooter.headYaw = yaw;
+    shooter.headPitch = clamp(pitch, -PA_PHYSICS.MAX_HEAD_PITCH, PA_PHYSICS.MAX_HEAD_PITCH);
+    shooter.headTrackingCamera = true;
+    shooter.lastCamYaw = yaw;
+    shooter.lastCamPitch = pitch;
 
     const w = getWeapon(shooter.weaponId);
     shooter.ammo -= 1;
@@ -1481,8 +1528,8 @@ function createPigeonAgentsEngine(onStateChange = () => {}, timersOverride = {},
         round2(a.x),
         round2(a.y),
         round2(a.z),
-        round2(a.yaw),
-        round2(a.pitch),
+        round2(typeof a.headYaw === 'number' ? a.headYaw : a.yaw),
+        round2(typeof a.headPitch === 'number' ? a.headPitch : a.pitch),
         ANIM_CODE[a.anim] || 0,
         a.drawn ? (WP_CODE[a.weaponId] || 1) : 0,
         flags,

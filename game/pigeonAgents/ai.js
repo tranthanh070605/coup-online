@@ -215,19 +215,14 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
       chooseNextNormalState(npc, map, now, crumbs);
     } else {
       const targetYaw = Math.atan2(diffX, diffZ);
-      npc.bodyYaw = steerYaw(npc.bodyYaw, targetYaw, 3.0 * dt);
-      if (now >= (npc.nextHeadLookAt || 0)) {
-        npc.headTargetYawOffset = Math.random() < 0.5 ? 0 : randRange(-0.45, 0.45);
-        npc.headTargetPitch = randRange(-0.12, 0.15);
-        npc.nextHeadLookAt = now + randRange(900, 2200);
-      }
-      const desiredHeadYaw = normalizeAngle(targetYaw + (npc.headTargetYawOffset || 0));
-      npc.yaw = steerYaw(npc.yaw, desiredHeadYaw, 5.2 * dt);
+      npc.yaw = steerYaw(npc.yaw, targetYaw, 5.5 * dt);
+      npc.bodyYaw = steerYaw(npc.bodyYaw, targetYaw, 3.2 * dt);
       const headDiff = normalizeAngle(npc.yaw - npc.bodyYaw);
       if (Math.abs(headDiff) > maxHeadYaw) {
         npc.yaw = normalizeAngle(npc.bodyYaw + Math.sign(headDiff) * maxHeadYaw);
       }
-      npc.pitch = steerValue(npc.pitch || 0, clamp(npc.headTargetPitch || 0, -0.12, 0.15), 3.5 * dt);
+      const walkPitch = npc.grounded ? 0 : 0.08;
+      npc.pitch = steerValue(npc.pitch || 0, walkPitch, 4.0 * dt);
       // Match EXACTLY player walk speed so players can blend in!
       vx = Math.sin(npc.bodyYaw) * PA_PHYSICS.WALK_SPEED;
       vz = Math.cos(npc.bodyYaw) * PA_PHYSICS.WALK_SPEED;

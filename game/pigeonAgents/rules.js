@@ -190,6 +190,8 @@ const PA_PHYSICS = {
   MAX_HEAD_PITCH: 0.70,      // ~40 deg natural head look up/down
   BODY_FOLLOW_SPEED: 9.5,    // rad/s when body turns to match movement
   BODY_AIM_SPEED: 16.0,      // rad/s when body snaps to aim on draw/shoot
+  HEAD_MOVE_SPEED: 14.0,     // rad/s head turn speed toward movement heading
+  HEAD_TRACK_SPEED: 15.0,    // rad/s smooth head tracking speed toward camera when standing still
   TICK_HZ: 15,
   SAFE_ZONE_TRIGGER_SEC: 45,
   SAFE_ZONE_GRACE_MS: 0,

@@ -774,24 +774,34 @@ test('neck articulation: standing still rotates only head within ±MAX_HEAD_YAW 
   p1.scoping = false;
   p1.yaw = 0;
   p1.bodyYaw = 0;
+  p1.headYaw = 0;
+  p1.headPitch = 0;
+  p1.headTrackingCamera = true;
+  p1.lastCamYaw = 0;
+  p1.lastCamPitch = 0;
 
-  // Turn head 0.8 rad (~46 deg, within ±1.31) while standing still -> bodyYaw stays 0
+  // Turn camera 0.8 rad (~46 deg, within ±1.31) while standing still -> headYaw tracks toward 0.8, bodyYaw stays 0
   game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0.8, moveX: 0, moveZ: 0 } });
-  game.engine.stepSimulation(room, 0.05, now + 50);
+  for (let i = 1; i <= 4; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
   assert.ok(Math.abs(p1.yaw - 0.8) < 1e-3);
+  assert.ok(Math.abs(p1.headYaw - 0.8) < 1e-2, `Expected headYaw to track camera 0.8, got ${p1.headYaw}`);
   assert.ok(Math.abs(p1.bodyYaw) < 1e-3, `Expected bodyYaw to stay stationary within limit, got ${p1.bodyYaw}`);
 
-  // Turn head 2.2 rad (~126 deg, beyond ±1.31) while standing still -> bodyYaw is pulled to limit
+  // Turn camera 2.2 rad (~126 deg, beyond ±1.31) while standing still -> bodyYaw is pulled to limit
   game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 2.2, moveX: 0, moveZ: 0 } });
-  game.engine.stepSimulation(room, 0.05, now + 100);
-  const diff = Math.abs(normAngleDiff(p1.yaw, p1.bodyYaw));
+  for (let i = 5; i <= 10; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
+  const diff = Math.abs(normAngleDiff(p1.headYaw, p1.bodyYaw));
   assert.ok(diff <= PA_PHYSICS.MAX_HEAD_YAW + 1e-3, `Head diff ${diff} exceeded MAX_HEAD_YAW`);
   assert.ok(p1.bodyYaw > 0.8, `Expected bodyYaw to follow beyond limit, got ${p1.bodyYaw}`);
 
   game.destroyRoom(room);
 });
 
-test('neck articulation: moving steers bodyYaw toward movement heading while keeping independent look yaw', () => {
+test('neck articulation: moving aligns head and body toward movement heading (head leads) and levels pitch', () => {
   const { game, room } = createHarness(2, { npcCount: 20 });
   enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
   const p1 = room.pa.agents.p1;
@@ -801,61 +811,158 @@ test('neck articulation: moving steers bodyYaw toward movement heading while kee
   p1.drawn = false;
   p1.scoping = false;
   p1.yaw = 0;
+  p1.pitch = -0.5;
   p1.bodyYaw = 0;
+  p1.headYaw = 0;
+  p1.headPitch = -0.5;
+  p1.headTrackingCamera = true;
+  p1.lastCamYaw = 0;
+  p1.lastCamPitch = -0.5;
 
   // Strafe right (moveX = 1, moveZ = 0) with camera yaw = 0 -> moveYaw = -PI/2
-  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0, moveX: 1, moveZ: 0 } });
-  for (let i = 1; i <= 5; i += 1) {
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0, pitch: -0.5, moveX: 1, moveZ: 0 } });
+  game.engine.stepSimulation(room, 0.05, now + 50);
+  // After 1 tick, headYaw should lead bodyYaw toward -PI/2 while camera yaw stays at 0
+  assert.ok(Math.abs(p1.yaw) < 1e-3, 'Camera yaw should stay at 0');
+  assert.ok(p1.headYaw < p1.bodyYaw, `Expected headYaw (${p1.headYaw}) to lead bodyYaw (${p1.bodyYaw}) toward -PI/2`);
+  assert.ok(p1.headPitch > -0.5, `Expected headPitch to level toward 0 while moving, got ${p1.headPitch}`);
+
+  for (let i = 2; i <= 8; i += 1) {
     game.engine.stepSimulation(room, 0.05, now + i * 50);
   }
-  assert.ok(Math.abs(p1.yaw) < 1e-3, 'Look yaw should stay at 0');
-  assert.ok(p1.bodyYaw < -0.5, `Expected bodyYaw to steer toward strafe dir (-PI/2), got ${p1.bodyYaw}`);
-  assert.ok(Math.abs(normAngleDiff(p1.yaw, p1.bodyYaw)) <= PA_PHYSICS.MAX_HEAD_YAW + 1e-3);
+  assert.ok(Math.abs(normAngleDiff(p1.headYaw, -Math.PI / 2)) < 0.05, `Expected headYaw aligned to moveYaw (-PI/2), got ${p1.headYaw}`);
+  assert.ok(Math.abs(normAngleDiff(p1.bodyYaw, -Math.PI / 2)) < 0.05, `Expected bodyYaw aligned to moveYaw (-PI/2), got ${p1.bodyYaw}`);
+  assert.ok(Math.abs(p1.headPitch) < 0.05, `Expected headPitch leveled near 0 while walking, got ${p1.headPitch}`);
+  assert.ok(Math.abs(normAngleDiff(p1.headYaw, p1.bodyYaw)) <= PA_PHYSICS.MAX_HEAD_YAW + 1e-3);
+
+  // Realtime snapshot must serialize headYaw in [4], headPitch in [5], and bodyYaw in [9]
+  const snap = game.engine.buildRealtimeSnapshot(room, 'p2');
+  const p1Tuple = snap.birds.find((b) => b[0] === p1.eid);
+  assert.ok(p1Tuple && p1Tuple.length === 10);
+  assert.ok(Math.abs(normAngleDiff(p1Tuple[4], p1.headYaw)) < 0.02, `Expected tuple[4] to serialize headYaw (${p1.headYaw}), got ${p1Tuple[4]}`);
+  assert.ok(Math.abs(p1Tuple[5] - p1.headPitch) < 0.02, `Expected tuple[5] to serialize headPitch (${p1.headPitch}), got ${p1Tuple[5]}`);
+  assert.ok(Math.abs(normAngleDiff(p1Tuple[9], p1.bodyYaw)) < 0.02, `Expected tuple[9] to serialize bodyYaw (${p1.bodyYaw}), got ${p1Tuple[9]}`);
 
   game.destroyRoom(room);
 });
 
-test('neck articulation: drawing weapon or firing aligns bodyYaw with aim yaw', () => {
+test('neck articulation: stopping holds pose until camera moves, then resumes neck tracking', () => {
+  const { game, room } = createHarness(2, { npcCount: 20 });
+  enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
+  const p1 = room.pa.agents.p1;
+  const now = Date.now();
+  p1.x = 0;
+  p1.z = 0;
+  p1.drawn = false;
+  p1.scoping = false;
+  p1.yaw = 0;
+  p1.pitch = 0;
+  p1.bodyYaw = 0;
+  p1.headYaw = 0;
+  p1.headPitch = 0;
+  p1.lastCamYaw = 0;
+  p1.lastCamPitch = 0;
+
+  // Walk backward (moveZ = -1) with camera yaw = 0 -> body & head turn toward PI
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0, pitch: 0, moveX: 0, moveZ: -1 } });
+  for (let i = 1; i <= 10; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
+  const stoppedBodyYaw = p1.bodyYaw;
+  assert.ok(Math.abs(normAngleDiff(stoppedBodyYaw, Math.PI)) < 0.05, `Expected stopped bodyYaw near PI, got ${stoppedBodyYaw}`);
+
+  // Stop moving WITHOUT rotating camera -> hold stopped pose (do NOT snap back toward camera yaw = 0)
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0, pitch: 0, moveX: 0, moveZ: 0 } });
+  for (let i = 11; i <= 18; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
+  assert.equal(p1.headTrackingCamera, false);
+  assert.ok(Math.abs(normAngleDiff(p1.bodyYaw, stoppedBodyYaw)) < 1e-2, 'Body should hold stopped orientation');
+  assert.ok(Math.abs(normAngleDiff(p1.headYaw, p1.bodyYaw)) < 0.05, 'Head should stay aligned with body until camera moves');
+
+  // Now move camera slightly (> 0.015 rad) -> neck tracking re-engages
+  game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0.25, pitch: 0, moveX: 0, moveZ: 0 } });
+  for (let i = 19; i <= 26; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
+  assert.equal(p1.headTrackingCamera, true);
+  assert.ok(Math.abs(normAngleDiff(p1.headYaw, 0.25)) < 0.05, `Expected headYaw to resume tracking camera 0.25, got ${p1.headYaw}`);
+
+  game.destroyRoom(room);
+});
+
+test('neck articulation: drawing weapon or firing aligns bodyYaw and headYaw with aim yaw', () => {
   const { game, room } = createHarness(2, { npcCount: 20 });
   enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
   const p1 = room.pa.agents.p1;
   const now = Date.now();
   p1.yaw = 0.9;
   p1.bodyYaw = 0;
+  p1.headYaw = 0;
   p1.drawn = true;
 
-  // Drawn weapon steers bodyYaw quickly toward aim yaw
+  // Drawn weapon steers both bodyYaw and headYaw quickly toward aim yaw
   game.handleRealtimeInput(room, 'p1', { event: 'pa:input', payload: { yaw: 0.9, drawn: true } });
   game.engine.stepSimulation(room, 0.05, now + 50);
   assert.ok(p1.bodyYaw > 0.7, `Expected drawn weapon to align bodyYaw toward 0.9, got ${p1.bodyYaw}`);
+  assert.ok(p1.headYaw > 0.7, `Expected drawn weapon to align headYaw toward 0.9, got ${p1.headYaw}`);
 
-  // Shooting snaps bodyYaw exactly to shot yaw
+  // Shooting snaps bodyYaw and headYaw exactly to shot yaw
   p1.bodyYaw = -0.3;
+  p1.headYaw = -0.2;
   const res = game.handleEvent(room, 'p1', 'pa:shoot', { yaw: 1.1, pitch: 0.05 });
   assert.equal(res.ok, true);
   assert.ok(Math.abs(normAngleDiff(p1.bodyYaw, 1.1)) < 1e-3, `Expected shoot to snap bodyYaw to 1.1, got ${p1.bodyYaw}`);
+  assert.ok(Math.abs(normAngleDiff(p1.headYaw, 1.1)) < 1e-3, `Expected shoot to snap headYaw to 1.1, got ${p1.headYaw}`);
 
   game.destroyRoom(room);
 });
 
-test('neck articulation: NPC flock turns heads naturally within limits and serializes bodyYaw', () => {
+test('neck articulation: NPC flock looks straight when walking and looks around naturally when idle', () => {
   const { game, room } = createHarness(2, { npcCount: 20 });
   enterPlaying(game, room, { p1: 'pistol', p2: 'pistol' });
   const now = Date.now();
 
-  // Force NPCs into idle with immediate look updates so test is deterministic
-  for (const npc of room.pa.npcs) {
+  // 1) Walking NPC looks straight along travel heading (head leads body, pitch -> 0, no sideways glance)
+  const walker = room.pa.npcs[0];
+  walker.aiState = 'walk';
+  walker.stateEndsAt = now + 20000;
+  walker.x = 0;
+  walker.z = 0;
+  walker.grounded = true;
+  walker.targetX = 12;
+  walker.targetZ = 0; // desired heading = +PI/2
+  walker.bodyYaw = 0;
+  walker.yaw = 0;
+  walker.pitch = 0.25;
+  walker.nextHeadLookAt = now - 10;
+  walker.headTargetYawOffset = 0.4;
+
+  game.engine.stepSimulation(room, 0.05, now + 50);
+  assert.ok(walker.yaw > walker.bodyYaw, `Expected walking NPC head (${walker.yaw}) to lead body (${walker.bodyYaw}) toward +PI/2`);
+  assert.ok(walker.pitch < 0.25, `Expected walking NPC pitch to level toward 0, got ${walker.pitch}`);
+  for (let i = 2; i <= 14; i += 1) {
+    game.engine.stepSimulation(room, 0.05, now + i * 50);
+  }
+  const travelYaw = Math.atan2(walker.targetX - walker.x, walker.targetZ - walker.z);
+  assert.ok(Math.abs(normAngleDiff(walker.yaw, travelYaw)) < 0.05, `Expected walking NPC head aligned with travel dir, got ${walker.yaw} vs ${travelYaw}`);
+  assert.ok(Math.abs(walker.pitch) < 0.05, `Expected walking NPC pitch leveled near 0, got ${walker.pitch}`);
+
+  // 2) Idle NPCs look around naturally within ±MAX_HEAD_YAW
+  for (let idx = 1; idx < room.pa.npcs.length; idx += 1) {
+    const npc = room.pa.npcs[idx];
     npc.aiState = 'idle';
     npc.stateEndsAt = now + 20000;
     npc.nextHeadLookAt = now - 10;
   }
-  for (let i = 1; i <= 12; i += 1) {
+  for (let i = 15; i <= 26; i += 1) {
     game.engine.stepSimulation(room, 0.05, now + i * 50);
   }
 
   let anyTurnedHead = false;
   let anyPitchedHead = false;
-  for (const npc of room.pa.npcs) {
+  for (let idx = 1; idx < room.pa.npcs.length; idx += 1) {
+    const npc = room.pa.npcs[idx];
     const diff = Math.abs(normAngleDiff(npc.yaw, npc.bodyYaw));
     assert.ok(diff <= PA_PHYSICS.MAX_HEAD_YAW + 1e-3, `NPC head diff ${diff} exceeded MAX_HEAD_YAW`);
     if (diff > 0.05) anyTurnedHead = true;
