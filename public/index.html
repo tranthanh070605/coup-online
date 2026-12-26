@@ -1702,36 +1702,66 @@
 
   <main id="view-animal-guess" class="view">
     <div id="ag-root" class="ag-root mode-3d">
-      <div class="ag-hud-top">
-        <div class="ag-hud-actions">
-          <button id="ag-toggle-view" type="button" class="ag-btn">📋 2D</button>
-          <button id="ag-cam-btn" type="button" class="ag-btn ag-btn-ghost">🎥 Góc nhìn</button>
-          <button id="ag-toggle-board" type="button" class="ag-btn">⊞ Bảng từ 24</button>
-        </div>
-        <div class="ag-status-center">
-          <div id="ag-turn-title" class="ag-turn-title">Đoán Con Vật</div>
-          <div id="ag-round-pill" class="ag-round-pill">Vòng 1/3 · Con vật &amp; Thần thoại</div>
-          <div><span id="ag-last-q" class="ag-last-q-pill hidden"></span></div>
-        </div>
-        <div class="ag-hud-actions">
-          <span id="ag-timer-badge" class="ag-timer-badge">⏱ --</span>
-          <button id="ag-history-btn" type="button" class="ag-btn ag-btn-ghost">📝 Lịch sử</button>
-          <button id="ag-score-btn" type="button" class="ag-btn ag-btn-ghost">⭐ Điểm</button>
-        </div>
-      </div>
-
+      <!-- 3D full-bleed stage -->
       <div id="ag-stage-3d" class="ag-stage-3d">
         <div id="ag-3d-canvas-wrap" class="ag-3d-canvas-wrap"></div>
         <div id="ag-3d-overlay" class="ag-3d-overlay"></div>
       </div>
 
+      <!-- Top HUD bar (matching reference screenshot) -->
+      <div class="ag-hud-top">
+        <div class="ag-hud-cluster">
+          <button id="ag-btn-copy" type="button" class="ag-circle-btn" title="Sao chép mã phòng" aria-label="Sao chép mã phòng">🔗</button>
+          <button id="ag-btn-players" type="button" class="ag-circle-btn" title="Người chơi" aria-label="Người chơi">👥</button>
+          <button id="ag-btn-rank" type="button" class="ag-circle-btn" title="Bảng điểm" aria-label="Bảng điểm">👑</button>
+          <button id="ag-toggle-view" type="button" class="ag-circle-btn" title="Chuyển 3D / 2D" aria-label="Chuyển 3D / 2D">⚙️</button>
+          <button id="ag-btn-return" type="button" class="ag-circle-btn" title="Đề nghị về sảnh chờ" aria-label="Về sảnh chờ">🚪</button>
+        </div>
+
+        <div class="ag-status-center">
+          <div id="ag-turn-title" class="ag-turn-title">Đoán Con Vật</div>
+          <div id="ag-round-pill" class="ag-round-pill">Vòng 1/3 · Động vật &amp; Thần thoại · 0★</div>
+          <div><span id="ag-last-q" class="ag-last-q-pill hidden"></span></div>
+        </div>
+
+        <div class="ag-hud-cluster">
+          <span id="ag-timer-badge" class="ag-timer-badge">⏱ --</span>
+          <button id="ag-cam-btn" type="button" class="ag-circle-btn" title="Đổi góc nhìn POV / Toàn cảnh" aria-label="Đổi góc nhìn">👁</button>
+          <button id="ag-toggle-board-top" type="button" class="ag-circle-btn" title="Thu gọn / Mở bảng từ" aria-label="Thu gọn bảng từ">⌄</button>
+          <button id="ag-btn-rules" type="button" class="ag-circle-btn" title="Luật chơi" aria-label="Luật chơi">📖</button>
+        </div>
+      </div>
+
+      <!-- 2D Players Strip (visible only in 2D mode) -->
       <div id="ag-2d-players" class="ag-2d-players hidden"></div>
 
-      <div id="ag-board-wrap" class="ag-board-wrap hidden">
+      <!-- Floating Wooden Word Board (open by default matching screenshot) -->
+      <div id="ag-board-wrap" class="ag-board-wrap">
         <div id="ag-board-grid" class="ag-board-grid"></div>
       </div>
 
-      <div id="ag-dock" class="ag-dock"></div>
+      <!-- Contextual action dock (Ask input / Yes-No-Unsure / Guess prompt) -->
+      <div id="ag-action-panel" class="ag-action-panel hidden"></div>
+
+      <!-- Emote Picker Popover -->
+      <div id="ag-emote-picker" class="ag-emote-picker hidden"></div>
+
+      <!-- Bottom Floating Pill Bar (matching reference screenshot) -->
+      <div class="ag-bottom-bar">
+        <div class="ag-bottom-spacer"></div>
+        <div class="ag-bottom-center">
+          <button id="ag-btn-collapse" type="button" class="ag-pill-btn ag-pill-icon" title="Thu gọn / Mở bảng từ" aria-label="Thu gọn bảng từ">▼</button>
+          <button id="ag-btn-table-focus" type="button" class="ag-pill-btn">Bàn chơi</button>
+          <button id="ag-toggle-board" type="button" class="ag-pill-btn">⊞ Bảng từ 24</button>
+          <span id="ag-status-pill" class="ag-status-pill">Đang chờ lượt</span>
+        </div>
+        <div class="ag-bottom-right">
+          <button id="ag-score-btn" type="button" class="ag-circle-btn" title="Bảng điểm" aria-label="Bảng điểm">🏆</button>
+          <button id="ag-emote-btn" type="button" class="ag-circle-btn" title="Biểu cảm 3D" aria-label="Biểu cảm 3D">😊</button>
+          <button id="ag-history-btn" type="button" class="ag-circle-btn" title="Lịch sử câu hỏi" aria-label="Lịch sử câu hỏi">💬</button>
+        </div>
+      </div>
+
       <div id="ag-modal-layer" class="hidden"></div>
     </div>
   </main>

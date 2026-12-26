@@ -18,6 +18,7 @@ const {
 } = require('../game/animalGuess/rules');
 const { AnimalGuessGame } = require('../game/games/animalGuess');
 const { createGameRegistry } = require('../game/registry');
+const { createAppServer } = require('../server');
 
 function makeRoom(playerCount = 3, gameType = 'animal-guess') {
   const players = [];
@@ -241,24 +242,57 @@ test('ASK timeout costs a turn and advances turn', async () => {
   game.destroyRoom(room);
 });
 
-test('frontend plugin contract: register, getStartStatus, flat lobby:updateConfig, renderGame, updateTimers', () => {
+test('frontend plugin contract matches client.js: init(ctx), renderLobby(state, isHost), renderGame(state) emits Ask/Chip/Answer/Guess/Skip', async () => {
   let registered = null;
-  const mockEl = () => ({
-    innerHTML: '',
-    textContent: '',
-    dataset: {},
-    value: '5',
-    disabled: false,
-    classList: {
-      add() {},
-      remove() {},
-      toggle() {},
-    },
-    addEventListener() {},
-    querySelector() { return mockEl(); },
-    querySelectorAll() { return []; },
-    getAttribute() { return null; },
-  });
+  const elements = new Map();
+  const makeMockEl = (id = '') => {
+    const listeners = {};
+    const children = [];
+    const el = {
+      id,
+      innerHTML: '',
+      textContent: '',
+      dataset: {},
+      value: '',
+      disabled: false,
+      style: {},
+      classList: {
+        add() {},
+        remove() {},
+        toggle() {},
+      },
+      addEventListener(ev, fn) {
+        listeners[ev] = listeners[ev] || [];
+        listeners[ev].push(fn);
+      },
+      async trigger(ev, eventObj = {}) {
+        const list = listeners[ev] || [];
+        for (const fn of list) {
+          await fn(eventObj);
+        }
+      },
+      getAttribute(name) {
+        return el.attrs ? el.attrs[name] || null : null;
+      },
+      querySelector(sel) {
+        if (children.length === 0) return makeMockEl(sel);
+        return children.find((c) => c._match && c._match(sel)) || null;
+      },
+      querySelectorAll(sel) {
+        return children.filter((c) => c._match && c._match(sel));
+      },
+      _setChildren(list) {
+        children.length = 0;
+        children.push(...list);
+      },
+    };
+    return el;
+  };
+
+  const getOrMake = (id) => {
+    if (!elements.has(id)) elements.set(id, makeMockEl(id));
+    return elements.get(id);
+  };
 
   const sandbox = {
     window: {
@@ -268,10 +302,12 @@ test('frontend plugin contract: register, getStartStatus, flat lobby:updateConfi
       AnimalGuess3D: null,
     },
     document: {
-      getElementById() { return mockEl(); },
+      getElementById(id) { return getOrMake(id); },
+      querySelector() { return null; },
     },
     localStorage: { getItem: () => '2d', setItem: () => {} },
     sessionStorage: { getItem: () => '[]', setItem: () => {} },
+    navigator: {},
     Date,
     setTimeout,
     clearTimeout,
@@ -283,48 +319,73 @@ test('frontend plugin contract: register, getStartStatus, flat lobby:updateConfi
 
   assert.ok(registered, 'Plugin should register itself');
   assert.equal(registered.id, 'animal-guess');
-  assert.equal(registered.minPlayers, 2);
-  assert.equal(registered.maxPlayers, 12);
+  assert.equal(registered.rulesContentId, 'rules-content-animal-guess');
+  assert.equal(typeof registered.init, 'function');
+  assert.equal(typeof registered.onLeaveView, 'function');
+  assert.equal(typeof registered.onStateChange, 'function');
+
+  // Wire pluginCtx ONLY through init(ctx), exactly like public/client.js!
+  const gameEvents = [];
+  const ackEvents = [];
+  const toasts = [];
+  registered.init({
+    getState: () => null,
+    emitGameEvent: async (event, payload) => {
+      gameEvents.push({ event, payload: JSON.parse(JSON.stringify(payload)) });
+      return { ok: true };
+    },
+    emitAck: async (event, payload) => {
+      ackEvents.push({ event, payload: JSON.parse(JSON.stringify(payload)) });
+      return { ok: true };
+    },
+    showToast: (msg, isErr) => toasts.push({ msg, isErr }),
+  });
 
   // getStartStatus contract
-  const s1 = registered.getStartStatus({ players: [{ id: 'p1' }] }, true);
-  assert.equal(s1.canStart, false);
-  assert.equal(typeof s1.label, 'string');
+  assert.equal(registered.getStartStatus({ players: [{ id: 'p1' }] }, true).canStart, false);
+  assert.equal(registered.getStartStatus({ players: [{ id: 'p1' }, { id: 'p2' }] }, false).canStart, false);
+  assert.equal(registered.getStartStatus({ players: [{ id: 'p1' }, { id: 'p2' }] }, true).canStart, true);
 
-  const s2 = registered.getStartStatus({ players: [{ id: 'p1' }, { id: 'p2' }] }, false);
-  assert.equal(s2.canStart, false);
+  // renderLobby(state, isHost) — 2 args matching client.js!
+  const roundsSel = makeMockEl('ag-cfg-rounds');
+  roundsSel.value = '5';
+  roundsSel._match = (s) => s === '#ag-cfg-rounds';
+  const topicSel = makeMockEl('ag-cfg-topic');
+  topicSel.value = 'fruits';
+  topicSel._match = (s) => s === '#ag-cfg-topic';
+  const lobbyBox = getOrMake('lobby-config-animal-guess');
+  lobbyBox._setChildren([roundsSel, topicSel]);
 
-  const s3 = registered.getStartStatus({ players: [{ id: 'p1' }, { id: 'p2' }] }, true);
-  assert.equal(s3.canStart, true);
-
-  // renderLobby sends flat lobby:updateConfig
-  const emitted = [];
-  let changeHandler = null;
-  const selectEl = {
-    value: '5',
-    addEventListener(ev, fn) { if (ev === 'change') changeHandler = fn; },
-  };
-  const lobbyContainer = {
-    innerHTML: '',
-    querySelector(sel) { return sel === '#ag-cfg-rounds' ? selectEl : null; },
-  };
   registered.renderLobby(
-    lobbyContainer,
-    { hostId: 'p1', myPlayerId: 'p1', config: { rounds: 3, boardSize: 24, askSeconds: 60 } },
-    { emit: (ev, payload) => emitted.push({ ev, payload }) }
+    { hostId: 'p1', myPlayerId: 'p1', config: { topic: 'animals', rounds: 3, boardSize: 24, askSeconds: 60 } },
+    true,
   );
-  assert.ok(changeHandler);
-  changeHandler();
-  assert.equal(emitted.length, 1);
-  assert.equal(emitted[0].ev, 'lobby:updateConfig');
-  assert.deepEqual(JSON.parse(JSON.stringify(emitted[0].payload)), { rounds: 5 });
+  await roundsSel.trigger('change');
+  await topicSel.trigger('change');
+  assert.deepEqual(ackEvents, [
+    { event: 'lobby:updateConfig', payload: { rounds: 5 } },
+    { event: 'lobby:updateConfig', payload: { topic: 'fruits' } },
+  ]);
 
-  // renderGame & updateTimers do not throw
-  const state = {
+  // renderGame(state) — 1 arg matching client.js! Test ASK input + Send button + Chip
+  const askInput = makeMockEl('ag-ask-input');
+  askInput.value = 'Có cánh không?';
+  askInput._match = (s) => s === '#ag-ask-input';
+  const askSend = makeMockEl('ag-ask-send');
+  askSend._match = (s) => s === '#ag-ask-send';
+  const quickChip = makeMockEl('chip');
+  quickChip.attrs = { 'data-q': 'Sống dưới nước?' };
+  quickChip._match = (s) => s === '.ag-chip';
+  const actionPanel = getOrMake('ag-action-panel');
+  actionPanel._setChildren([askInput, askSend, quickChip]);
+
+  const baseState = {
     code: 'ABC',
     phase: 'ASK',
     round: 1,
     totalRounds: 3,
+    topic: 'animals',
+    topicLabel: 'Động vật & Thần thoại',
     askerId: 'p1',
     myPlayerId: 'p1',
     board: [{ id: 'dog', name: 'Chó', emoji: '🐶', mythical: false }],
@@ -332,23 +393,154 @@ test('frontend plugin contract: register, getStartStatus, flat lobby:updateConfi
       { id: 'p1', name: 'A', isSelf: true, totalStars: 0, turnsUsed: 0, maxTurns: 2, animal: null },
       { id: 'p2', name: 'B', isSelf: false, totalStars: 0, turnsUsed: 0, maxTurns: 2, animal: { id: 'cat', name: 'Mèo', emoji: '🐱' } },
     ],
-    quickQuestions: ['Có cánh?'],
+    quickQuestions: ['Sống dưới nước?'],
     timerEndsAt: Date.now() + 30000,
     serverNow: Date.now(),
     fxEvents: [],
   };
-  assert.doesNotThrow(() => registered.renderGame(state, { emitGameEvent: () => {} }));
-  assert.doesNotThrow(() => registered.updateTimers(state));
+
+  registered.renderGame(baseState);
+  await askSend.trigger('click');
+  await quickChip.trigger('click');
+  assert.deepEqual(gameEvents[0], { event: 'ag:ask', payload: { text: 'Có cánh không?' } });
+  assert.deepEqual(gameEvents[1], { event: 'ag:ask', payload: { text: 'Sống dưới nước?' } });
+
+  // Test ANSWER phase button
+  const yesBtn = makeMockEl('yes');
+  yesBtn.attrs = { 'data-ans': 'yes' };
+  yesBtn._match = (s) => s === '[data-ans]';
+  actionPanel._setChildren([yesBtn]);
+  registered.renderGame({ ...baseState, phase: 'ANSWER', askerId: 'p2', currentQuestion: { text: 'Có cánh?' } });
+  await yesBtn.trigger('click');
+  assert.deepEqual(gameEvents[2], { event: 'ag:answer', payload: { value: 'yes' } });
+
+  // Test GUESS phase tile click & skip button
+  const tileEl = makeMockEl('tile');
+  tileEl.attrs = { 'data-tile-id': 'dog' };
+  tileEl._match = (s) => s === '.ag-tile';
+  getOrMake('ag-board-grid')._setChildren([tileEl]);
+  const skipBtn = makeMockEl('skip');
+  skipBtn._match = (s) => s === '#ag-skip-btn';
+  actionPanel._setChildren([skipBtn]);
+  registered.renderGame({ ...baseState, phase: 'GUESS', askerId: 'p1' });
+  await tileEl.trigger('click');
+  await skipBtn.trigger('click');
+  assert.deepEqual(gameEvents[3], { event: 'ag:guess', payload: { tileId: 'dog' } });
+  assert.deepEqual(gameEvents[4], { event: 'ag:skip', payload: {} });
+
+  assert.doesNotThrow(() => registered.updateTimers(baseState));
 });
 
-test('room3dScene & room3dCharacters support animal-guess mode and nod/shake reactions', () => {
+test('room3dScene, room3dCharacters & animalGuess3d use real headGroup rig & POV default', () => {
   const sceneSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'games', 'room3dScene.js'), 'utf8');
   assert.ok(sceneSrc.includes("mode === 'animal-guess'"));
   assert.ok(sceneSrc.includes("'animal-guess': '#9333ea'"));
+  assert.ok(sceneSrc.includes("this.tableMode === 'animal-guess'"));
+  assert.ok(sceneSrc.includes('agForeheadCard'));
 
   const charSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'games', 'room3dCharacters.js'), 'utf8');
   assert.ok(charSrc.includes("activeReaction === 'nod'"));
   assert.ok(charSrc.includes("activeReaction === 'shake'"));
+
+  const ag3dSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'games', 'animalGuess3d.js'), 'utf8');
+  assert.ok(ag3dSrc.includes('tr.charObj.rig.headGroup'), 'Must attach forehead cards to headGroup');
+  assert.equal(ag3dSrc.includes('tr.position'), false, 'Must NOT read nonexistent tr.position');
+  assert.ok(ag3dSrc.includes("defaultCameraMode === 'overview' ? 'overview' : 'pov'"));
+  assert.ok(ag3dSrc.includes('createWoodenRack'));
+  assert.ok(ag3dSrc.includes('createStarMedallion'));
+});
+
+test('end-to-end Socket.IO: create room, select animal-guess, ask -> answer -> guess updates state', async (t) => {
+  const srv = createAppServer({});
+  const sockets = new Set();
+  t.after(async () => {
+    for (const ws of sockets) { try { ws.close(); } catch {} }
+    await srv.close();
+    await new Promise((r) => srv.httpServer.close(() => r()));
+  });
+  await new Promise((r) => srv.httpServer.listen(0, '127.0.0.1', r));
+  const { port } = srv.httpServer.address();
+  const wsUrl = `ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`;
+
+  const connect = () => new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    sockets.add(ws);
+    let nextId = 1;
+    const pending = new Map();
+    const states = [];
+    const timer = setTimeout(() => reject(new Error('WS timeout')), 4000);
+    ws.addEventListener('error', reject);
+    ws.addEventListener('message', (ev) => {
+      const msg = String(ev.data || '');
+      if (msg.startsWith('0')) ws.send('40');
+      else if (msg === '2') ws.send('3');
+      else if (msg.startsWith('40')) {
+        clearTimeout(timer);
+        resolve({
+          states,
+          emitAck: (name, payload = {}) => new Promise((res, rej) => {
+            const id = nextId++;
+            const tk = setTimeout(() => rej(new Error(`Ack timeout ${name}`)), 4000);
+            pending.set(id, (d) => { clearTimeout(tk); res(d); });
+            ws.send(`42${id}${JSON.stringify([name, payload])}`);
+          }),
+        });
+      } else if (msg.startsWith('43')) {
+        const m = /^43(\d+)(.*)$/.exec(msg);
+        if (m && pending.has(Number(m[1]))) {
+          const cb = pending.get(Number(m[1]));
+          pending.delete(Number(m[1]));
+          cb(JSON.parse(m[2] || '[]')[0]);
+        }
+      } else if (msg.startsWith('42')) {
+        const m = /^42\d*(\[.*\])$/.exec(msg);
+        if (m) {
+          const [evName, payload] = JSON.parse(m[1]);
+          if (evName === 'game:state') states.push(payload);
+        }
+      }
+    });
+  });
+
+  const c1 = await connect();
+  const c2 = await connect();
+  const created = await c1.emitAck('room:create', { name: 'Host' });
+  assert.equal(created.ok, true);
+  const code = created.roomCode || created.code;
+  assert.ok(code, 'room:create should return roomCode');
+
+  const joined = await c2.emitAck('room:join', { name: 'Guest', roomCode: code });
+  assert.equal(joined.ok, true);
+
+  assert.equal((await c1.emitAck('lobby:selectGame', { gameType: 'animal-guess' })).ok, true);
+  assert.equal((await c1.emitAck('lobby:updateConfig', { rounds: 1, boardSize: 16, askSeconds: 60 })).ok, true);
+  assert.equal((await c1.emitAck('game:start', {})).ok, true);
+
+  await new Promise((r) => setTimeout(r, 80));
+  const latest1 = c1.states[c1.states.length - 1];
+  const latest2 = c2.states[c2.states.length - 1];
+  assert.equal(latest1.gameType, 'animal-guess');
+  assert.equal(latest1.phase, 'ASK');
+
+  const askerIsC1 = latest1.askerId === latest1.myPlayerId;
+  const askerClient = askerIsC1 ? c1 : c2;
+  const answerClient = askerIsC1 ? c2 : c1;
+  const targetAnimalId = (askerIsC1 ? latest2 : latest1).players.find((p) => !p.isSelf).animalId;
+  assert.ok(targetAnimalId);
+
+  const askAck = await askerClient.emitAck('game:event', { event: 'ag:ask', payload: { text: 'Có lông không?' } });
+  assert.equal(askAck.ok, true);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(askerClient.states[askerClient.states.length - 1].phase, 'ANSWER');
+
+  const ansAck = await answerClient.emitAck('game:event', { event: 'ag:answer', payload: { value: 'yes' } });
+  assert.equal(ansAck.ok, true);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(askerClient.states[askerClient.states.length - 1].phase, 'GUESS');
+
+  const guessAck = await askerClient.emitAck('game:event', { event: 'ag:guess', payload: { tileId: targetAnimalId } });
+  assert.equal(guessAck.ok, true);
+  assert.equal(guessAck.correct, true);
 });
 
 test('fruits catalog: 200 items (100 fruits + 100 veg), unique fruit- ids, no overlap with animals, all 40 Fluent 3D webps valid', () => {

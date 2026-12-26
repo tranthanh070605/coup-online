@@ -229,6 +229,12 @@
         paPlugin.onLeaveView();
       }
     }
+    if (activeViewId !== 'view-animal-guess') {
+      const agPlugin = window.GameRegistry.get('animal-guess');
+      if (agPlugin && typeof agPlugin.onLeaveView === 'function') {
+        agPlugin.onLeaveView();
+      }
+    }
     if (activeViewId === 'view-home') {
       if (window.videoHuongDanChoi) window.videoHuongDanChoi.close();
       if (window.cardCatalog) window.cardCatalog.close();

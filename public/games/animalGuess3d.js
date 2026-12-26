@@ -1,11 +1,10 @@
 (() => {
   'use strict';
 
-  const CAMERA_MODES = ['seat', 'board', 'overview'];
+  const CAMERA_MODES = ['pov', 'overview'];
   let cfg = {
     canvasWrap: null,
     overlayEl: null,
-    onTileClick: null,
     onCameraModeChange: null,
     onFallback: null,
   };
@@ -13,18 +12,14 @@
   let scene = null;
   let active = false;
   let propsRoot = null;
-  let boardGroup = null;
-  let foreheadGroup = null;
+  let decorGroup = null;
   let lastState = null;
-  let lastOpts = { struckIds: new Set() };
-  let lastBoardSig = '';
+  let lastDecorSig = '';
   let lastFxId = null;
-  let cameraModeIdx = 0;
+  let cameraMode = 'pov';
 
   const textureCache = new Map();
-  const tileMeshes = [];
-  const seatCardMeshes = new Map();
-  let hoveredMesh = null;
+  const foreheadMeshes = new Map(); // playerId -> { mesh, headGroup }
 
   function init(options = {}) {
     cfg = { ...cfg, ...options };
@@ -35,6 +30,25 @@
       if (tex && typeof tex.dispose === 'function') tex.dispose();
     }
     textureCache.clear();
+  }
+
+  function removeAllForeheadCards() {
+    for (const entry of foreheadMeshes.values()) {
+      if (entry.headGroup && entry.mesh) {
+        entry.headGroup.remove(entry.mesh);
+      }
+      if (entry.mesh) {
+        if (entry.mesh.geometry && typeof entry.mesh.geometry.dispose === 'function') {
+          entry.mesh.geometry.dispose();
+        }
+        if (Array.isArray(entry.mesh.material)) {
+          entry.mesh.material.forEach((m) => {
+            if (m && typeof m.dispose === 'function') m.dispose();
+          });
+        }
+      }
+    }
+    foreheadMeshes.clear();
   }
 
   function makeRoundedRect(ctx, x, y, w, h, r) {
@@ -51,92 +65,109 @@
     ctx.closePath();
   }
 
-  function buildCardCanvasTexture(THREE, animal, opts = {}) {
+  function drawCardContent(ctx, animal, img, opts = {}) {
+    if (opts.hidden) {
+      const grad = ctx.createLinearGradient(0, 0, 256, 300);
+      grad.addColorStop(0, '#5a3219');
+      grad.addColorStop(1, '#361a0a');
+      ctx.fillStyle = grad;
+      makeRoundedRect(ctx, 8, 8, 240, 284, 22);
+      ctx.fill();
+      ctx.strokeStyle = '#e5b95c';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 160px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('?', 128, 158);
+      return;
+    }
+
+    // Outer wooden/gold card frame matching reference screenshot
+    ctx.fillStyle = '#9a6537';
+    ctx.fillRect(0, 0, 256, 300);
+    ctx.fillStyle = '#fff9ec';
+    makeRoundedRect(ctx, 12, 12, 232, 276, 16);
+    ctx.fill();
+    ctx.strokeStyle = opts.mythical ? '#a855f7' : '#d4a656';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+
+    if (img) {
+      ctx.drawImage(img, 26, 22, 204, 204);
+    } else {
+      ctx.font = '132px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#4a2a12';
+      ctx.fillText((animal && animal.emoji) || '🐾', 128, 130);
+    }
+
+    ctx.fillStyle = '#3a1f0d';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = (animal && animal.name) || '';
+    const trimmed = label.length > 14 ? `${label.slice(0, 13)}…` : label;
+    ctx.fillText(trimmed, 128, 256);
+  }
+
+  function buildCardTexture(THREE, animal, opts = {}) {
     const key = opts.hidden
       ? '__hidden__'
-      : `${animal ? animal.id : 'none'}:${opts.struck ? 1 : 0}:${opts.mythical ? 1 : 0}`;
+      : `${animal ? animal.id : 'none'}:${opts.mythical ? 1 : 0}`;
     if (textureCache.has(key)) return textureCache.get(key);
 
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 300;
     const ctx = canvas.getContext('2d');
-
-    if (opts.hidden) {
-      const grad = ctx.createLinearGradient(0, 0, 256, 300);
-      grad.addColorStop(0, '#4c1d95');
-      grad.addColorStop(1, '#7e22ce');
-      ctx.fillStyle = grad;
-      makeRoundedRect(ctx, 8, 8, 240, 284, 24);
-      ctx.fill();
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = 10;
-      ctx.stroke();
-      ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 168px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('?', 128, 158);
-    } else {
-      ctx.fillStyle = opts.mythical ? '#f5ecff' : '#fff7e6';
-      makeRoundedRect(ctx, 6, 6, 244, 288, 22);
-      ctx.fill();
-      ctx.strokeStyle = opts.mythical ? '#9333ea' : '#d4a656';
-      ctx.lineWidth = 10;
-      ctx.stroke();
-
-      // Emoji fallback immediately visible
-      ctx.font = '128px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#4a2a12';
-      ctx.fillText((animal && animal.emoji) || '🐾', 128, 128);
-
-      // Name label
-      ctx.fillStyle = '#4a2a12';
-      ctx.font = 'bold 30px sans-serif';
-      const label = (animal && animal.name) || '';
-      ctx.fillText(label.length > 14 ? `${label.slice(0, 13)}…` : label, 128, 246);
-    }
+    drawCardContent(ctx, animal, null, opts);
 
     const tex = new THREE.CanvasTexture(canvas);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     textureCache.set(key, tex);
 
-    // Async upgrade texture with AI sticker webp if available
     if (!opts.hidden && animal && animal.id && typeof Image !== 'undefined') {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        ctx.fillStyle = opts.mythical ? '#f5ecff' : '#fff7e6';
-        makeRoundedRect(ctx, 6, 6, 244, 288, 22);
-        ctx.fill();
-        ctx.strokeStyle = opts.mythical ? '#9333ea' : '#d4a656';
-        ctx.lineWidth = 10;
-        ctx.stroke();
-        ctx.drawImage(img, 32, 24, 192, 192);
-        ctx.fillStyle = '#4a2a12';
-        ctx.font = 'bold 30px sans-serif';
-        const label = animal.name || '';
-        ctx.fillText(label.length > 14 ? `${label.slice(0, 13)}…` : label, 128, 250);
-        if (opts.struck) {
-          ctx.fillStyle = 'rgba(30,20,40,0.45)';
-          ctx.fillRect(0, 0, 256, 300);
-          ctx.strokeStyle = '#dc2626';
-          ctx.lineWidth = 14;
-          ctx.beginPath();
-          ctx.moveTo(36, 36);
-          ctx.lineTo(220, 264);
-          ctx.moveTo(220, 36);
-          ctx.lineTo(36, 264);
-          ctx.stroke();
-        }
+        drawCardContent(ctx, animal, img, opts);
         tex.needsUpdate = true;
       };
       img.onerror = () => {};
       img.src = `/assets/animal-guess/${animal.id}.webp`;
     }
 
+    return tex;
+  }
+
+  function buildRackTileTexture(THREE) {
+    const key = '__rack_q_tile__';
+    if (textureCache.has(key)) return textureCache.get(key);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f8e6c2';
+    makeRoundedRect(ctx, 4, 4, 120, 152, 12);
+    ctx.fill();
+    ctx.strokeStyle = '#c49448';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = '#7c4b22';
+    ctx.font = 'bold 92px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 64, 84);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    textureCache.set(key, tex);
     return tex;
   }
 
@@ -147,114 +178,190 @@
     if (!THREE || !root) return false;
     if (!propsRoot || propsRoot.parent !== root) {
       propsRoot = new THREE.Group();
-      boardGroup = new THREE.Group();
-      foreheadGroup = new THREE.Group();
-      propsRoot.add(boardGroup);
-      propsRoot.add(foreheadGroup);
+      decorGroup = new THREE.Group();
+      propsRoot.add(decorGroup);
       root.add(propsRoot);
     }
     return true;
   }
 
-  function rebuildBoard(state) {
-    const THREE = scene.getTHREE();
-    if (!boardGroup || !THREE) return;
-    const board = Array.isArray(state.board) ? state.board : [];
-    const struckIds = lastOpts.struckIds instanceof Set ? lastOpts.struckIds : new Set();
-    const sig = board.map((b) => `${b.id}:${struckIds.has(b.id) ? 1 : 0}`).join('|');
-    if (sig === lastBoardSig && tileMeshes.length === board.length) return;
-    lastBoardSig = sig;
+  function createStarMedallion(THREE, tableTopY) {
+    const g = new THREE.Group();
+    g.position.set(0, tableTopY + 0.015, 0);
 
-    while (boardGroup.children.length > 0) {
-      boardGroup.remove(boardGroup.children[0]);
+    // Cream saucer plate with red rim
+    const saucer = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.42, 0.035, 32),
+      new THREE.MeshStandardMaterial({ color: '#f8eed6', roughness: 0.55 }),
+    );
+    saucer.receiveShadow = true;
+    saucer.castShadow = true;
+    g.add(saucer);
+
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.44, 0.022, 10, 32),
+      new THREE.MeshStandardMaterial({ color: '#b94132', roughness: 0.45 }),
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.018;
+    g.add(rim);
+
+    // Red raised star pedestal + golden crown cap
+    const baseStar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.28, 0.08, 6),
+      new THREE.MeshStandardMaterial({ color: '#d9534f', roughness: 0.38, metalness: 0.12 }),
+    );
+    baseStar.position.y = 0.055;
+    baseStar.castShadow = true;
+    g.add(baseStar);
+
+    const goldTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.15, 0.045, 5),
+      new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.26, metalness: 0.65 }),
+    );
+    goldTop.position.y = 0.11;
+    goldTop.rotation.y = Math.PI / 5;
+    goldTop.castShadow = true;
+    g.add(goldTop);
+
+    return g;
+  }
+
+  function createWoodenRack(THREE, tileTex) {
+    const rack = new THREE.Group();
+    const woodMat = new THREE.MeshStandardMaterial({ color: '#5c2c16', roughness: 0.65, metalness: 0.06 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#d4a656', roughness: 0.35, metalness: 0.55 });
+    const tileSideMat = new THREE.MeshStandardMaterial({ color: '#e5cf9e', roughness: 0.6 });
+    const tileFaceMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.55 });
+
+    // Wooden tray base & lip
+    const trayW = 0.96;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(trayW, 0.07, 0.22), woodMat);
+    base.position.set(0, 0.035, 0);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    rack.add(base);
+
+    const frontLip = new THREE.Mesh(new THREE.BoxGeometry(trayW + 0.02, 0.09, 0.03), woodMat);
+    frontLip.position.set(0, 0.05, 0.105);
+    frontLip.castShadow = true;
+    rack.add(frontLip);
+
+    const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(trayW + 0.03, 0.018, 0.036), trimMat);
+    goldTrim.position.set(0, 0.09, 0.105);
+    rack.add(goldTrim);
+
+    // 8 upright mini '?' clue tiles in the rack
+    const tileCount = 8;
+    const tileGeo = new THREE.BoxGeometry(0.102, 0.16, 0.02);
+    const span = trayW - 0.14;
+    for (let i = 0; i < tileCount; i += 1) {
+      const tx = -span / 2 + (i / (tileCount - 1)) * span;
+      const tile = new THREE.Mesh(tileGeo, [
+        tileSideMat,
+        tileSideMat,
+        tileSideMat,
+        tileSideMat,
+        tileFaceMat,
+        tileSideMat,
+      ]);
+      tile.position.set(tx, 0.145, -0.02);
+      tile.rotation.x = -0.22;
+      tile.castShadow = true;
+      rack.add(tile);
     }
-    tileMeshes.length = 0;
 
-    if (board.length === 0) return;
+    return rack;
+  }
 
-    const cols = board.length <= 16 ? 8 : board.length <= 24 ? 8 : 8;
-    const rows = Math.ceil(board.length / cols);
-    const tileW = 0.24;
-    const tileH = 0.28;
-    const gapX = 0.03;
-    const gapZ = 0.09;
-    const totalW = cols * tileW + (cols - 1) * gapX;
-    const totalD = rows * 0.22 + (rows - 1) * gapZ;
+  function rebuildTableDecor(state) {
+    const THREE = scene.getTHREE();
+    if (!decorGroup || !THREE) return;
+    const players = Array.isArray(state.players) ? state.players : [];
+    const sig = players.map((p) => `${p.id}:${p.isSelf ? 1 : 0}`).join('|');
+    if (sig === lastDecorSig && decorGroup.children.length > 0) return;
+    lastDecorSig = sig;
 
-    // Wooden stand base
-    const baseMat = new THREE.MeshStandardMaterial({ color: '#5c361a', roughness: 0.72 });
-    const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.16, 0.04, totalD + 0.18), baseMat);
-    baseMesh.position.set(0, 0.02, 0);
-    baseMesh.receiveShadow = true;
-    boardGroup.add(baseMesh);
+    while (decorGroup.children.length > 0) {
+      decorGroup.remove(decorGroup.children[0]);
+    }
 
-    const tileGeo = new THREE.BoxGeometry(tileW, tileH, 0.022);
-    const sideMat = new THREE.MeshStandardMaterial({ color: '#d4a656', roughness: 0.55 });
+    let tableTopY = 0.78;
+    const tileTex = buildRackTileTexture(THREE);
+    players.forEach((p) => {
+      const tr = scene.getSeatTransform ? scene.getSeatTransform(p.id) : null;
+      if (!tr) return;
+      if (typeof tr.tableTopY === 'number') tableTopY = tr.tableTopY;
+      if (tr.isSelf) return;
 
-    board.forEach((animal, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = -totalW / 2 + tileW / 2 + col * (tileW + gapX);
-      const z = -totalD / 2 + 0.11 + row * (0.22 + gapZ);
-      const isStruck = struckIds.has(animal.id);
-      const frontTex = buildCardCanvasTexture(THREE, animal, {
-        struck: isStruck,
-        mythical: Boolean(animal.mythical),
-      });
-      const frontMat = new THREE.MeshStandardMaterial({
-        map: frontTex,
-        roughness: 0.5,
-        opacity: isStruck ? 0.5 : 1,
-        transparent: isStruck,
-      });
-      const mesh = new THREE.Mesh(tileGeo, [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
-      mesh.position.set(x, tileH / 2 + 0.03, z);
-      mesh.rotation.x = -0.35;
-      mesh.castShadow = true;
-      mesh.userData = { tileId: animal.id, tileName: animal.name, baseY: tileH / 2 + 0.03 };
-      boardGroup.add(mesh);
-      tileMeshes.push(mesh);
+      const rack = createWoodenRack(THREE, tileTex);
+      const radiusScale = 0.9;
+      rack.position.set(tr.tableEdgeX * radiusScale, tr.tableTopY, tr.tableEdgeZ * radiusScale);
+      rack.rotation.y = tr.seatAngle + Math.PI;
+      decorGroup.add(rack);
     });
+
+    decorGroup.add(createStarMedallion(THREE, tableTopY));
   }
 
   function syncForeheadCards(state) {
     const THREE = scene.getTHREE();
-    if (!foreheadGroup || !THREE) return;
+    if (!THREE) return;
     const players = Array.isArray(state.players) ? state.players : [];
     const activeIds = new Set(players.map((p) => p.id));
 
-    for (const [pid, mesh] of seatCardMeshes.entries()) {
+    for (const [pid, rec] of foreheadMeshes.entries()) {
       if (!activeIds.has(pid)) {
-        foreheadGroup.remove(mesh);
-        seatCardMeshes.delete(pid);
+        if (rec.headGroup && rec.mesh) rec.headGroup.remove(rec.mesh);
+        foreheadMeshes.delete(pid);
       }
     }
 
-    const cardGeo = new THREE.BoxGeometry(0.42, 0.48, 0.028);
-    const sideMat = new THREE.MeshStandardMaterial({ color: '#d4a656', roughness: 0.45 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: '#8f5829', roughness: 0.55, metalness: 0.1 });
+    const cardGeo = new THREE.BoxGeometry(0.46, 0.52, 0.032);
+    const clipGeo = new THREE.BoxGeometry(0.14, 0.06, 0.055);
+    const clipMat = new THREE.MeshStandardMaterial({ color: '#d4a656', roughness: 0.35, metalness: 0.55 });
 
     players.forEach((p) => {
       const tr = scene.getSeatTransform ? scene.getSeatTransform(p.id) : null;
-      if (!tr || !tr.position) return;
-      const hidden = Boolean(p.isSelf && !p.revealed && state.phase !== 'ROUND_END' && state.phase !== 'GAME_OVER');
-      const tex = buildCardCanvasTexture(THREE, p.animal, {
+      if (!tr || !tr.charObj || !tr.charObj.rig || !tr.charObj.rig.headGroup) return;
+
+      const headGroup = tr.charObj.rig.headGroup;
+      const hidden = Boolean(
+        p.isSelf && !p.revealed && state.phase !== 'ROUND_END' && state.phase !== 'GAME_OVER',
+      );
+      const tex = buildCardTexture(THREE, p.animal, {
         hidden,
         mythical: Boolean(p.animal && p.animal.mythical),
       });
-      const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 });
-      let mesh = seatCardMeshes.get(p.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(cardGeo, [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat]);
+      const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.04 });
+      const cardSig = hidden ? '__hidden__' : (p.animal ? p.animal.id : '__empty__');
+
+      let rec = foreheadMeshes.get(p.id);
+      if (!rec || rec.headGroup !== headGroup) {
+        if (rec && rec.headGroup && rec.mesh) rec.headGroup.remove(rec.mesh);
+        const group = new THREE.Group();
+        group.userData.agForeheadCard = true;
+
+        const mesh = new THREE.Mesh(cardGeo, [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat]);
         mesh.castShadow = true;
-        foreheadGroup.add(mesh);
-        seatCardMeshes.set(p.id, mesh);
-      } else {
-        mesh.material = [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat];
-      }
-      mesh.position.set(tr.position.x, tr.position.y + 1.48, tr.position.z);
-      mesh.userData = { baseY: tr.position.y + 1.48, phase: p.id.length };
-      if (tr.rotationY !== undefined) {
-        mesh.rotation.set(0, tr.rotationY, 0);
+        group.add(mesh);
+
+        const clip = new THREE.Mesh(clipGeo, clipMat);
+        clip.position.set(0, -0.27, 0.006);
+        group.add(clip);
+
+        // Attach to plushie headGroup so it nods & shakes naturally with the character!
+        const localTopY = Math.max(0.46, (Number(tr.charObj.headTopY) || 1.15) - 0.72 + 0.16);
+        group.position.set(0, localTopY, 0.08);
+        group.rotation.set(-0.08, 0, 0);
+        headGroup.add(group);
+
+        rec = { mesh: group, cardMesh: mesh, headGroup, sig: cardSig };
+        foreheadMeshes.set(p.id, rec);
+      } else if (rec.sig !== cardSig) {
+        rec.cardMesh.material = [sideMat, sideMat, sideMat, sideMat, faceMat, faceMat];
+        rec.sig = cardSig;
       }
     });
   }
@@ -273,30 +380,55 @@
         else if (p.id === askerId) scene.setExpression(p.id, 'thinking');
         else scene.setExpression(p.id, 'neutral');
       }
+
       scene.updateSeatOverlay(p.id, (entry) => {
         if (!entry || !entry.pillWrap) return;
-        let badge = entry.pillWrap.querySelector('.ag-seat-card-badge');
-        if (!badge) {
-          badge = document.createElement('div');
-          badge.className = 'ag-seat-card-badge';
-          entry.pillWrap.appendChild(badge);
-        }
-        const hidden = Boolean(p.isSelf && !p.revealed && state.phase !== 'ROUND_END' && state.phase !== 'GAME_OVER');
-        if (hidden) {
-          badge.className = 'ag-seat-card-badge hidden-self';
-          badge.textContent = `❓ Bạn · ${p.totalStars || 0}★`;
-        } else if (p.animal) {
-          badge.className = 'ag-seat-card-badge';
-          badge.textContent = `${p.animal.emoji} ${p.animal.name} · ${p.totalStars || 0}★`;
+        // Hide default lobby pill inside Animal Guess so we show the exact wooden/gold nameplate
+        if (entry.pillEl) entry.pillEl.style.display = 'none';
+
+        let box = entry.pillWrap.querySelector('.ag-seat-overlay');
+        if (!box) {
+          box = document.createElement('div');
+          box.className = 'ag-seat-overlay';
+          entry.pillWrap.appendChild(box);
         }
 
-        let ansBubble = entry.pillWrap.querySelector('.ag-seat-answer-bubble');
+        const isAsker = p.id === askerId && state.phase !== 'ROUND_END' && state.phase !== 'GAME_OVER';
+        const hidden = Boolean(
+          p.isSelf && !p.revealed && state.phase !== 'ROUND_END' && state.phase !== 'GAME_OVER',
+        );
+
+        let topEl = box.querySelector('.ag-seat-pill');
+        if (!topEl) {
+          topEl = document.createElement('div');
+          box.appendChild(topEl);
+        }
+        topEl.className = `ag-seat-pill${isAsker ? ' is-asker' : ''}${p.correct ? ' is-done' : ''}`;
+        const icon = isAsker ? '⏱ ' : '• ';
+        topEl.textContent = `${icon}${p.name}  ${p.totalStars || 0}★`;
+
+        let subEl = box.querySelector('.ag-seat-animal');
+        if (!subEl) {
+          subEl = document.createElement('div');
+          box.appendChild(subEl);
+        }
+        if (hidden) {
+          subEl.className = 'ag-seat-animal is-hidden';
+          subEl.textContent = '❓';
+        } else if (p.animal) {
+          subEl.className = 'ag-seat-animal';
+          subEl.textContent = p.animal.name;
+        } else {
+          subEl.textContent = '';
+        }
+
+        let ansBubble = box.querySelector('.ag-seat-answer-bubble');
         if (p.answer && (state.phase === 'ANSWER' || state.phase === 'GUESS')) {
           if (!ansBubble) {
             ansBubble = document.createElement('div');
-            entry.pillWrap.appendChild(ansBubble);
+            box.appendChild(ansBubble);
           }
-          const map = { yes: ['Có ✓', 'yes'], no: ['Không ✕', 'no'], unsure: ['Không chắc ?', 'unsure'] };
+          const map = { yes: ['Có ✓', 'yes'], no: ['Không ✕', 'no'], unsure: ['? Không chắc', 'unsure'] };
           const info = map[p.answer] || ['', ''];
           ansBubble.className = `ag-seat-answer-bubble ${info[1]}`;
           ansBubble.textContent = info[0];
@@ -305,43 +437,6 @@
         }
       });
     });
-  }
-
-  function handleCanvasClick(event, raycaster, camera) {
-    if (!active || !lastState || tileMeshes.length === 0) return false;
-    if (lastState.phase !== 'GUESS' || lastState.askerId !== lastState.myPlayerId) return false;
-    const hits = raycaster.intersectObjects(tileMeshes, false);
-    if (hits.length > 0 && hits[0].object && hits[0].object.userData.tileId) {
-      if (typeof cfg.onTileClick === 'function') {
-        cfg.onTileClick(hits[0].object.userData.tileId);
-      }
-      return true;
-    }
-    return false;
-  }
-
-  function handleCanvasHover(event, raycaster) {
-    if (!active || tileMeshes.length === 0) return;
-    const hits = raycaster.intersectObjects(tileMeshes, false);
-    const next = hits.length > 0 ? hits[0].object : null;
-    if (hoveredMesh && hoveredMesh !== next) {
-      hoveredMesh.position.y = hoveredMesh.userData.baseY;
-    }
-    hoveredMesh = next;
-    if (hoveredMesh && lastState && lastState.phase === 'GUESS' && lastState.askerId === lastState.myPlayerId) {
-      hoveredMesh.position.y = hoveredMesh.userData.baseY + 0.06;
-      if (cfg.canvasWrap) cfg.canvasWrap.style.cursor = 'pointer';
-    } else if (cfg.canvasWrap) {
-      cfg.canvasWrap.style.cursor = '';
-    }
-  }
-
-  function updateLoop(dt, elapsed) {
-    for (const mesh of seatCardMeshes.values()) {
-      const baseY = mesh.userData.baseY || 1.5;
-      const phase = mesh.userData.phase || 0;
-      mesh.position.y = baseY + Math.sin(elapsed * 2.2 + phase) * 0.035;
-    }
   }
 
   async function activate(options = {}) {
@@ -359,15 +454,17 @@
       return false;
     }
 
+    cameraMode = options.defaultCameraMode === 'overview' ? 'overview' : 'pov';
     scene.attachHost({
       canvasWrap: cfg.canvasWrap,
       overlayEl: cfg.overlayEl,
       mode: 'animal-guess',
-      onCanvasClick: handleCanvasClick,
-      onCanvasHover: handleCanvasHover,
+      onCanvasClick: () => false,
+      onCanvasHover: () => {},
       onPlayerClick: () => false,
       onCameraModeChange: (mode) => {
-        if (typeof cfg.onCameraModeChange === 'function') cfg.onCameraModeChange(mode);
+        cameraMode = mode === 'overview' ? 'overview' : 'pov';
+        if (typeof cfg.onCameraModeChange === 'function') cfg.onCameraModeChange(cameraMode);
       },
       onFallback: (err) => {
         active = false;
@@ -385,46 +482,40 @@
 
     scene.setTableMode('animal-guess');
     if (typeof scene.setCameraMode === 'function') {
-      scene.setCameraMode(options.defaultCameraMode || 'overview');
+      scene.setCameraMode(cameraMode);
     }
-    scene.registerUpdateHook('animalGuess3d', updateLoop);
     scene.setActive(true);
     ensureGroups();
-    if (lastState) syncState(lastState, lastOpts);
+    if (lastState) syncState(lastState);
     return true;
   }
 
   function deactivate() {
     active = false;
-    hoveredMesh = null;
-    lastBoardSig = '';
+    lastDecorSig = '';
     lastFxId = null;
-    seatCardMeshes.clear();
-    tileMeshes.length = 0;
+    removeAllForeheadCards();
     clearTextureCache();
-    if (cfg.canvasWrap) cfg.canvasWrap.style.cursor = '';
     if (scene) {
-      if (typeof scene.unregisterUpdateHook === 'function') {
-        scene.unregisterUpdateHook('animalGuess3d');
+      if (typeof scene.resetSeatsForLobby === 'function') {
+        scene.resetSeatsForLobby();
       }
       const g = scene.getGamePropsGroup ? scene.getGamePropsGroup() : null;
       if (g) {
         while (g.children.length > 0) g.remove(g.children[0]);
       }
       propsRoot = null;
-      boardGroup = null;
-      foreheadGroup = null;
+      decorGroup = null;
     }
   }
 
-  function syncState(state, opts = {}) {
+  function syncState(state) {
     lastState = state;
-    lastOpts = { ...lastOpts, ...opts };
     if (!active || !scene || !scene.ready || !state) return;
     if (!ensureGroups()) return;
     scene.setTableMode('animal-guess');
     scene.syncPlayers(state.players || [], 'animal-guess');
-    rebuildBoard(state);
+    rebuildTableDecor(state);
     syncForeheadCards(state);
     syncPlayerOverlays(state);
   }
@@ -441,13 +532,16 @@
     batch.forEach((ev) => {
       if (typeof scene.triggerReaction === 'function') {
         if (ev.type === 'answer' && ev.playerId) {
-          if (ev.value === 'yes') scene.triggerReaction(ev.playerId, 'nod', 1.3);
-          else if (ev.value === 'no') scene.triggerReaction(ev.playerId, 'shake', 1.3);
+          if (ev.value === 'yes') scene.triggerReaction(ev.playerId, 'nod', 1.35);
+          else if (ev.value === 'no') scene.triggerReaction(ev.playerId, 'shake', 1.35);
         } else if (ev.type === 'guess-correct' && ev.playerId) {
           scene.triggerReaction(ev.playerId, 'celebrate', 1.8);
         } else if (ev.type === 'guess-wrong' && ev.playerId) {
           scene.triggerReaction(ev.playerId, 'hit', 1.4);
         }
+      }
+      if (typeof scene.setAutoGlanceTarget === 'function' && ev.type === 'ask' && ev.askerId) {
+        scene.setAutoGlanceTarget(ev.askerId, 2000);
       }
     });
     lastFxId = fxEvents[fxEvents.length - 1].id;
@@ -458,16 +552,21 @@
   }
 
   function cycleCameraMode() {
-    cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
-    const mode = CAMERA_MODES[cameraModeIdx];
+    cameraMode = cameraMode === 'pov' ? 'overview' : 'pov';
     if (scene && typeof scene.setCameraMode === 'function') {
-      scene.setCameraMode(mode === 'board' ? 'topdown' : mode === 'seat' ? 'pov' : 'overview');
+      scene.setCameraMode(cameraMode);
     }
-    return mode;
+    return cameraMode;
   }
 
   function getCameraMode() {
-    return CAMERA_MODES[cameraModeIdx];
+    return cameraMode;
+  }
+
+  function triggerEmote(playerId, emoteId) {
+    if (scene && typeof scene.triggerEmote === 'function') {
+      scene.triggerEmote(playerId, emoteId);
+    }
   }
 
   function adjustZoom(delta) {
@@ -487,6 +586,7 @@
     resetFx,
     cycleCameraMode,
     getCameraMode,
+    triggerEmote,
     adjustZoom,
     clearFocus,
   };

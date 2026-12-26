@@ -839,9 +839,22 @@
           entry.charObj.setHoldingCards(0);
           entry.charObj.setTurnHighlight(false);
           entry.charObj.setExpression('neutral');
+          const headGroup = entry.charObj.rig && entry.charObj.rig.headGroup;
+          if (headGroup && Array.isArray(headGroup.children)) {
+            for (let i = headGroup.children.length - 1; i >= 0; i -= 1) {
+              const ch = headGroup.children[i];
+              if (ch && ch.userData && ch.userData.agForeheadCard) {
+                headGroup.remove(ch);
+              }
+            }
+          }
         }
         if (entry.pillEl) {
+          entry.pillEl.style.display = '';
           this._renderDefaultLobbyPill(entry);
+        }
+        if (entry.pillWrap) {
+          entry.pillWrap.querySelectorAll('.ag-seat-overlay').forEach((n) => n.remove());
         }
       }
     }
@@ -1384,8 +1397,13 @@
           continue;
         }
 
-        const anchorY = this.chairSeatY + 0.05 + entry.charObj.headTopY + 0.22;
-        proj.set(entry.worldX, anchorY, entry.worldZ);
+        const isAG = this.tableMode === 'animal-guess';
+        if (isAG) {
+          proj.set(entry.worldX * 0.78, this.tableTopY + 0.16, entry.worldZ * 0.78);
+        } else {
+          const anchorY = this.chairSeatY + 0.05 + entry.charObj.headTopY + 0.22;
+          proj.set(entry.worldX, anchorY, entry.worldZ);
+        }
         proj.project(this.camera);
 
         if (proj.z > 1 || proj.z < -1) {
