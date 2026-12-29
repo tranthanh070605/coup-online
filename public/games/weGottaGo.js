@@ -225,7 +225,7 @@
     const sprint = Boolean(keys.sprint || mobileSprintHeld);
     const jump = Boolean(keys.jump || mobileJumpHeld);
 
-    ctx.emitRealtime({
+    ctx.emitRealtime('wgg:input', {
       moveX,
       moveZ,
       yaw: localYaw,
@@ -1045,7 +1045,7 @@
       else if (code === 'KeyA' || code === 'ArrowLeft') keys.left = true;
       else if (code === 'KeyD' || code === 'ArrowRight') keys.right = true;
       else if (code === 'ShiftLeft' || code === 'ShiftRight') keys.sprint = true;
-      else if (code === 'Space') keys.jump = true;
+      else if (code === 'Space') { e.preventDefault(); keys.jump = true; emitRealtimeInput(true); }
       else if (code === 'KeyC') { keys.clench = true; emitRealtimeInput(true); }
       else if (code === 'KeyF' && !fartHeld && !e.repeat) beginFartCharge();
       else if (code === 'KeyT') emit('wgg:pullFinger');
@@ -1191,7 +1191,7 @@
       }
     },
 
-    onRealtime(data) {
+    onRealtimeFrame(data) {
       const frame = data && typeof data === 'object' && data.payload ? data.payload : data;
       if (!frame || !frame.me) return;
       latestFrame = frame;
@@ -1228,6 +1228,10 @@
       updateHud(frame);
       renderMinimap(frame);
       handleFxAudio(frame.fxEvents);
+    },
+
+    onRealtime(data) {
+      return this.onRealtimeFrame(data);
     },
 
     updateTimers(state, serverOffsetMs) {

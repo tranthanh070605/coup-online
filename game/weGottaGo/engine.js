@@ -1328,7 +1328,13 @@ function createWeGottaGoEngine(onStateChange = () => {}, timersOverride = {}, on
     }
     const p = wgg.players[playerId];
     if (!p) return { ok: false };
-    const payload = data && typeof data === 'object' && data.payload ? data.payload : data || {};
+    const hasPayloadKeys =
+      data && typeof data === 'object' && data.payload && typeof data.payload === 'object' && Object.keys(data.payload).length > 0;
+    const payload = hasPayloadKeys
+      ? data.payload
+      : data && typeof data === 'object' && data.event && typeof data.event === 'object'
+        ? data.event
+        : data || {};
     p.input = {
       moveX: clamp(Number(payload.moveX) || 0, -1, 1),
       moveZ: clamp(Number(payload.moveZ) || 0, -1, 1),

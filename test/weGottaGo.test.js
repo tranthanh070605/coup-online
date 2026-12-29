@@ -626,6 +626,8 @@ test('registry registers we-gotta-go & sanitizeStateForPlayer exposes timerEndsA
 test('frontend plugin contract (vm): init, getStartStatus, lobby:updateConfig flat, SHOP/LEVEL_CLEAR/PLAYING, updateTimers null -> ∞', () => {
   let registered = null;
   const lobbyConfigsSent = [];
+  const realtimeSent = [];
+  const docListeners = {};
   const elMap = new Map();
 
   function makeEl(id) {
@@ -670,7 +672,10 @@ test('frontend plugin contract (vm): init, getStartStatus, lobby:updateConfig fl
     },
     document: {
       getElementById: (id) => makeEl(id),
-      addEventListener() {},
+      addEventListener(ev, fn) {
+        if (!docListeners[ev]) docListeners[ev] = [];
+        docListeners[ev].push(fn);
+      },
       pointerLockElement: null,
     },
     performance: { now: () => 1000 },
@@ -701,7 +706,7 @@ test('frontend plugin contract (vm): init, getStartStatus, lobby:updateConfig fl
   registered.init({
     emitAck: (ev, p) => lobbyConfigsSent.push({ ev, p }),
     emitGameEvent: () => Promise.resolve({ ok: true }),
-    emitRealtime: () => {},
+    emitRealtime: (ev, p) => realtimeSent.push({ ev, p }),
     showToast: () => {},
   });
 
@@ -727,6 +732,49 @@ test('frontend plugin contract (vm): init, getStartStatus, lobby:updateConfig fl
   registered.renderGame({ phase: 'WGG_PLAYING', hostId: 'p1', myPlayerId: 'p1', wgg: { themeId: 'mansion', mapSeed: 123 } });
   registered.updateTimers({ phase: 'WGG_PLAYING', timerEndsAt: null }, 0);
   assert.ok(makeEl('wgg-hud-timer').textContent.includes('∞'));
+
+  // Realtime plugin contract: client.js calls onRealtimeFrame(frame)
+  assert.equal(typeof registered.onRealtimeFrame, 'function');
+  registered.onRealtimeFrame({
+    t: Date.now(),
+    phase: 'WGG_PLAYING',
+    themeId: 'mansion',
+    mapSeed: 123,
+    keysRequired: 2,
+    locksRemaining: 2,
+    doorOpen: false,
+    players: [['p1', 'A', 0, 0, 30, 0, 0, 42, 1, '', 0, 'bear', 'tp_crown', null]],
+    monsters: [],
+    items: [],
+    toilets: [],
+    projectiles: [],
+    fxEvents: [],
+    me: {
+      id: 'p1',
+      solidLevel: 20,
+      gasLevel: 22,
+      totalPressure: 42,
+      clenchStamina: 100,
+      clenching: false,
+      critical: false,
+      alive: true,
+      ghost: false,
+      inventory: [null, null, null, null],
+      selectedSlot: 0,
+      coins: 5,
+      moves: [],
+    },
+  });
+  assert.equal(makeEl('wgg-pressure-val').textContent, '42%');
+
+  // KeyC & Space must call emitRealtime with 2 args: ('wgg:input', payload)
+  const keydowns = docListeners.keydown || [];
+  keydowns.forEach((fn) => fn({ code: 'KeyC', preventDefault() {} }));
+  keydowns.forEach((fn) => fn({ code: 'Space', preventDefault() {} }));
+  const clenchCall = realtimeSent.find((r) => r.p && r.p.clench === true);
+  const jumpCall = realtimeSent.find((r) => r.p && r.p.jump === true);
+  assert.ok(clenchCall && clenchCall.ev === 'wgg:input', 'KeyC should emit wgg:input with clench=true');
+  assert.ok(jumpCall && jumpCall.ev === 'wgg:input', 'Space should emit wgg:input with jump=true');
 
   // LEVEL_CLEAR phase
   registered.renderGame({
