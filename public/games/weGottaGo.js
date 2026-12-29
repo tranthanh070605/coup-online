@@ -3,28 +3,95 @@
 
   const WGG_PHASES = {
     LOBBY: 'LOBBY',
+    SHOP: 'WGG_SHOP',
     PLAYING: 'WGG_PLAYING',
     ESCAPING: 'WGG_ESCAPING',
+    LEVEL_CLEAR: 'WGG_LEVEL_CLEAR',
     GAME_OVER: 'WGG_GAME_OVER',
+  };
+
+  const WGG_THEMES = {
+    mansion: { id: 'mansion', name: 'Biệt Thự Ma Ám', shortName: 'Biệt Thự', icon: '🏰' },
+    crypt: { id: 'crypt', name: 'Hầm Mộ Phân', shortName: 'Hầm Mộ', icon: '⚰️' },
+    poothulu: { id: 'poothulu', name: 'Thánh Địa Poothulu', shortName: 'Poothulu', icon: '🐙' },
   };
 
   const WGG_ITEM_ICONS = {
     key: '🔑',
-    jar: '🫙',
-    spare_pants: '🩲',
     flashlight: '🔦',
     plunger: '🪠',
-    stick: '🪵',
+    poop_knife: '🔪',
+    toilet_paper: '🧻',
+    jar: '🫙',
+    jar_full: '🟢',
+    clean_pants: '🩲',
+    gas_meds: '💊',
+    binder: '🍌',
+    burrito: '🌯',
+    supp_jump: '🚀',
+    supp_sprint: '⚡',
+    bumtek_blaster: '🔫',
+    coin: '🪙',
   };
 
   const WGG_ITEM_NAMES = {
     key: 'Chìa khóa',
-    jar: 'Lọ thủy tinh',
-    spare_pants: 'Quần dự phòng',
     flashlight: 'Đèn pin',
     plunger: 'Cây thông',
-    stick: 'Gậy gỗ',
+    poop_knife: 'Dao phân',
+    toilet_paper: 'Giấy VS',
+    jar: 'Lọ rỗng',
+    jar_full: 'Lọ rắm',
+    clean_pants: 'Quần sạch',
+    gas_meds: 'Thuốc hơi',
+    binder: 'Chuối xanh',
+    burrito: 'Burrito',
+    supp_jump: 'Supp Nhảy',
+    supp_sprint: 'Supp Chạy',
+    bumtek_blaster: 'BumTek',
+    coin: 'Xu',
   };
+
+  const WGG_ITEM_DESCS = {
+    key: 'Mở 1 ổ khóa tím trên cửa Nhà Vệ Sinh Công Cộng.',
+    flashlight: 'Bật/tắt chùm sáng soi đường & quái vật.',
+    plunger: 'Đập quái (1 dmg + choáng 1.2s) hoặc đẩy đồng đội.',
+    poop_knife: 'Chém nhanh tầm gần (2 dmg).',
+    toilet_paper: 'Ném quái (1 dmg, ×3 lên Xác ướp giấy VS).',
+    jar: 'Nhấn Q khi gas ≥ 20 để đóng Lọ rắm.',
+    jar_full: 'Ném (G) tạo mây độc bán kính 4m (2 dmg + choáng).',
+    clean_pants: 'Hồi sinh đồng đội đang là cục phân (E hoặc Q).',
+    gas_meds: 'Giảm 35 gas, giảm 50% tốc độ tăng gas (25s).',
+    binder: 'Giảm 12 mass, giảm 65% mass tự tăng (30s).',
+    burrito: '+18 mass nhưng chạy +10% & free sprint gas (20s).',
+    supp_jump: 'Nhảy không tốn áp lực, tốn 8 gas nhảy cao ×1.6 (40s).',
+    supp_sprint: 'Chạy +15%, free sprint gas, bỏ chậm nguy kịch (40s).',
+    bumtek_blaster: 'Bắn tia hơi tầm 9m (8 phát): 1 dmg + choáng 2s.',
+  };
+
+  const WGG_MOVES = {
+    kp_kick: { id: 'kp_kick', name: 'Cước Kung-Poo', icon: '🥋', desc: 'Đá (V) trúng quái gây 1 dmg + choáng 1s.' },
+    kp_fartdash: { id: 'kp_fartdash', name: 'Lướt Rắm', icon: '💨', desc: 'Perfect Fart lướt tới trước 4m.' },
+    kp_iron_gut: { id: 'kp_iron_gut', name: 'Ruột Thép', icon: '🛡️', desc: 'Giảm 25% mass từ bị dọa / bị đánh.' },
+  };
+
+  const WGG_SHOP_OFFERS = [
+    { id: 'clean_pants', kind: 'item', price: 8 },
+    { id: 'gas_meds', kind: 'item', price: 6 },
+    { id: 'binder', kind: 'item', price: 5 },
+    { id: 'burrito', kind: 'item', price: 3 },
+    { id: 'supp_jump', kind: 'item', price: 9 },
+    { id: 'supp_sprint', kind: 'item', price: 9 },
+    { id: 'plunger', kind: 'item', price: 6 },
+    { id: 'poop_knife', kind: 'item', price: 9 },
+    { id: 'toilet_paper', kind: 'item', price: 3 },
+    { id: 'jar', kind: 'item', price: 6 },
+    { id: 'flashlight', kind: 'item', price: 4 },
+    { id: 'bumtek_blaster', kind: 'item', price: 18 },
+    { id: 'kp_kick', kind: 'move', price: 15 },
+    { id: 'kp_fartdash', kind: 'move', price: 15 },
+    { id: 'kp_iron_gut', kind: 'move', price: 20 },
+  ];
 
   const MIN_PITCH = -1.05;
   const MAX_PITCH = 1.05;
