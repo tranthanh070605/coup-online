@@ -189,6 +189,72 @@
         }, i * 110);
       });
     },
+    playPerfectFart() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'sawtooth', 140, 75, 0.28, 0.2);
+      noiseBurst(ctx, 0.24, 340, 1.8, 0.18);
+      setTimeout(() => {
+        if (!muted && audioCtx) tone(audioCtx, 'triangle', 587, 880, 0.18, 0.18);
+      }, 90);
+    },
+    playStrain() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'sawtooth', 88, 38, 0.42, 0.26);
+      noiseBurst(ctx, 0.35, 290, 0.9, 0.22);
+    },
+    playFingerPull() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'triangle', 480, 260, 0.12, 0.16);
+      setTimeout(() => {
+        if (!muted && audioCtx) api.playPerfectFart();
+      }, 90);
+    },
+    playRevive() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      [392, 523, 659, 784].forEach((f, i) => {
+        setTimeout(() => {
+          if (!muted && audioCtx) tone(audioCtx, 'sine', f, f * 1.08, 0.18, 0.18);
+        }, i * 75);
+      });
+    },
+    playCoin() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'sine', 988, 1319, 0.14, 0.18);
+    },
+    playGasCloud() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      noiseBurst(ctx, 0.65, 420, 0.8, 0.24);
+      tone(ctx, 'sawtooth', 180, 55, 0.4, 0.16);
+    },
+    playMonsterDie() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'sawtooth', 320, 62, 0.45, 0.22);
+      noiseBurst(ctx, 0.3, 520, 1.2, 0.18);
+    },
+    playTapeworm() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'square', 220, 520, 0.22, 0.16);
+      noiseBurst(ctx, 0.28, 700, 1.5, 0.18);
+    },
+    playBuy() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'triangle', 740, 1047, 0.16, 0.18);
+    },
+    playBlaster() {
+      const ctx = ensureCtx();
+      if (!ctx) return;
+      tone(ctx, 'sawtooth', 920, 180, 0.2, 0.2);
+      noiseBurst(ctx, 0.16, 1100, 2.2, 0.15);
+    },
   };
 
   window.WeGottaGoAudio = api;

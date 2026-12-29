@@ -117,6 +117,24 @@
       }, rx, ry);
     }
 
+    if (style === 'poothulu_slime') {
+      return makeCanvasTex(THREE, 256, 256, (ctx) => {
+        ctx.fillStyle = '#1f291d';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = '#2d3a27';
+        ctx.fillRect(8, 8, 112, 112);
+        ctx.fillRect(136, 136, 112, 112);
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.35)';
+        ctx.beginPath(); ctx.arc(64, 64, 26, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(192, 182, 30, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+        ctx.beginPath(); ctx.arc(185, 68, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#0f170d';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, 252, 252);
+      }, rx, ry);
+    }
+
     // Default: warm dark oak wood planks
     return makeCanvasTex(THREE, 256, 256, (ctx) => {
       ctx.fillStyle = '#5c3c28';
@@ -180,25 +198,27 @@
           ctx.fillStyle = '#8b5a34';
           ctx.fillRect(0, y + 54, 256, 10);
         }
-      } else if (theme === 'school') {
-        ctx.fillStyle = '#cbd5c0';
-        ctx.fillRect(0, 0, 256, 160);
-        ctx.fillStyle = '#4d7c6f';
-        ctx.fillRect(0, 160, 256, 96);
-        ctx.fillStyle = '#fef08a';
-        ctx.fillRect(0, 154, 256, 8);
-      } else if (theme === 'mall') {
-        ctx.fillStyle = '#735e8c';
-        ctx.fillRect(0, 0, 256, 165);
-        ctx.fillStyle = '#4c3b61';
-        ctx.fillRect(0, 165, 256, 91);
-        ctx.fillStyle = '#e879f9';
-        ctx.fillRect(0, 158, 256, 8);
-        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-        ctx.lineWidth = 4;
-        for (let x = 64; x < 256; x += 64) {
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+      } else if (theme === 'poothulu') {
+        ctx.fillStyle = '#232e22';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let r = 0; r < 6; r += 1) {
+          const y = r * 43;
+          const off = (r % 2) * 32;
+          for (let c = -1; c < 5; c += 1) {
+            ctx.fillStyle = (r + c) % 2 === 0 ? '#2f3e2d' : '#263325';
+            ctx.fillRect(c * 64 + off + 2, y + 2, 60, 39);
+          }
         }
+        // Eerie cult eyes & green moss
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.3)';
+        ctx.fillRect(18, 195, 110, 36);
+        ctx.fillStyle = '#a3e635';
+        ctx.beginPath(); ctx.ellipse(128, 108, 26, 14, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#4c1d95';
+        ctx.beginPath(); ctx.ellipse(128, 108, 9, 12, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(128, 108, 26, 14, 0, 0, Math.PI * 2); ctx.stroke();
       } else {
         // Mansion damask wallpaper + warm dark oak wainscoting + gold trim
         ctx.fillStyle = '#3c4a6b';
@@ -502,8 +522,15 @@
       lid.position.y = 0.21;
       addOutline(THREE, lid, 1.1);
       g.add(body, lid);
-    } else if (itemId === 'spare_pants') {
-      const waist = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.14), toon(0x60a5fa, { emissive: 0x1d4ed8, emissiveIntensity: 0.2 }));
+    } else if (itemId === 'jar_full') {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.38, 12), toon(0x4ade80, { emissive: 0x16a34a, emissiveIntensity: 0.9, transparent: true, opacity: 0.92 }));
+      addOutline(THREE, body, 1.09);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 12), toon(0x92400e));
+      lid.position.y = 0.22;
+      addOutline(THREE, lid, 1.1);
+      g.add(body, lid);
+    } else if (itemId === 'clean_pants') {
+      const waist = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.14), toon(0x60a5fa, { emissive: 0x1d4ed8, emissiveIntensity: 0.25 }));
       addOutline(THREE, waist, 1.1);
       const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.14), toon(0x3b82f6));
       legL.position.set(-0.09, -0.15, 0);
@@ -511,6 +538,60 @@
       const legR = legL.clone();
       legR.position.x = 0.09;
       g.add(waist, legL, legR);
+    } else if (itemId === 'poop_knife') {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.08), toon(0x78350f));
+      handle.position.y = -0.14;
+      addOutline(THREE, handle, 1.12);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.09), toon(0xfacc15));
+      guard.position.y = -0.02;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.03), toon(0xe2e8f0, { emissive: 0x64748b, emissiveIntensity: 0.2 }));
+      blade.position.y = 0.21;
+      addOutline(THREE, blade, 1.12);
+      g.add(handle, guard, blade);
+    } else if (itemId === 'toilet_paper') {
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.28, 14), toon(0xf8fafc, { emissive: 0xe2e8f0, emissiveIntensity: 0.2 }));
+      addOutline(THREE, roll, 1.09);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 10), toon(0x92400e));
+      g.add(roll, core);
+    } else if (itemId === 'gas_meds') {
+      const capL = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.14, 6, 8), toon(0x4ade80, { emissive: 0x16a34a, emissiveIntensity: 0.35 }));
+      capL.rotation.z = 0.6;
+      addOutline(THREE, capL, 1.12);
+      g.add(capL);
+    } else if (itemId === 'binder') {
+      const banana = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.075, 8, 14, Math.PI * 0.9), toon(0xfacc15, { emissive: 0xa16207, emissiveIntensity: 0.25 }));
+      banana.rotation.z = -Math.PI * 0.15;
+      addOutline(THREE, banana, 1.1);
+      g.add(banana);
+    } else if (itemId === 'burrito') {
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.42, 12), toon(0xfde68a));
+      wrap.rotation.z = Math.PI / 2.2;
+      addOutline(THREE, wrap, 1.1);
+      const foil = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.16, 12), toon(0x94a3b8));
+      foil.rotation.z = Math.PI / 2.2;
+      foil.position.x = 0.12;
+      g.add(wrap, foil);
+    } else if (itemId === 'supp_jump' || itemId === 'supp_sprint') {
+      const col = itemId === 'supp_jump' ? 0xf97316 : 0x38bdf8;
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.38, 10), toon(col, { emissive: col, emissiveIntensity: 0.6 }));
+      addOutline(THREE, body, 1.14);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.12, 10), toon(0xf8fafc));
+      base.position.y = -0.22;
+      g.add(body, base);
+    } else if (itemId === 'bumtek_blaster') {
+      const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.44), toon(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.4 }));
+      addOutline(THREE, barrel, 1.1);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.12), toon(0x1e293b));
+      grip.position.set(0, -0.15, 0.12);
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.12, 10), toon(0xfacc15));
+      nozzle.rotation.x = Math.PI / 2;
+      nozzle.position.z = -0.26;
+      g.add(barrel, grip, nozzle);
+    } else if (itemId === 'coin') {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16), toon(0xfde047, { emissive: 0xca8a04, emissiveIntensity: 0.85 }));
+      disc.rotation.x = Math.PI / 2;
+      addOutline(THREE, disc, 1.12);
+      g.add(disc);
     } else if (itemId === 'flashlight') {
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.38, 10), toon(0xfacc15, { emissive: 0xa16207, emissiveIntensity: 0.25 }));
       tube.rotation.x = Math.PI / 2;
@@ -528,11 +609,6 @@
       cup.position.y = -0.12;
       addOutline(THREE, cup, 1.1);
       g.add(stick, cup);
-    } else if (itemId === 'stick') {
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 0.74, 8), toon(0xa16207));
-      rod.rotation.z = 0.2;
-      addOutline(THREE, rod, 1.14);
-      g.add(rod);
     } else {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), toon(0xe2e8f0));
       addOutline(THREE, box, 1.1);
@@ -977,6 +1053,86 @@
     return group;
   }
 
+  function buildTurdMob(THREE, grad) {
+    const group = new THREE.Group();
+    const brown = new THREE.MeshToonMaterial({ color: 0x78350f, gradientMap: grad });
+    const corn = new THREE.MeshToonMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 0.25, gradientMap: grad });
+    const b1 = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.14, 7, 12), brown);
+    b1.rotation.x = Math.PI / 2; b1.position.y = 0.16; addOutline(THREE, b1, 1.1);
+    const b2 = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.12, 7, 12), brown);
+    b2.rotation.x = Math.PI / 2; b2.position.y = 0.34; addOutline(THREE, b2, 1.1);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.32, 10), brown);
+    tip.position.y = 0.54; addOutline(THREE, tip, 1.1);
+    // Corn nuggets
+    for (let i = 0; i < 4; i += 1) {
+      const k = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), corn);
+      const a = (i / 4) * Math.PI * 2 + 0.5;
+      k.position.set(Math.cos(a) * 0.32, 0.24 + (i % 2) * 0.14, Math.sin(a) * 0.32);
+      group.add(k);
+    }
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), eyeMat);
+    eyeL.position.set(-0.11, 0.42, 0.24);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.11;
+    group.add(b1, b2, tip, eyeL, eyeR);
+    return group;
+  }
+
+  function buildTapeworm(THREE, grad) {
+    const group = new THREE.Group();
+    const pale = new THREE.MeshToonMaterial({ color: 0xfef3c7, emissive: 0xd97706, emissiveIntensity: 0.12, gradientMap: grad });
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0x1a120b }));
+    hole.position.y = 0.04;
+    group.add(hole);
+    const body = new THREE.Group();
+    for (let i = 0; i < 6; i += 1) {
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(0.32 - i * 0.025, 10, 8), pale);
+      seg.position.set(0, 0.28 + i * 0.34, Math.sin(i * 0.8) * 0.12);
+      addOutline(THREE, seg, 1.08);
+      body.add(seg);
+    }
+    const maw = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.06, 6, 12), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    maw.position.set(0, 2.05, 0.22);
+    body.add(maw);
+    group.userData = { body };
+    group.add(body);
+    return group;
+  }
+
+  function buildHpBarSprite(THREE) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 16;
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(1.3, 0.22, 1);
+    sp.position.y = 2.6;
+    sp.renderOrder = 22;
+    sp.visible = false;
+    sp.userData = { canvas, tex, lastPct: -1 };
+    return sp;
+  }
+
+  function updateHpBarSprite(sp, hpPct) {
+    if (!sp || !sp.userData) return;
+    if (hpPct >= 0.99 || hpPct <= 0) {
+      sp.visible = false;
+      return;
+    }
+    sp.visible = true;
+    const rounded = Math.round(hpPct * 100);
+    if (sp.userData.lastPct === rounded) return;
+    sp.userData.lastPct = rounded;
+    const ctx = sp.userData.canvas.getContext('2d');
+    ctx.clearRect(0, 0, 96, 16);
+    ctx.fillStyle = '#09060f';
+    ctx.fillRect(0, 0, 96, 16);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(3, 3, Math.max(2, Math.round(90 * (rounded / 100))), 10);
+    sp.userData.tex.needsUpdate = true;
+  }
+
   window.createWeGottaGo3D = function createWeGottaGo3D(container) {
     let THREE = null;
     let renderer = null;
@@ -984,7 +1140,8 @@
     let camera = null;
     let grad = null;
     let rafId = null;
-    let currentMapId = null;
+    let currentMapKey = null;
+    let worldGroup = null;
     let mounted = false;
     let onFrameTick = null;
     let lastTime = 0;
@@ -1052,40 +1209,62 @@
       comicPops.length = 0;
     }
 
-    function buildMapGeometry(mapId) {
-      while (scene.children.length > 0) {
-        scene.remove(scene.children[0]);
+    function disposeObjectTree(root) {
+      if (!root) return;
+      root.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (m && m.map && typeof m.map.dispose === 'function') m.map.dispose();
+            if (m && typeof m.dispose === 'function') m.dispose();
+          });
+        }
+      });
+    }
+
+    function buildMapGeometry(themeId, mapSeed) {
+      if (worldGroup && scene) {
+        scene.remove(worldGroup);
+        disposeObjectTree(worldGroup);
+        worldGroup = null;
       }
       clearDynamicObjects();
       padlockMeshes = [];
       flickerLights = [];
+      doorGroup = null;
 
-      const map = window.WeGottaGoMaps ? window.WeGottaGoMaps.getMap(mapId) : null;
+      const map = window.WeGottaGoMaps ? window.WeGottaGoMaps.getMap(themeId, mapSeed) : null;
       if (!map) return;
 
-      const isSchool = mapId === 'school';
-      const isMall = mapId === 'mall';
-      const bgColor = isSchool ? 0x162238 : isMall ? 0x1c142e : 0x19162b;
+      worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      const isPoothulu = themeId === 'poothulu';
+      const isCrypt = themeId === 'crypt';
+      const bgColor = isPoothulu ? 0x101c12 : isCrypt ? 0x1a1512 : 0x19162b;
       scene.background = new THREE.Color(bgColor);
       scene.fog = new THREE.FogExp2(bgColor, 0.0095);
 
-      // Rich Luigi's Mansion cartoon-night lighting
-      scene.add(new THREE.AmbientLight(0xc4b5fd, 0.85));
-      scene.add(new THREE.HemisphereLight(0xe0e7ff, 0x3b2f4a, 0.95));
+      // Rich cartoon-night lighting (attached to worldGroup so rebuild disposes cleanly)
+      worldGroup.add(new THREE.AmbientLight(isPoothulu ? 0xbef264 : 0xc4b5fd, 0.85));
+      worldGroup.add(new THREE.HemisphereLight(0xe0e7ff, 0x3b2f4a, 0.95));
       const dirLight = new THREE.DirectionalLight(0xfef3c7, 0.85);
       dirLight.position.set(18, 30, 16);
-      scene.add(dirLight);
+      worldGroup.add(dirLight);
 
       // Base Floor (86 x 86)
-      const baseFloorTex = createFloorZoneTex(THREE, isSchool ? 'wood_dark' : 'wood_dark', 84, 84);
+      const baseFloorTex = createFloorZoneTex(THREE, isPoothulu ? 'poothulu_slime' : isCrypt ? 'crypt_stone' : 'wood_dark', 84, 84);
       const floor = new THREE.Mesh(
         new THREE.PlaneGeometry(86, 86),
         new THREE.MeshToonMaterial({ map: baseFloorTex, gradientMap: grad }),
       );
       floor.rotation.x = -Math.PI / 2;
-      scene.add(floor);
+      worldGroup.add(floor);
 
-      // Distinct themed floor zones (carpet runner, checkerboard, crypt stone, bathroom tile)
+      // Distinct themed floor zones
       (map.floorZones || []).forEach((fz) => {
         const tex = createFloorZoneTex(THREE, fz.style, fz.w, fz.d);
         const zone = new THREE.Mesh(
@@ -1094,21 +1273,35 @@
         );
         zone.rotation.x = -Math.PI / 2;
         zone.position.set(fz.x, 0.02, fz.z);
-        scene.add(zone);
+        worldGroup.add(zone);
+      });
+
+      // Abyss Pits (dark hole + crimson/purple danger rim, NO point lights!)
+      const pitFillMat = new THREE.MeshBasicMaterial({ color: 0x050308 });
+      const pitRimMat = new THREE.MeshBasicMaterial({ color: isPoothulu ? 0x7e22ce : 0x991b1b, side: THREE.DoubleSide });
+      (map.pits || []).forEach((pit) => {
+        const hole = new THREE.Mesh(new THREE.PlaneGeometry(pit.w, pit.d), pitFillMat);
+        hole.rotation.x = -Math.PI / 2;
+        hole.position.set(pit.x, 0.035, pit.z);
+        worldGroup.add(hole);
+        const rimOuter = new THREE.Mesh(new THREE.PlaneGeometry(pit.w + 0.35, pit.d + 0.35), pitRimMat);
+        rimOuter.rotation.x = -Math.PI / 2;
+        rimOuter.position.set(pit.x, 0.028, pit.z);
+        worldGroup.add(rimOuter);
       });
 
       // Ceiling (height 5.8m)
       const ceil = new THREE.Mesh(
         new THREE.PlaneGeometry(86, 86),
-        new THREE.MeshBasicMaterial({ color: isSchool ? 0x1f2b42 : 0x241936, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ color: isPoothulu ? 0x162116 : isCrypt ? 0x221b18 : 0x241936, side: THREE.DoubleSide }),
       );
       ceil.rotation.x = Math.PI / 2;
       ceil.position.y = 5.8;
-      scene.add(ceil);
+      worldGroup.add(ceil);
 
       // Pre-build wall textures
       const wallTex = {
-        main: createWallTex(THREE, isSchool ? 'school' : isMall ? 'mall' : 'mansion'),
+        main: createWallTex(THREE, isPoothulu ? 'poothulu' : isCrypt ? 'crypt' : 'mansion'),
         restroom: createWallTex(THREE, 'restroom'),
         crypt: createWallTex(THREE, 'crypt'),
         shelf: createWallTex(THREE, 'shelf'),
@@ -1129,7 +1322,7 @@
         );
         mesh.position.set(w.x, w.h / 2, w.z);
         addOutline(THREE, mesh, 1.012, 0x0a0a14);
-        scene.add(mesh);
+        worldGroup.add(mesh);
       });
 
       // Exit Door (grand chained restroom entrance)
@@ -1147,11 +1340,11 @@
 
       const exitSign = createSignSprite(THREE, '🚽 PHÒNG NGAI SỨ (WC)', '#4ade80', 'rgba(15, 45, 32, 0.94)', 330, 66, 4.4, 0.88);
       exitSign.position.set(d.x, 5.2, d.z);
-      scene.add(exitSign);
+      worldGroup.add(exitSign);
 
       const exitLight = new THREE.PointLight(0x4ade80, 3.0, 20, 0.4);
       exitLight.position.set(d.x + d.dirX * 2.0, 4.2, d.z + d.dirZ * 2.0);
-      scene.add(exitLight);
+      worldGroup.add(exitLight);
 
       for (let i = 0; i < 4; i += 1) {
         const lock = new THREE.Mesh(
@@ -1168,25 +1361,26 @@
         doorGroup.add(lock);
         padlockMeshes.push(lock);
       }
-      scene.add(doorGroup);
+      worldGroup.add(doorGroup);
 
       // Exit toilets row inside restroom wing
       map.exitToilets.forEach((et) => {
         const tm = buildToiletMesh(THREE, grad, true);
         tm.position.set(et.x, 0, et.z);
-        if (mapId === 'school') tm.rotation.y = -Math.PI / 2;
-        scene.add(tm);
+        worldGroup.add(tm);
       });
 
-      // Chandeliers + warm low-decay PointLights
+      // Chandeliers (max 6 lit point lights total -> <=7 including exit light)
+      let lightCount = 0;
       (map.chandeliers || []).forEach((ch, idx) => {
         const model = buildChandelier(THREE, grad, ch.color);
         model.position.set(ch.x, 5.75, ch.z);
-        scene.add(model);
-        if (ch.hasLight) {
+        worldGroup.add(model);
+        if (ch.hasLight && lightCount < 6) {
+          lightCount += 1;
           const pl = new THREE.PointLight(ch.color || 0xfde68a, 2.2, 28, 0.35);
           pl.position.set(ch.x, 4.35, ch.z);
-          scene.add(pl);
+          worldGroup.add(pl);
           flickerLights.push({ light: pl, phase: idx * 1.7, base: 2.2 });
         }
       });
@@ -1223,11 +1417,11 @@
         }
         if (obj) {
           obj.rotation.y = pr.rotY || 0;
-          scene.add(obj);
+          worldGroup.add(obj);
         }
       });
 
-      scene.add(camera);
+      if (!camera.parent) scene.add(camera);
     }
 
     function spawnParticles(type, x, y, z) {
@@ -1331,25 +1525,17 @@
           av.humanGroup.visible = false;
           av.poopGroup.visible = true;
           av.starHalo.visible = false;
-          const bob = Math.sin(sec * 4.5) * 0.16;
-          av.group.position.set(av.baseX, av.baseY + bob - 0.8, av.baseZ);
-          av.poopGroup.rotation.z = Math.sin(sec * 6) * 0.14;
+          // Ground playable poo crawl (or held chest-height when carried!)
+          const crawlSquish = av.carriedBy ? 0 : Math.sin(sec * 8) * 0.08;
+          const posY = av.carriedBy ? av.baseY : 0;
+          av.group.position.set(av.baseX, posY, av.baseZ);
+          av.poopGroup.scale.set(1 + crawlSquish, 1 - crawlSquish, 1 + crawlSquish);
+          av.poopGroup.rotation.z = Math.sin(sec * 6) * 0.1;
           if (av.poopGroup.userData) {
-            av.poopGroup.userData.armL.rotation.z = 0.7 + Math.sin(sec * 9) * 0.45;
-            av.poopGroup.userData.armR.rotation.z = -0.7 - Math.sin(sec * 9) * 0.45;
+            av.poopGroup.userData.armL.rotation.z = 0.7 + Math.sin(sec * 9) * 0.35;
+            av.poopGroup.userData.armR.rotation.z = -0.7 - Math.sin(sec * 9) * 0.35;
           }
-          av.tag.position.y = 1.65;
-          av.sweatCd -= dt;
-          if (av.sweatCd <= 0) {
-            av.sweatCd = 0.65;
-            const stink = new THREE.Mesh(
-              new THREE.SphereGeometry(0.14, 5, 5),
-              new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.55 }),
-            );
-            stink.position.set(av.baseX + (Math.random() - 0.5) * 0.4, av.baseY - 0.1, av.baseZ + (Math.random() - 0.5) * 0.4);
-            scene.add(stink);
-            particles.push({ mesh: stink, vx: 0, vy: 1.2, vz: 0, life: 0.7, maxLife: 0.7 });
-          }
+          av.tag.position.y = 1.45;
           return;
         }
 
@@ -1426,6 +1612,14 @@
           av.armR.rotation.set(-0.95, 0, 0.55);
           av.legL.rotation.set(waddle * 0.35, 0, -0.16);
           av.legR.rotation.set(-waddle * 0.35, 0, 0.16);
+        } else if (av.isCarrying) {
+          av.armL.rotation.set(-1.35, 0, -0.2);
+          av.armR.rotation.set(-1.35, 0, 0.2);
+          if (moving) {
+            const swing = Math.sin(sec * 10);
+            av.legL.rotation.x = -swing * 0.7;
+            av.legR.rotation.x = swing * 0.7;
+          }
         } else if (moving) {
           const swing = Math.sin(sec * 10);
           av.armL.rotation.x = swing * 0.65;
@@ -1536,14 +1730,18 @@
     }
 
     return {
-      async mount(mapId, opts = {}) {
+      async mount(themeId, mapSeedOrOpts = 1, maybeOpts = {}) {
+        const isObj = typeof mapSeedOrOpts === 'object' && mapSeedOrOpts !== null;
+        const mapSeed = isObj ? 1 : (Number(mapSeedOrOpts) >>> 0);
+        const opts = isObj ? mapSeedOrOpts : (maybeOpts || {});
         onFrameTick = opts.onFrameTick || null;
         mounted = true;
         const ok = await initThree();
         if (!ok || !mounted) return false;
-        if (currentMapId !== mapId) {
-          currentMapId = mapId;
-          buildMapGeometry(mapId);
+        const nextKey = `${themeId || 'mansion'}:${mapSeed}`;
+        if (currentMapKey !== nextKey) {
+          currentMapKey = nextKey;
+          buildMapGeometry(themeId || 'mansion', mapSeed);
         }
         handleResize();
         if (!rafId) {
@@ -1569,8 +1767,9 @@
       updateCamera(x, y, z, yaw, pitch, opts = {}) {
         if (!camera) return;
         const { clenching = false, critical = false, ghost = false, moving = false, time = 0, flashlightOn = false, selectedItem = null } = opts;
-        const baseEye = ghost ? 2.4 : clenching ? 1.24 : 1.58;
-        const bobY = moving && !ghost ? Math.sin(time * (clenching ? 10 : 8)) * 0.055 : 0;
+        // Ground playable poo camera (low crawl, NOT flying!)
+        const baseEye = ghost ? 0.68 : clenching ? 1.24 : 1.58;
+        const bobY = moving ? Math.sin(time * (ghost ? 12 : clenching ? 10 : 8)) * (ghost ? 0.04 : 0.055) : 0;
         const shake = critical && !ghost ? (Math.random() - 0.5) * 0.055 : 0;
         const waddleRoll = clenching && moving ? Math.sin(time * 9) * 0.06 : 0;
 
@@ -1615,7 +1814,7 @@
         }
         const seenPlayers = new Set();
         (frame.players || []).forEach((pt) => {
-          const [id, name, x, y, z, yaw, , pressure, flags, heldItem, emoteCode, avatarId, hatId] = pt;
+          const [id, name, x, y, z, yaw, , pressure, flags, heldItem, emoteCode, avatarId, hatId, carriedBy] = pt;
           if (id === myId) return;
           seenPlayers.add(id);
           let av = avatars.get(id);
@@ -1629,6 +1828,7 @@
           const isGhost = Boolean(flags & 2);
           const isClench = Boolean(flags & 4);
           const isSeated = Boolean(flags & 32);
+          const isCarrying = Boolean(flags & 512);
 
           av.speed = Math.hypot(x - av.prevX, z - av.prevZ) * 15;
           av.prevX = x;
@@ -1640,6 +1840,8 @@
           av.isGhost = isGhost;
           av.isClench = isClench;
           av.isSeated = isSeated;
+          av.isCarrying = isCarrying;
+          av.carriedBy = carriedBy || '';
           av.pressure = pressure || 0;
           av.emoteCode = emoteCode || 0;
 
@@ -1668,18 +1870,35 @@
         }
 
         const seenMonsters = new Set();
-        (frame.monsters || []).forEach((mt, idx) => {
-          const [id, x, z, yaw, stateCode] = mt;
+        (frame.monsters || []).forEach((mt) => {
+          const [id, x, z, yaw, stateCode, type, hpPct, burrowed] = mt;
           seenMonsters.add(id);
           let mm = monsterMeshes.get(id);
           if (!mm) {
-            mm = buildMonster(THREE, grad, idx % 2 === 1);
+            if (type === 'turd_mob') mm = buildTurdMob(THREE, grad);
+            else if (type === 'tapeworm') mm = buildTapeworm(THREE, grad);
+            else mm = buildMonster(THREE, grad, false);
+            const hpBar = buildHpBarSprite(THREE);
+            hpBar.position.y = type === 'turd_mob' ? 1.25 : 2.8;
+            mm.add(hpBar);
+            mm.userData = { ...(mm.userData || {}), hpBar, mType: type };
             monsterMeshes.set(id, mm);
             scene.add(mm);
           }
+          if (stateCode === 4 || burrowed === 1) {
+            mm.visible = false;
+            return;
+          }
+          mm.visible = true;
           mm.position.set(x, stateCode === 3 ? -0.15 : 0, z);
           mm.rotation.y = yaw;
           mm.rotation.z = stateCode === 3 ? 0.35 : 0;
+          if (mm.userData && mm.userData.mType === 'tapeworm' && mm.userData.body) {
+            mm.userData.body.scale.y = stateCode === 5 ? 1.15 : 0.9;
+          }
+          if (mm.userData && mm.userData.hpBar) {
+            updateHpBarSprite(mm.userData.hpBar, hpPct === undefined ? 1 : hpPct);
+          }
         });
         for (const [id, mm] of monsterMeshes.entries()) {
           if (!seenMonsters.has(id)) {
@@ -1772,18 +1991,57 @@
         (frame.fxEvents || []).forEach((fx) => {
           const fxX = fx.x || 0;
           const fxZ = fx.z || 0;
-          if (fx.type === 'fart') {
+          if (fx.type === 'fart' || fx.type === 'fart_weak') {
             spawnParticles('fart', fxX, 0.85, fxZ);
-            const words = ['💨 BỦM!', '💨 PRRRT!', '💨 XÌ HƠI!'];
-            spawnComicPop(words[Math.floor(Math.random() * words.length)], fxX, 2.6, fxZ, 'rgba(74, 222, 128, 0.95)');
+            spawnComicPop(fx.type === 'fart_weak' ? '💨 xì...' : '💨 BỦM!', fxX, 2.5, fxZ, 'rgba(74, 222, 128, 0.92)');
             const av = avatars.get(fx.playerId);
-            if (av) av.fartTimer = 0.55;
+            if (av) av.fartTimer = 0.45;
+          } else if (fx.type === 'fart_perfect') {
+            spawnParticles('fart', fxX, 0.95, fxZ);
+            spawnComicPop('💨 PERFECT!', fxX, 2.75, fxZ, 'rgba(34, 197, 94, 0.98)');
+            const av = avatars.get(fx.playerId);
+            if (av) av.fartTimer = 0.6;
+          } else if (fx.type === 'shart_spill') {
+            spawnParticles('shart', fxX, 0.7, fxZ);
+            spawnComicPop('💦 DÍNH QUẦN!', fxX, 2.6, fxZ, 'rgba(217, 119, 6, 0.96)');
           } else if (fx.type === 'shart') {
             spawnParticles('shart', fxX, 0.8, fxZ);
-            spawnComicPop('💩 TOANG RỒI!', fxX, 2.7, fxZ, 'rgba(180, 83, 9, 0.95)');
-          } else if (fx.type === 'pants_saved') {
-            spawnParticles('pants_saved', fxX, 1.1, fxZ);
-            spawnComicPop('🩲 CỨU BỒ!', fxX, 2.7, fxZ, 'rgba(96, 165, 250, 0.95)');
+            spawnComicPop('💩 THÀNH PHÂN!', fxX, 2.7, fxZ, 'rgba(180, 83, 9, 0.96)');
+          } else if (fx.type === 'fall_abyss') {
+            spawnComicPop('🕳️ RƠI VỰC!', fxX, 2.7, fxZ, 'rgba(127, 29, 29, 0.96)');
+          } else if (fx.type === 'revive' || fx.type === 'flush_revive') {
+            spawnParticles('unlock', fxX, 1.1, fxZ);
+            spawnComicPop(fx.type === 'flush_revive' ? '🚽 HỒI SINH SẠCH!' : '🩲 HỒI SINH!', fxX, 2.75, fxZ, 'rgba(96, 165, 250, 0.96)');
+          } else if (fx.type === 'finger_pull') {
+            spawnParticles('fart', fxX, 0.9, fxZ);
+            spawnComicPop('👉 KÉO NGÓN!', fxX, 2.7, fxZ, 'rgba(45, 212, 191, 0.96)');
+          } else if (fx.type === 'gas_cloud') {
+            const r = fx.radius || 4;
+            const sphere = new THREE.Mesh(
+              new THREE.SphereGeometry(r, 14, 10),
+              new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.42, depthWrite: false }),
+            );
+            sphere.position.set(fxX, 1.2, fxZ);
+            scene.add(sphere);
+            particles.push({ mesh: sphere, vx: 0, vy: 0.15, vz: 0, life: 2.5, maxLife: 2.5 });
+            spawnComicPop('🟢 MÂY RẮM!', fxX, 2.9, fxZ, 'rgba(74, 222, 128, 0.96)');
+          } else if (fx.type === 'mummy_grab') {
+            spawnComicPop('🧻 BỊ TÚM!', fxX, 2.7, fxZ, 'rgba(239, 68, 68, 0.96)');
+          } else if (fx.type === 'tapeworm_emerge') {
+            spawnComicPop('🪱 SÁN TRỒI!', fxX, 2.7, fxZ, 'rgba(250, 204, 21, 0.96)');
+          } else if (fx.type === 'monster_die') {
+            spawnParticles('unlock', fxX, 1.0, fxZ);
+            spawnComicPop('💥 HẠ QUÁI!', fxX, 2.6, fxZ, 'rgba(250, 204, 21, 0.96)');
+          } else if (fx.type === 'coin') {
+            spawnComicPop(`🪙 +${fx.value || 1}`, fxX, 2.2, fxZ, 'rgba(253, 224, 71, 0.95)');
+          } else if (fx.type === 'blaster_shot') {
+            spawnComicPop('🔫 BUMTEK!', fxX, 2.4, fxZ, 'rgba(56, 189, 248, 0.95)');
+          } else if (fx.type === 'jar_fill') {
+            spawnComicPop('🫙 ĐÓNG LỌ!', fxX, 2.4, fxZ, 'rgba(74, 222, 128, 0.95)');
+          } else if (fx.type === 'tp_wrap') {
+            spawnComicPop('🧻 QUẤN GIẤY!', fxX, 2.5, fxZ, 'rgba(226, 232, 240, 0.95)');
+          } else if (fx.type === 'use_meds' || fx.type === 'use_food' || fx.type === 'supp_use') {
+            spawnComicPop(fx.type === 'supp_use' ? '🚀 BUFF!' : fx.type === 'use_food' ? '🌯 MĂM!' : '💊 UỐNG!', fxX, 2.5, fxZ, 'rgba(125, 211, 252, 0.95)');
           } else if (fx.type === 'unlock') {
             spawnParticles('unlock', fxX, 1.8, fxZ);
             spawnComicPop('🔓 MỞ KHÓA!', fxX, 3.0, fxZ, 'rgba(192, 132, 252, 0.95)');
@@ -1795,10 +2053,10 @@
             spawnComicPop('🦵 VĂNG!', fxX, 2.6, fxZ, 'rgba(251, 113, 133, 0.95)');
             const av = avatars.get(fx.targetId);
             if (av) { av.tumbleTimer = 0.75; av.tumbleDur = 0.75; }
-          } else if (fx.type === 'flush' || fx.type === 'jar_use') {
-            spawnComicPop(fx.type === 'flush' ? '🚽 NHẸ BỤNG!' : '✨ PHÙ...', fxX, 2.6, fxZ, 'rgba(125, 211, 252, 0.95)');
+          } else if (fx.type === 'flush') {
+            spawnComicPop('🚽 NHẸ BỤNG!', fxX, 2.6, fxZ, 'rgba(125, 211, 252, 0.95)');
           } else if (fx.type === 'ghost_spook') {
-            spawnComicPop('👻 HÙ!!', fxX, 2.6, fxZ, 'rgba(129, 140, 248, 0.95)');
+            spawnComicPop('💩 HÙ!!', fxX, 2.6, fxZ, 'rgba(129, 140, 248, 0.95)');
           } else if (fx.type === 'emote') {
             spawnComicPop(
               fx.emote === 'sos' ? '🆘 SẮP RA RỒI!' : '🍑 LẮC MÔNG!',
