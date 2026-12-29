@@ -173,7 +173,8 @@
   function isMobileDevice() {
     if (typeof window === 'undefined') return false;
     const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    return Boolean(coarse || (navigator && navigator.maxTouchPoints > 0) || window.innerWidth <= 900);
+    const touch = typeof navigator !== 'undefined' && navigator && navigator.maxTouchPoints > 0;
+    return Boolean(coarse || touch || window.innerWidth <= 900);
   }
 
   function updateOrientationPrompt() {
@@ -1073,7 +1074,7 @@
       else if (code === 'KeyF' && fartHeld) endFartCharge();
     });
 
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('resize', updateOrientationPrompt);
       window.addEventListener('orientationchange', updateOrientationPrompt);
     }

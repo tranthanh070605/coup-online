@@ -2029,7 +2029,7 @@ function createWeGottaGoEngine(onStateChange = () => {}, timersOverride = {}, on
           connected: p.connected,
           isHost: p.id === room.hostId,
           isSelf: p.id === viewerPlayerId,
-          inventory: ps && room.phase === WGG_PHASES.SHOP ? ps.inventory.slice() : undefined,
+          inventory: ps && p.id === viewerPlayerId && room.phase === WGG_PHASES.SHOP ? ps.inventory.slice() : undefined,
         };
       }),
       wggConfig: { ...cfg },
