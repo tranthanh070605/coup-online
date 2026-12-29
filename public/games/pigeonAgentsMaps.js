@@ -23,8 +23,12 @@
         makeBox('wall-s', 'wall', 0, 22.5, 46, 1, 4.5, 0, false, { kind: 'hedge' }),
         makeBox('wall-w', 'wall', -22.5, 0, 1, 46, 4.5, 0, false, { kind: 'hedge' }),
         makeBox('wall-e', 'wall', 22.5, 0, 1, 46, 4.5, 0, false, { kind: 'hedge' }),
-        makeBox('fountain-rim', 'fountain_rim', 0, 0, 7.6, 7.6, 0.85, 0, true, { kind: 'fountain_rim' }),
-        makeBox('fountain-mid', 'fountain_pedestal', 0, 0, 2.2, 2.2, 2.4, 0, true, { kind: 'fountain_pedestal' }),
+        makeBox('fountain-rim-n', 'fountain_rim', 0, -3.46, 7.6, 0.68, 0.85, 0, true, { kind: 'fountain_rim_part' }),
+        makeBox('fountain-rim-s', 'fountain_rim', 0, 3.46, 7.6, 0.68, 0.85, 0, true, { kind: 'fountain_rim_part' }),
+        makeBox('fountain-rim-w', 'fountain_rim', -3.46, 0, 0.68, 6.24, 0.85, 0, true, { kind: 'fountain_rim_part' }),
+        makeBox('fountain-rim-e', 'fountain_rim', 3.46, 0, 0.68, 6.24, 0.85, 0, true, { kind: 'fountain_rim_part' }),
+        makeBox('fountain-water', 'fountain_water', 0, 0, 6.24, 6.24, 0.75, 0, true, { kind: 'fountain_water' }),
+        makeBox('fountain-mid', 'fountain_pedestal', 0, 0, 2.4, 2.4, 2.4, 0, true, { kind: 'fountain_pedestal' }),
         makeBox('bench-n', 'bench', 0, -8.5, 3.4, 1.0, 0.68, 0, true, { kind: 'bench' }),
         makeBox('bench-s', 'bench', 0, 8.5, 3.4, 1.0, 0.68, 0, true, { kind: 'bench' }),
         makeBox('bench-w', 'bench', -8.5, 0, 1.0, 3.4, 0.68, 0, true, { kind: 'bench', rotY: Math.PI / 2 }),
@@ -71,9 +75,9 @@
         makeBox('deck-w', 'deck', -14.5, 0, 13, 30, 1.35, 0, true, { kind: 'roof_deck', color: 0x6f747a }),
         makeBox('deck-e', 'deck', 14.5, 0, 13, 30, 1.35, 0, true, { kind: 'roof_deck', color: 0x676d74 }),
         makeBox('deck-c', 'deck', 0, -8, 12, 11, 2.0, 0, true, { kind: 'roof_deck', color: 0x7a746e }),
-        makeBox('bridge-w', 'bridge', -7.2, -5.5, 3.4, 2.6, 1.35, 0, true, { kind: 'wood_bridge' }),
-        makeBox('bridge-e', 'bridge', 7.2, -5.5, 3.4, 2.6, 1.35, 0, true, { kind: 'wood_bridge' }),
-        makeBox('bridge-mid', 'bridge', 0, 6.5, 16.5, 2.8, 0.2, 1.15, true, { kind: 'wood_bridge' }),
+        makeBox('bridge-w', 'bridge', -7.0, -5.5, 2.0, 2.6, 0.2, 1.15, true, { kind: 'wood_bridge' }),
+        makeBox('bridge-e', 'bridge', 7.0, -5.5, 2.0, 2.6, 0.2, 1.15, true, { kind: 'wood_bridge' }),
+        makeBox('bridge-mid', 'bridge', 0, 6.5, 16.0, 2.8, 0.2, 1.15, true, { kind: 'wood_bridge' }),
         makeBox('ac-w1', 'ac', -16, -7, 3.2, 2.2, 1.45, 1.35, true, { kind: 'ac_unit' }),
         makeBox('ac-w2', 'ac', -14, 7, 3.4, 2.4, 1.45, 1.35, true, { kind: 'ac_unit' }),
         makeBox('ac-e1', 'ac', 16, -6, 3.2, 2.2, 1.45, 1.35, true, { kind: 'ac_unit' }),
@@ -107,11 +111,21 @@
         makeBox('plat-n', 'platform', 0, -11.5, 48, 12, 0.9, 0, true, { kind: 'platform' }),
         makeBox('plat-s', 'platform', 0, 11.5, 48, 12, 0.9, 0, true, { kind: 'platform' }),
         makeBox('train-1', 'train', -11, 0, 12.5, 3.6, 2.9, 0, true, { kind: 'train', color: 0x2b5f8f }),
-        makeBox('train-2', 'train', 3, 0, 12.5, 12.5, 2.9, 0, true, { kind: 'train', color: 0x2b5f8f }),
+        makeBox('train-2', 'train', 3, 0, 12.5, 3.6, 2.9, 0, true, { kind: 'train', color: 0x2b5f8f }),
         makeBox('train-3', 'train', 16.5, 0, 10.5, 3.6, 2.9, 0, true, { kind: 'train', color: 0xc2493b }),
         makeBox('overpass', 'bridge', -3.5, 0, 4.4, 24, 0.55, 3.8, true, { kind: 'overpass' }),
-        makeBox('stair-n', 'step', -3.5, -9.8, 3.6, 3.4, 1.5, 0.9, true, { kind: 'step' }),
-        makeBox('stair-s', 'step', -3.5, 9.8, 3.6, 3.4, 1.5, 0.9, true, { kind: 'step' }),
+        makeBox('overpass-rail-w', 'railing', -5.62, 0, 0.16, 24, 0.94, 4.35, false, { kind: 'none' }),
+        makeBox('overpass-rail-e', 'railing', -1.38, 0, 0.16, 24, 0.94, 4.35, false, { kind: 'none' }),
+        makeBox('stair-n-1', 'step', -3.5, -11.16, 3.6, 0.68, 0.30, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-n-2', 'step', -3.5, -10.48, 3.6, 0.68, 0.60, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-n-3', 'step', -3.5, -9.80, 3.6, 0.68, 0.90, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-n-4', 'step', -3.5, -9.12, 3.6, 0.68, 1.20, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-n-5', 'step', -3.5, -8.44, 3.6, 0.68, 1.50, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-s-1', 'step', -3.5, 11.16, 3.6, 0.68, 0.30, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-s-2', 'step', -3.5, 10.48, 3.6, 0.68, 0.60, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-s-3', 'step', -3.5, 9.80, 3.6, 0.68, 0.90, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-s-4', 'step', -3.5, 9.12, 3.6, 0.68, 1.20, 0.9, true, { kind: 'step_block' }),
+        makeBox('stair-s-5', 'step', -3.5, 8.44, 3.6, 0.68, 1.50, 0.9, true, { kind: 'step_block' }),
         makeBox('col-1', 'column', -16, -13, 0.9, 0.9, 6.2, 0.9, false, { kind: 'column' }),
         makeBox('col-2', 'column', 8, -13, 0.9, 0.9, 6.2, 0.9, false, { kind: 'column' }),
         makeBox('col-3', 'column', 18, -13, 0.9, 0.9, 6.2, 0.9, false, { kind: 'column' }),
@@ -127,9 +141,6 @@
       ],
     },
   };
-
-  // Fix train-2 depth to match backend exactly (w: 12.5, d: 3.6)
-  MAPS.station.colliders[7].d = 3.6;
 
   function makeCanvasTexture(THREE, drawFn, size = 512, repeatX = 1, repeatY = 1) {
     const canvas = document.createElement('canvas');
@@ -536,10 +547,15 @@
   const FLY_ASCEND_VEL = 5.2;
   const GRAVITY = 15.5;
   const MAX_FALL_VEL = -12.0;
+  const STEP_UP_HEIGHT = 0.42;
+  const AIR_LEDGE_TOLERANCE = 0.06;
+  const GROUND_SUPPORT_PAD = 0.14;
 
-  function getGroundHeightClient(map, x, z, currentY = 0) {
+  function getGroundHeightClient(map, x, z, currentY = 0, radius = BIRD_RADIUS, prevY = currentY, wasGrounded = false) {
     let maxSupport = 0;
-    const pad = BIRD_RADIUS * 0.65;
+    const pad = Math.min(GROUND_SUPPORT_PAD, radius * 0.4);
+    const refY = Math.max(currentY, prevY);
+    const stepTol = wasGrounded ? STEP_UP_HEIGHT : AIR_LEDGE_TOLERANCE;
     for (const c of map.colliders) {
       if (!c.perchable) continue;
       const minX = c.x - c.w / 2 - pad;
@@ -548,7 +564,7 @@
       const maxZ = c.z + c.d / 2 + pad;
       if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
         const topY = c.baseY + c.h;
-        if (currentY + 0.42 >= topY && topY > maxSupport) {
+        if (refY + stepTol >= topY && topY > maxSupport) {
           maxSupport = topY;
         }
       }
@@ -564,34 +580,64 @@
     x = Math.max(-hw, Math.min(hw, x));
     z = Math.max(-hd, Math.min(hd, z));
 
-    for (const c of map.colliders) {
-      const topY = c.baseY + c.h;
-      const botY = c.baseY;
-      if (entity.y + 0.42 >= topY && c.perchable) continue;
-      if (entity.y + BIRD_HEIGHT <= botY) continue;
-      if (entity.y >= topY) continue;
+    const stepAllow = entity.grounded ? STEP_UP_HEIGHT : AIR_LEDGE_TOLERANCE;
+    for (let pass = 0; pass < 3; pass += 1) {
+      let pushed = false;
+      for (const c of map.colliders) {
+        const topY = c.baseY + c.h;
+        const botY = c.baseY;
+        if (c.perchable && entity.y + stepAllow >= topY) continue;
+        if (entity.y + BIRD_HEIGHT <= botY + 0.02) continue;
+        if (entity.y >= topY - 0.01) continue;
 
-      const minX = c.x - c.w / 2 - radius;
-      const maxX = c.x + c.w / 2 + radius;
-      const minZ = c.z - c.d / 2 - radius;
-      const maxZ = c.z + c.d / 2 + radius;
+        const minX = c.x - c.w / 2 - radius;
+        const maxX = c.x + c.w / 2 + radius;
+        const minZ = c.z - c.d / 2 - radius;
+        const maxZ = c.z + c.d / 2 + radius;
 
-      if (x > minX && x < maxX && z > minZ && z < maxZ) {
-        const dLeft = x - minX;
-        const dRight = maxX - x;
-        const dBack = z - minZ;
-        const dFront = maxZ - z;
-        const minPen = Math.min(dLeft, dRight, dBack, dFront);
-        if (minPen === dLeft) x = minX;
-        else if (minPen === dRight) x = maxX;
-        else if (minPen === dBack) z = minZ;
-        else z = maxZ;
+        if (x > minX && x < maxX && z > minZ && z < maxZ) {
+          const dLeft = x - minX;
+          const dRight = maxX - x;
+          const dBack = z - minZ;
+          const dFront = maxZ - z;
+          const minPen = Math.min(dLeft, dRight, dBack, dFront);
+          if (minPen === dLeft) x = minX;
+          else if (minPen === dRight) x = maxX;
+          else if (minPen === dBack) z = minZ;
+          else z = maxZ;
+          pushed = true;
+        }
       }
+      if (!pushed) break;
     }
+    x = Math.max(-hw, Math.min(hw, x));
+    z = Math.max(-hd, Math.min(hd, z));
     return { x, z };
   }
 
+  function resolveCeilingClient(map, x, z, prevY, nextY, radius = BIRD_RADIUS) {
+    const pad = radius * 0.85;
+    let clampedY = nextY;
+    let hitCeiling = false;
+    for (const c of map.colliders) {
+      if (c.baseY <= 0.05) continue;
+      const minX = c.x - c.w / 2 - pad;
+      const maxX = c.x + c.w / 2 + pad;
+      const minZ = c.z - c.d / 2 - pad;
+      const maxZ = c.z + c.d / 2 + pad;
+      if (x > minX && x < maxX && z > minZ && z < maxZ) {
+        if (prevY + BIRD_HEIGHT <= c.baseY + 0.06 && clampedY + BIRD_HEIGHT > c.baseY) {
+          clampedY = Math.max(0, c.baseY - BIRD_HEIGHT);
+          hitCeiling = true;
+        }
+      }
+    }
+    return { y: clampedY, hitCeiling };
+  }
+
   function resolveMovementClient(map, entity, vx, vz, dt, isFlying = false) {
+    const prevY = entity.y || 0;
+    const wasGrounded = Boolean(entity.grounded);
     const res = resolveHorizontalClient(map, entity, entity.x + vx * dt, entity.z + vz * dt);
     entity.x = res.x;
     entity.z = res.z;
@@ -602,14 +648,28 @@
       entity.vy = Math.max(MAX_FALL_VEL, (entity.vy || 0) - GRAVITY * dt);
     }
 
-    entity.y += entity.vy * dt;
-    const groundY = getGroundHeightClient(map, entity.x, entity.z, entity.y);
-    if (entity.y <= groundY) {
+    let nextY = prevY + entity.vy * dt;
+    if (nextY > prevY) {
+      const ceil = resolveCeilingClient(map, entity.x, entity.z, prevY, nextY);
+      if (ceil.hitCeiling) {
+        nextY = ceil.y;
+        entity.vy = 0;
+      }
+    }
+
+    const groundY = getGroundHeightClient(map, entity.x, entity.z, nextY, BIRD_RADIUS, prevY, wasGrounded);
+    if (nextY <= groundY) {
       entity.y = groundY;
       entity.vy = 0;
       entity.grounded = true;
     } else {
+      entity.y = nextY;
       entity.grounded = false;
+      if (entity.y < prevY) {
+        const safe = resolveHorizontalClient(map, entity, entity.x, entity.z);
+        entity.x = safe.x;
+        entity.z = safe.z;
+      }
     }
 
     if (entity.y > map.maxHeight) {
@@ -624,6 +684,7 @@
     createTextures,
     getGroundHeightClient,
     resolveHorizontalClient,
+    resolveCeilingClient,
     resolveMovementClient,
   };
 })();

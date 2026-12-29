@@ -159,6 +159,9 @@
       const shadowGeo = new THREE.CircleGeometry(0.26, 12);
       shadowGeo.rotateX(-Math.PI / 2);
 
+      const landingRingGeo = new THREE.RingGeometry(0.24, 0.31, 24);
+      landingRingGeo.rotateX(-Math.PI / 2);
+
       const haloGeo = new THREE.RingGeometry(0.095, 0.145, 14);
       haloGeo.rotateX(-Math.PI / 2);
 
@@ -198,6 +201,17 @@
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
+        }),
+        landingRingGeo,
+        landingRingMat: new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
         }),
         alertMat: new THREE.SpriteMaterial({ map: alertTex, depthTest: true }),
         steelMat: new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.4, metalness: 0.7 }),
@@ -522,8 +536,14 @@ if (neckPosW > 0.001) {
 
       // Ground contact shadow disc (polygonOffset prevents ground Z-fighting)
       const blobShadow = new THREE.Mesh(shared.shadowGeo, shared.shadowMat);
-      blobShadow.position.y = 0.02;
+      blobShadow.position.y = 0.015;
       root.add(blobShadow);
+
+      // Subtle landing target ring (shown only to local player while airborne)
+      const landingRing = new THREE.Mesh(shared.landingRingGeo, shared.landingRingMat);
+      landingRing.position.y = 0.022;
+      landingRing.visible = false;
+      root.add(landingRing);
 
       birdGroup.add(root);
 
@@ -536,6 +556,7 @@ if (neckPosW > 0.001) {
         weapons,
         alertSprite,
         blobShadow,
+        landingRing,
         x: 0,
         y: 0,
         z: 0,
@@ -616,15 +637,15 @@ if (neckPosW > 0.001) {
       const isAlongZ = c.d > c.w;
       const len = isAlongZ ? c.d : c.w;
       const wid = isAlongZ ? c.w : c.d;
-      const seatY = c.baseY + c.h - 0.08;
+      const seatY = c.baseY + c.h - 0.035;
 
       const benchLocal = new THREE.Group();
       benchLocal.position.set(c.x, 0, c.z);
       if (isAlongZ) benchLocal.rotation.y = Math.PI / 2;
 
-      // Slatted wooden seat
-      const slatGeo = new THREE.BoxGeometry(len, 0.07, wid * 0.26);
-      [-wid * 0.28, 0, wid * 0.28].forEach((oz) => {
+      // Slatted wooden seat (top flush with c.baseY + c.h)
+      const slatGeo = new THREE.BoxGeometry(len, 0.07, wid * 0.30);
+      [-wid * 0.34, 0, wid * 0.34].forEach((oz) => {
         const slat = new THREE.Mesh(slatGeo, woodMat);
         slat.position.set(0, seatY, oz);
         slat.castShadow = true;
@@ -633,10 +654,10 @@ if (neckPosW > 0.001) {
       });
 
       // Iron leg frames
-      const legGeo = new THREE.BoxGeometry(0.12, c.h - 0.1, wid * 0.82);
+      const legGeo = new THREE.BoxGeometry(0.12, c.h - 0.07, wid * 0.82);
       [-len * 0.38, len * 0.38].forEach((ox) => {
         const leg = new THREE.Mesh(legGeo, ironMat);
-        leg.position.set(ox, c.baseY + (c.h - 0.1) / 2, 0);
+        leg.position.set(ox, c.baseY + (c.h - 0.07) / 2, 0);
         leg.castShadow = true;
         benchLocal.add(leg);
       });
@@ -702,34 +723,40 @@ if (neckPosW > 0.001) {
           });
           const stripN = new THREE.Mesh(new THREE.PlaneGeometry(44.0, 7.4), grassMat);
           stripN.rotation.x = -Math.PI / 2;
-          stripN.position.set(0, 0.018, -18.3);
+          stripN.position.set(0, 0.004, -18.3);
           stripN.receiveShadow = true;
 
           const stripS = new THREE.Mesh(new THREE.PlaneGeometry(44.0, 7.4), grassMat);
           stripS.rotation.x = -Math.PI / 2;
-          stripS.position.set(0, 0.018, 18.3);
+          stripS.position.set(0, 0.004, 18.3);
           stripS.receiveShadow = true;
 
           const stripW = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 29.2), grassMat);
           stripW.rotation.x = -Math.PI / 2;
-          stripW.position.set(-18.3, 0.018, 0);
+          stripW.position.set(-18.3, 0.004, 0);
           stripW.receiveShadow = true;
 
           const stripE = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 29.2), grassMat);
           stripE.rotation.x = -Math.PI / 2;
-          stripE.position.set(18.3, 0.018, 0);
+          stripE.position.set(18.3, 0.004, 0);
           stripE.receiveShadow = true;
 
           mapGroup.add(stripN, stripS, stripW, stripE);
 
-          // Crisp stone lawn border curbs (disjoint, inset cleanly along lawn inner edges)
-          const curbMat = new THREE.MeshStandardMaterial({ color: 0xc4beb2, roughness: 0.85 });
-          const curbN = new THREE.Mesh(new THREE.BoxGeometry(29.2, 0.12, 0.28), curbMat);
-          curbN.position.set(0, 0.06, -14.6);
+          // Flush inlaid stone lawn border strips (zero step clipping)
+          const curbMat = new THREE.MeshStandardMaterial({
+            color: 0xc4beb2,
+            roughness: 0.85,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
+          });
+          const curbN = new THREE.Mesh(new THREE.BoxGeometry(29.2, 0.01, 0.28), curbMat);
+          curbN.position.set(0, 0.005, -14.6);
           const curbS = curbN.clone();
           curbS.position.z = 14.6;
-          const curbW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 29.0), curbMat);
-          curbW.position.set(-14.6, 0.06, 0);
+          const curbW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.01, 29.0), curbMat);
+          curbW.position.set(-14.6, 0.005, 0);
           const curbE = curbW.clone();
           curbE.position.x = 14.6;
           mapGroup.add(curbN, curbS, curbW, curbE);
@@ -745,7 +772,7 @@ if (neckPosW > 0.001) {
         });
         const medallion = new THREE.Mesh(new THREE.RingGeometry(4.4, 7.2, 32), medMat);
         medallion.rotation.x = -Math.PI / 2;
-        medallion.position.y = 0.022;
+        medallion.position.y = 0.006;
         medallion.receiveShadow = true;
         mapGroup.add(medallion);
 
@@ -782,14 +809,14 @@ if (neckPosW > 0.001) {
         const railMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b0, metalness: 0.85, roughness: 0.32 });
         const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.9 });
         [-1.1, 1.1].forEach((rz) => {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(mapDef.width - 2.0, 0.14, 0.16), railMat);
-          rail.position.set(0, 0.13, rz);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(mapDef.width - 2.0, 0.032, 0.14), railMat);
+          rail.position.set(0, 0.026, rz);
           rail.receiveShadow = true;
           mapGroup.add(rail);
         });
         for (let x = -22.5; x <= 22.5; x += 1.4) {
-          const sl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 3.2), sleeperMat);
-          sl.position.set(x, 0.04, 0);
+          const sl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.024, 3.2), sleeperMat);
+          sl.position.set(x, 0.012, 0);
           sl.receiveShadow = true;
           mapGroup.add(sl);
         }
@@ -813,6 +840,7 @@ if (neckPosW > 0.001) {
       // Build collider props with ZERO overlapping corner/coplanar faces
       for (const c of mapDef.colliders) {
         const kind = (c.visual && c.visual.kind) || c.type;
+        if (kind === 'none') continue;
         const g = new THREE.Group();
         const cy = c.baseY + c.h / 2;
 
@@ -889,54 +917,63 @@ if (neckPosW > 0.001) {
           );
           trim.position.set(c.x, c.baseY + c.h + 0.12, c.z);
           g.add(wall, trim);
-        } else if (kind === 'fountain_rim') {
-          // Hollow 4-wall stone basin (zero overlapping corners!)
-          const thick = 0.68;
-          const rimN = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, thick), stoneTrim);
-          rimN.position.set(c.x, cy, c.z - c.d / 2 + thick / 2);
-          rimN.castShadow = true;
-          rimN.receiveShadow = true;
-          const rimS = rimN.clone();
-          rimS.position.z = c.z + c.d / 2 - thick / 2;
-          const rimW = new THREE.Mesh(new THREE.BoxGeometry(thick, c.h, c.d - thick * 2 - 0.01), stoneTrim);
-          rimW.position.set(c.x - c.w / 2 + thick / 2, cy, c.z);
-          rimW.castShadow = true;
-          rimW.receiveShadow = true;
-          const rimE = rimW.clone();
-          rimE.position.x = c.x + c.w / 2 - thick / 2;
-
+        } else if (kind === 'fountain_rim_part') {
+          const trimD = c.id.endsWith('-w') || c.id.endsWith('-e') ? Math.max(0.1, c.d - 0.004) : c.d;
+          const rim = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, trimD), stoneTrim);
+          rim.position.set(c.x, cy, c.z);
+          rim.castShadow = true;
+          rim.receiveShadow = true;
+          g.add(rim);
+        } else if (kind === 'fountain_water') {
+          const floor = new THREE.Mesh(
+            new THREE.PlaneGeometry(c.w - 0.02, c.d - 0.02),
+            new THREE.MeshStandardMaterial({ color: 0x1e5c84, roughness: 0.9 }),
+          );
+          floor.rotation.x = -Math.PI / 2;
+          floor.position.set(c.x, c.baseY + 0.02, c.z);
           const water = new THREE.Mesh(
-            new THREE.PlaneGeometry(c.w - thick * 2 - 0.04, c.d - thick * 2 - 0.04),
+            new THREE.PlaneGeometry(c.w - 0.02, c.d - 0.02),
             new THREE.MeshStandardMaterial({
               color: 0x359cd6,
               roughness: 0.14,
               metalness: 0.28,
               transparent: true,
               opacity: 0.9,
+              polygonOffset: true,
+              polygonOffsetFactor: -1,
+              polygonOffsetUnits: -1,
             }),
           );
           water.rotation.x = -Math.PI / 2;
-          water.position.set(c.x, c.h - 0.1, c.z);
-
+          water.position.set(c.x, c.baseY + c.h, c.z);
           const ripple = new THREE.Mesh(
             new THREE.RingGeometry(1.15, 1.4, 24),
-            new THREE.MeshBasicMaterial({ color: 0xbce6fc, transparent: true, opacity: 0.55, depthWrite: false }),
+            new THREE.MeshBasicMaterial({
+              color: 0xbce6fc,
+              transparent: true,
+              opacity: 0.55,
+              depthWrite: false,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2,
+            }),
           );
           ripple.rotation.x = -Math.PI / 2;
-          ripple.position.set(c.x, c.h - 0.085, c.z);
-          g.add(rimN, rimS, rimW, rimE, water, ripple);
+          ripple.position.set(c.x, c.baseY + c.h + 0.004, c.z);
+          g.add(floor, water, ripple);
         } else if (kind === 'fountain_pedestal') {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, c.h, 16), stoneTrim);
-          col.position.set(c.x, cy, c.z);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, c.h - 0.2, 16), stoneTrim);
+          col.position.set(c.x, c.baseY + (c.h - 0.2) / 2, c.z);
           col.castShadow = true;
-          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 0.72, 0.36, 16), stoneTrim);
-          bowl.position.set(c.x, c.h - 0.18, c.z);
+          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 0.78, 0.34, 16), stoneTrim);
+          bowl.position.set(c.x, c.baseY + c.h - 0.17, c.z);
           bowl.castShadow = true;
+          bowl.receiveShadow = true;
           const jet = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.18, 0.42, 0.72, 12),
-            new THREE.MeshBasicMaterial({ color: 0x9ce0ff, transparent: true, opacity: 0.72 }),
+            new THREE.CylinderGeometry(0.14, 0.32, 0.52, 12),
+            new THREE.MeshBasicMaterial({ color: 0x9ce0ff, transparent: true, opacity: 0.65 }),
           );
-          jet.position.set(c.x, c.h + 0.34, c.z);
+          jet.position.set(c.x, c.baseY + c.h + 0.26, c.z);
           fountainJetMesh = jet;
           g.add(col, bowl, jet);
         } else if (kind === 'bench') {
@@ -957,13 +994,13 @@ if (neckPosW > 0.001) {
           win.position.set(c.x, c.baseY + 1.5, c.z + c.d / 2 + 0.042);
 
           const awning = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w + 0.3, 0.14, 0.75),
+            new THREE.BoxGeometry(c.w + 0.04, 0.12, 0.36),
             new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 }),
           );
-          awning.position.set(c.x, c.baseY + 2.15, c.z + c.d / 2 + 0.36);
+          awning.position.set(c.x, c.baseY + 2.15, c.z + c.d / 2 + 0.18);
           awning.rotation.x = 0.28;
 
-          const roof = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.5, 0.28, c.d + 0.5), roofMat);
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.04, 0.28, c.d + 0.04), roofMat);
           roof.position.set(c.x, c.baseY + c.h - 0.14, c.z);
           roof.castShadow = true;
           roof.receiveShadow = true;
@@ -974,29 +1011,39 @@ if (neckPosW > 0.001) {
             color: textures.brick ? 0xffffff : 0xa6634b,
             roughness: 0.88,
           });
-          const box = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.d), brickMat);
-          box.position.set(c.x, cy, c.z);
+          const box = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h - 0.04, c.d), brickMat);
+          box.position.set(c.x, c.baseY + (c.h - 0.04) / 2, c.z);
           box.castShadow = true;
           box.receiveShadow = true;
           const rimCap = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w + 0.14, 0.09, c.d + 0.14),
+            new THREE.BoxGeometry(c.w + 0.04, 0.09, c.d + 0.04),
             stoneTrim,
           );
-          rimCap.position.set(c.x, c.baseY + c.h - 0.04, c.z);
-          const shrubMat = new THREE.MeshStandardMaterial({ color: 0x3e7e38, roughness: 0.94 });
+          rimCap.position.set(c.x, c.baseY + c.h - 0.045, c.z);
+          rimCap.receiveShadow = true;
+          // Flush lawn bed & low flower buds (no foot clipping)
+          const soil = new THREE.Mesh(
+            new THREE.PlaneGeometry(c.w - 0.28, c.d - 0.28),
+            new THREE.MeshStandardMaterial({
+              color: 0x3e7e38,
+              roughness: 0.94,
+              polygonOffset: true,
+              polygonOffsetFactor: -1,
+              polygonOffsetUnits: -1,
+            }),
+          );
+          soil.rotation.x = -Math.PI / 2;
+          soil.position.set(c.x, c.baseY + c.h + 0.002, c.z);
           const flowerColors = [0xf43f5e, 0xfacc15, 0xc084fc];
           for (let i = -1; i <= 1; i += 1) {
-            const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), shrubMat);
-            bush.position.set(c.x + i * 0.95, c.baseY + c.h + 0.18, c.z);
-            g.add(bush);
             const fl = new THREE.Mesh(
-              new THREE.SphereGeometry(0.11, 6, 6),
+              new THREE.SphereGeometry(0.045, 6, 6),
               new THREE.MeshBasicMaterial({ color: flowerColors[(i + 1) % 3] }),
             );
-            fl.position.set(c.x + i * 0.95 + 0.2, c.baseY + c.h + 0.45, c.z + 0.15);
+            fl.position.set(c.x + i * 0.95 + 0.2, c.baseY + c.h + 0.015, c.z + 0.15);
             g.add(fl);
           }
-          g.add(box, rimCap);
+          g.add(box, rimCap, soil);
         } else if (kind === 'tree') {
           const trunkMat = new THREE.MeshStandardMaterial({ color: 0x614229, roughness: 0.95 });
           const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.56, 3.8, 10), trunkMat);
@@ -1052,32 +1099,26 @@ if (neckPosW > 0.001) {
           fascia.position.set(c.x, c.baseY + c.h - 0.11, c.z);
           g.add(slab, fascia);
         } else if (kind === 'wood_bridge') {
-          // Trim visual width cleanly so bridge NEVER shares coplanar faces with adjacent decks!
-          let bx = c.x;
-          let bw = c.w;
-          if (c.id === 'bridge-w') { bx = -7.0; bw = 1.96; }
-          else if (c.id === 'bridge-e') { bx = 7.0; bw = 1.96; }
-          else if (c.id === 'bridge-mid') { bx = 0; bw = 15.96; }
-
-          const deckY = c.baseY + c.h + 0.012;
-          const catwalk = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.18, c.d), woodTexMat);
-          catwalk.position.set(bx, deckY - 0.09, c.z);
+          const bw = Math.max(0.2, c.w - 0.04);
+          const deckY = c.baseY + c.h;
+          const catwalk = new THREE.Mesh(new THREE.BoxGeometry(bw, c.h, c.d), woodTexMat);
+          catwalk.position.set(c.x, deckY - c.h / 2, c.z);
           catwalk.castShadow = true;
           catwalk.receiveShadow = true;
 
-          // Steel underside girder + timber side curbs
-          const girder = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.04, 0.22, c.d * 0.72), ironDark);
-          girder.position.set(bx, deckY - 0.28, c.z);
+          // Steel underside girder + flush timber/steel side curbs
+          const girder = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.04, 0.18, c.d * 0.72), ironDark);
+          girder.position.set(c.x, c.baseY - 0.09, c.z);
           const curb1 = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.14, 0.14), ironDark);
-          curb1.position.set(bx, deckY + 0.07, c.z - c.d / 2 + 0.07);
+          curb1.position.set(c.x, deckY - 0.07, c.z - c.d / 2 + 0.07);
           const curb2 = curb1.clone();
           curb2.position.z = c.z + c.d / 2 - 0.07;
 
           // Support legs down to alley floor for mid bridge
           if (c.id === 'bridge-mid') {
             [-4.2, 4.2].forEach((lx) => {
-              const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, deckY - 0.2, 0.28), ironDark);
-              post.position.set(lx, (deckY - 0.2) / 2, c.z);
+              const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, c.baseY, 0.28), ironDark);
+              post.position.set(lx, c.baseY / 2, c.z);
               g.add(post);
             });
           }
@@ -1092,21 +1133,31 @@ if (neckPosW > 0.001) {
           g.add(box, strap);
         } else if (kind === 'water_tower') {
           const tank = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.75, 1.85, c.h - 0.65, 16),
+            new THREE.CylinderGeometry(1.75, 1.85, c.h - 0.79, 16),
             woodTexMat,
           );
-          tank.position.set(c.x, c.baseY + c.h - (c.h - 0.65) / 2, c.z);
+          tank.position.set(c.x, c.baseY + 0.65 + (c.h - 0.79) / 2, c.z);
           tank.castShadow = true;
           tank.receiveShadow = true;
           // Iron hoops around barrel
-          [-0.55, 0.1, 0.7].forEach((oy) => {
+          [-0.55, 0.05, 0.6].forEach((oy) => {
             const hoop = new THREE.Mesh(new THREE.CylinderGeometry(1.86, 1.86, 0.08, 16), ironDark);
-            hoop.position.set(c.x, c.baseY + c.h - (c.h - 0.65) / 2 + oy, c.z);
+            hoop.position.set(c.x, c.baseY + 0.65 + (c.h - 0.79) / 2 + oy, c.z);
             g.add(hoop);
           });
-          const roofCone = new THREE.Mesh(new THREE.ConeGeometry(2.05, 0.85, 16), ironDark);
-          roofCone.position.set(c.x, c.baseY + c.h + 0.42, c.z);
-          roofCone.castShadow = true;
+          // Flat walkable roof deck flush with c.baseY + c.h (4.8)
+          const flatRoof = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.9, 1.9, 0.14, 16),
+            ironDark,
+          );
+          flatRoof.position.set(c.x, c.baseY + c.h - 0.07, c.z);
+          flatRoof.castShadow = true;
+          flatRoof.receiveShadow = true;
+          const roofRim = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.94, 1.94, 0.08, 16),
+            new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6, metalness: 0.4 }),
+          );
+          roofRim.position.set(c.x, c.baseY + c.h - 0.04, c.z);
           // 4 steel support legs
           [-1, 1].forEach((sx) => {
             [-1, 1].forEach((sz) => {
@@ -1115,7 +1166,7 @@ if (neckPosW > 0.001) {
               g.add(leg);
             });
           });
-          g.add(tank, roofCone);
+          g.add(tank, flatRoof, roofRim);
         } else if (kind === 'ac_unit' || kind === 'vent') {
           const acMat = new THREE.MeshStandardMaterial({
             map: textures.metal || null,
@@ -1128,23 +1179,23 @@ if (neckPosW > 0.001) {
           m.castShadow = true;
           m.receiveShadow = true;
           const shroud = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.54, 0.54, 0.08, 14),
+            new THREE.CylinderGeometry(0.54, 0.54, 0.04, 14),
             ironDark,
           );
-          shroud.position.set(c.x, c.baseY + c.h + 0.04, c.z);
+          shroud.position.set(c.x, c.baseY + c.h - 0.018, c.z);
           g.add(m, shroud);
         } else if (kind === 'skylight') {
           const frame = new THREE.Mesh(new THREE.BoxGeometry(c.w, 0.16, c.d), ironDark);
           frame.position.set(c.x, c.baseY + 0.08, c.z);
           const glass = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w - 0.24, c.h - 0.14, c.d - 0.24),
+            new THREE.BoxGeometry(c.w - 0.24, c.h - 0.16, c.d - 0.24),
             new THREE.MeshStandardMaterial({ color: 0x7cb9e8, roughness: 0.12, metalness: 0.45, transparent: true, opacity: 0.78 }),
           );
-          glass.position.set(c.x, c.baseY + 0.16 + (c.h - 0.14) / 2, c.z);
+          glass.position.set(c.x, c.baseY + 0.16 + (c.h - 0.16) / 2, c.z);
           g.add(frame, glass);
           for (let mx = -c.w / 2 + 1.6; mx < c.w / 2 - 0.5; mx += 1.6) {
-            const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, c.d - 0.2), ironDark);
-            mullion.position.set(c.x + mx, c.baseY + c.h + 0.04, c.z);
+            const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, c.d - 0.2), ironDark);
+            mullion.position.set(c.x + mx, c.baseY + c.h - 0.014, c.z);
             g.add(mullion);
           }
         } else if (kind === 'train') {
@@ -1202,32 +1253,28 @@ if (neckPosW > 0.001) {
           plat.position.set(c.x, cy, c.z);
           plat.receiveShadow = true;
 
-          // Tactile yellow warning strip cleanly raised 0.015m above platform top (ZERO Z-fighting!)
+          // Tactile yellow warning strip flush with platform top (polygonOffset avoids Z-fighting)
           const lineZ = c.z < 0 ? c.z + c.d / 2 - 0.48 : c.z - c.d / 2 + 0.48;
           const safety = new THREE.Mesh(
-            new THREE.BoxGeometry(c.w - 0.12, 0.024, 0.38),
-            new THREE.MeshBasicMaterial({ color: 0xfbc02d }),
+            new THREE.BoxGeometry(c.w - 0.12, 0.008, 0.38),
+            new THREE.MeshBasicMaterial({
+              color: 0xfbc02d,
+              polygonOffset: true,
+              polygonOffsetFactor: -1,
+              polygonOffsetUnits: -1,
+            }),
           );
-          safety.position.set(c.x, c.baseY + c.h + 0.012, lineZ);
+          safety.position.set(c.x, c.baseY + c.h + 0.004, lineZ);
           g.add(plat, safety);
-        } else if (kind === 'step') {
-          // Multi-step staircase instead of a flat overlapping block
-          const steps = 5;
-          const stepH = c.h / steps;
-          const stepD = c.d / steps;
-          const dir = c.z < 0 ? 1 : -1;
-          for (let s = 0; s < steps; s += 1) {
-            const sh = stepH * (s + 1);
-            const stepMesh = new THREE.Mesh(
-              new THREE.BoxGeometry(c.w, sh, stepD - 0.01),
-              new THREE.MeshStandardMaterial({ color: 0x8f98a2, roughness: 0.8 }),
-            );
-            const sz = c.z + dir * ((s - (steps - 1) / 2) * stepD);
-            stepMesh.position.set(c.x, c.baseY + sh / 2 + 0.008, sz);
-            stepMesh.castShadow = true;
-            stepMesh.receiveShadow = true;
-            g.add(stepMesh);
-          }
+        } else if (kind === 'step_block') {
+          const stepMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(c.w, c.h, c.d - 0.008),
+            new THREE.MeshStandardMaterial({ color: 0x8f98a2, roughness: 0.8 }),
+          );
+          stepMesh.position.set(c.x, c.baseY + c.h / 2, c.z);
+          stepMesh.castShadow = true;
+          stepMesh.receiveShadow = true;
+          g.add(stepMesh);
         } else if (kind === 'overpass') {
           const deck = new THREE.Mesh(
             new THREE.BoxGeometry(c.w, c.h, c.d - 0.12),
@@ -2242,15 +2289,56 @@ if (neckPosW > 0.001) {
           localSim.lastCamYaw = yaw;
           localSim.lastCamPitch = camPitch;
 
-          const distErr = Math.hypot(rig.tx - localSim.x, rig.ty - localSim.y, rig.tz - localSim.z);
-          if (distErr > 2.5) {
+          const horizErr = Math.hypot(rig.tx - localSim.x, rig.tz - localSim.z);
+          const vertErr = Math.abs(rig.ty - localSim.y);
+          if (horizErr > 2.5 || vertErr > 2.2) {
             localSim.x = rig.tx;
             localSim.y = rig.ty;
             localSim.z = rig.tz;
+            localSim.vy = 0;
+            const snapG = window.PigeonAgentsMaps.getGroundHeightClient(
+              currentMapDef,
+              localSim.x,
+              localSim.z,
+              localSim.y,
+              undefined,
+              localSim.y,
+              true,
+            );
+            localSim.grounded = localSim.y <= snapG + 0.04;
           } else {
             localSim.x += (rig.tx - localSim.x) * errBlend;
-            localSim.y += (rig.ty - localSim.y) * errBlend;
             localSim.z += (rig.tz - localSim.z) * errBlend;
+            const safeRec = window.PigeonAgentsMaps.resolveHorizontalClient(
+              currentMapDef,
+              localSim,
+              localSim.x,
+              localSim.z,
+            );
+            localSim.x = safeRec.x;
+            localSim.z = safeRec.z;
+
+            const gYLocal = window.PigeonAgentsMaps.getGroundHeightClient(
+              currentMapDef,
+              localSim.x,
+              localSim.z,
+              localSim.y,
+              undefined,
+              localSim.y,
+              localSim.grounded,
+            );
+            if (localSim.grounded && Math.abs(rig.ty - gYLocal) < 0.08) {
+              localSim.y = gYLocal;
+              localSim.vy = 0;
+            } else {
+              const yBlend = 1 - Math.exp(-5 * dt);
+              localSim.y += (rig.ty - localSim.y) * yBlend;
+              if (localSim.y < gYLocal) {
+                localSim.y = gYLocal;
+                localSim.vy = 0;
+                localSim.grounded = true;
+              }
+            }
           }
 
           rig.x = localSim.x;
@@ -2283,11 +2371,22 @@ if (neckPosW > 0.001) {
         rig.root.rotation.y = rig.bodyYaw;
 
         // Ground shadow projection stays on nearest perchable surface below bird
-        const gY = currentMapDef ? window.PigeonAgentsMaps.getGroundHeightClient(currentMapDef, rig.x, rig.z, rig.y) : 0;
+        const gY = currentMapDef
+          ? window.PigeonAgentsMaps.getGroundHeightClient(currentMapDef, rig.x, rig.z, rig.y, undefined, rig.y, false)
+          : 0;
         const heightAbove = Math.max(0, rig.y - gY);
-        rig.blobShadow.position.y = -heightAbove + 0.025;
+        rig.blobShadow.position.y = -heightAbove + 0.015;
         const shadowScale = Math.max(0.35, 1 - heightAbove * 0.12);
         rig.blobShadow.scale.setScalar(shadowScale);
+
+        if (rig.landingRing) {
+          const showLanding = isMe && myAlive && !scoping && heightAbove > 0.25;
+          rig.landingRing.visible = showLanding;
+          if (showLanding) {
+            rig.landingRing.position.y = -heightAbove + 0.022;
+            rig.landingRing.scale.setScalar(0.95 + Math.sin(sec * 7) * 0.06);
+          }
+        }
 
         // Procedural bird animation
         let pRotX = 0;
@@ -2308,7 +2407,7 @@ if (neckPosW > 0.001) {
           rig.wingR.visible = false;
           if (rig.anim === 'peck') {
             pRotX = 0.42 + Math.max(0, Math.sin(sec * 16 + rig.phase)) * 0.34;
-            pPosY = -0.02;
+            pPosY = 0;
           } else if (rig.anim === 'walk' || rig.anim === 'run') {
             const spd = rig.anim === 'run' ? 18 : 11;
             pRotZ = Math.sin(sec * spd + rig.phase) * (rig.anim === 'run' ? 0.14 : 0.085);

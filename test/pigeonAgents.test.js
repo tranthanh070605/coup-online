@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 const { PigeonAgentsGame } = require('../game/games/pigeonAgents');
 const { PA_PHASES, PA_MODES, PA_PHYSICS, PA_WEAPONS, PA_ITEM_IDS } = require('../game/pigeonAgents/rules');
-const { getMap, raycastWorld, isUnderOverheadCover, pickRandomCratePosition, isInsideSolidCollider } = require('../game/pigeonAgents/maps');
+const { getMap, getGroundHeightAt, resolveHorizontal, resolveMovement, raycastWorld, isUnderOverheadCover, pickRandomCratePosition, isInsideSolidCollider } = require('../game/pigeonAgents/maps');
 const { createRoomManager } = require('../game/roomManager');
 const { createServerGuard } = require('../game/serverGuard');
 
@@ -1228,4 +1228,128 @@ test('buildRealtimeSnapshot exposes me.kills and me.skillSlots for tactical HUD'
   assert.equal(snap.me.kills, 3);
   assert.deepEqual(snap.me.skillSlots, [{ id: 'shield', charges: 1 }, null]);
   game.destroyRoom(room);
+});
+
+test('backend and frontend map colliders stay 100% identical across all 3 maps', () => {
+  const clientCode = fs.readFileSync(
+    path.join(__dirname, '..', 'public', 'games', 'pigeonAgentsMaps.js'),
+    'utf8',
+  );
+  const sandbox = { window: {}, document: { createElement: () => ({ getContext: () => ({}) }) } };
+  vm.runInNewContext(clientCode, sandbox);
+  const clientMaps = sandbox.window.PigeonAgentsMaps;
+
+  for (const mapId of ['park', 'rooftop', 'station']) {
+    const be = getMap(mapId);
+    const fe = clientMaps.getMap(mapId);
+    assert.equal(fe.width, be.width, `${mapId} width mismatch`);
+    assert.equal(fe.depth, be.depth, `${mapId} depth mismatch`);
+    assert.equal(fe.maxHeight, be.maxHeight, `${mapId} maxHeight mismatch`);
+    assert.equal(fe.colliders.length, be.colliders.length, `${mapId} collider count mismatch`);
+
+    const strip = (c) => ({
+      id: c.id,
+      type: c.type,
+      x: c.x,
+      z: c.z,
+      w: c.w,
+      d: c.d,
+      h: c.h,
+      baseY: c.baseY,
+      perchable: c.perchable,
+    });
+    assert.equal(
+      JSON.stringify(fe.colliders.map(strip)),
+      JSON.stringify(be.colliders.map(strip)),
+      `${mapId} colliders must match exactly`,
+    );
+  }
+});
+
+test('swept Y landing prevents tunneling and sideways fling at 15 Hz and lag ticks', () => {
+  const targets = [
+    { mapId: 'park', id: 'kiosk-nw', x: -15, z: -6, topY: 2.9 },
+    { mapId: 'park', id: 'bench-n', x: 0, z: -8.5, topY: 0.68 },
+    { mapId: 'rooftop', id: 'bridge-mid', x: 0, z: 6.5, topY: 1.35 },
+    { mapId: 'rooftop', id: 'wt-base', x: 0, z: -9, topY: 4.8 },
+    { mapId: 'station', id: 'overpass', x: -3.5, z: 0, topY: 4.35 },
+    { mapId: 'station', id: 'stair-n-5', x: -3.5, z: -8.44, topY: 2.4 },
+  ];
+
+  for (const dt of [1 / 15, 0.1]) {
+    for (const t of targets) {
+      const map = getMap(t.mapId);
+      const ent = { x: t.x, y: t.topY + 0.18, z: t.z, vy: PA_PHYSICS.MAX_FALL_VEL, grounded: false };
+      resolveMovement(map, ent, 0, 0, dt, { isFlying: false });
+      assert.ok(Math.abs(ent.y - t.topY) < 1e-6, `${t.id} (dt=${dt}): expected y=${t.topY}, got ${ent.y}`);
+      assert.equal(ent.grounded, true, `${t.id} (dt=${dt}): should be grounded`);
+      assert.equal(ent.vy, 0, `${t.id} (dt=${dt}): vy should reset to 0`);
+      assert.equal(ent.x, t.x, `${t.id} (dt=${dt}): must not fling X`);
+      assert.equal(ent.z, t.z, `${t.id} (dt=${dt}): must not fling Z`);
+    }
+  }
+});
+
+test('ceiling collision stops birds flying up under elevated bridges', () => {
+  const rooftop = getMap('rooftop');
+  const underBridge = { x: 0, y: 0.45, z: 6.5, vy: 5.2, grounded: false };
+  resolveMovement(rooftop, underBridge, 0, 0, 0.08, { isFlying: true });
+  assert.ok(
+    underBridge.y <= 1.15 - PA_PHYSICS.BIRD_HEIGHT + 1e-6,
+    `Expected rooftop bridge-mid ceiling clamp, got y=${underBridge.y}`,
+  );
+  assert.equal(underBridge.vy, 0);
+  assert.equal(underBridge.x, 0);
+  assert.equal(underBridge.z, 6.5);
+
+  const station = getMap('station');
+  const underOverpass = { x: -3.5, y: 3.1, z: 0, vy: 5.2, grounded: false };
+  resolveMovement(station, underOverpass, 0, 0, 0.08, { isFlying: true });
+  assert.ok(
+    underOverpass.y <= 3.8 - PA_PHYSICS.BIRD_HEIGHT + 1e-6,
+    `Expected station overpass ceiling clamp, got y=${underOverpass.y}`,
+  );
+  assert.equal(underOverpass.vy, 0);
+  assert.equal(underOverpass.x, -3.5);
+  assert.equal(underOverpass.z, 0);
+});
+
+test('station 5-step stairs are walkable without flying and rooftop bridges allow walking underneath', () => {
+  const station = getMap('station');
+  const walker = { x: -3.5, y: 0.9, z: -12.0, vy: 0, grounded: true };
+  let reachedTop = false;
+  for (let i = 0; i < 60; i += 1) {
+    resolveMovement(station, walker, 0, 3.0, 0.025, { isFlying: false });
+    if (Math.abs(walker.y - 2.4) < 1e-6 && walker.grounded) reachedTop = true;
+  }
+  assert.equal(reachedTop, true, `Expected walker to climb all 5 steps to y=2.4 without flying (ended y=${walker.y}, z=${walker.z})`);
+
+  const rooftop = getMap('rooftop');
+  const alleyWalker = { x: -7.0, y: 0, z: -8.0, vy: 0, grounded: true };
+  for (let i = 0; i < 40; i += 1) {
+    resolveMovement(rooftop, alleyWalker, 0, 4.0, 0.05, { isFlying: false });
+  }
+  assert.ok(alleyWalker.z > -2.0, `Expected alley walker to pass cleanly under bridge-w, got z=${alleyWalker.z}`);
+  assert.equal(alleyWalker.y, 0);
+});
+
+test('overpass railings block horizontal exit and park fountain has two distinct perch heights', () => {
+  const station = getMap('station');
+  const westWalker = { x: -3.5, y: 4.35, z: 0, vy: 0, grounded: true };
+  for (let i = 0; i < 20; i += 1) {
+    resolveMovement(station, westWalker, -5.0, 0, 0.05, { isFlying: false });
+  }
+  assert.ok(westWalker.x > -5.62, `West railing should block bird, got x=${westWalker.x}`);
+
+  const eastWalker = { x: -3.5, y: 4.35, z: 0, vy: 0, grounded: true };
+  for (let i = 0; i < 20; i += 1) {
+    resolveMovement(station, eastWalker, 5.0, 0, 0.05, { isFlying: false });
+  }
+  assert.ok(eastWalker.x < -1.38, `East railing should block bird, got x=${eastWalker.x}`);
+
+  const park = getMap('park');
+  const rimY = getGroundHeightAt(park, 0, -3.46, 2.0, PA_PHYSICS.BIRD_RADIUS, 2.0, false);
+  const waterY = getGroundHeightAt(park, 2.2, 2.2, 2.0, PA_PHYSICS.BIRD_RADIUS, 2.0, false);
+  assert.equal(rimY, 0.85, 'Fountain stone rim should be at y=0.85');
+  assert.equal(waterY, 0.75, 'Fountain water surface should be at y=0.75');
 });

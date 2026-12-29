@@ -1,7 +1,7 @@
 'use strict';
 
 const { PA_PHYSICS } = require('./rules');
-const { resolveMovement, getGroundHeightAt } = require('./maps');
+const { resolveMovement, resolveHorizontal, getGroundHeightAt } = require('./maps');
 
 function randRange(min, max) {
   return min + Math.random() * (max - min);
@@ -180,17 +180,25 @@ function tickNpc(npc, map, dt, now, panicUntil, crumbs) {
 
   // Smooth descent after panic ends
   if (npc.aiState === 'panic_fly') {
-    const groundY = getGroundHeightAt(map, npc.x, npc.z, npc.y);
-    if (npc.y > groundY + 0.08) {
+    const prevY = npc.y || 0;
+    const nextY = prevY - 3.4 * dt;
+    const groundY = getGroundHeightAt(map, npc.x, npc.z, nextY, PA_PHYSICS.BIRD_RADIUS, prevY, false);
+    if (nextY > groundY + 0.08) {
       npc.flapping = true;
       npc.anim = 'fly';
       npc.vy = -3.4;
-      npc.y = Math.max(groundY, npc.y + npc.vy * dt);
+      npc.y = Math.max(groundY, nextY);
+      const safe = resolveHorizontal(map, npc, npc.x, npc.z);
+      npc.x = safe.x;
+      npc.z = safe.z;
       npc.grounded = npc.y <= groundY;
       npc.pitch = steerValue(npc.pitch || 0, 0, 4.0 * dt);
       return;
     }
     npc.y = groundY;
+    const safe = resolveHorizontal(map, npc, npc.x, npc.z);
+    npc.x = safe.x;
+    npc.z = safe.z;
     npc.vy = 0;
     npc.grounded = true;
     npc.flapping = false;
