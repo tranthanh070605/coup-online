@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="/games/deception.css" />
   <link rel="stylesheet" href="/games/pigeonAgents.css" />
   <link rel="stylesheet" href="/games/animalGuess.css" />
+  <link rel="stylesheet" href="/games/weGottaGo.css" />
   <link rel="stylesheet" href="/games/lobby3d.css" />
 </head>
 <body>
@@ -113,6 +114,7 @@
               <button type="button" class="seg-btn" data-gametype="werewolf">🐺 Ma Sói (5–10 người)</button>
               <button type="button" class="seg-btn" data-gametype="secret-hitler">🦅 Secret Hitler (5–10 người)</button>
               <button type="button" class="seg-btn" data-gametype="love-letter">💌 Love Letter (2–8 người)</button>
+              <button type="button" class="seg-btn" data-gametype="we-gotta-go">🚽 We Gotta Go 3D (1–8 người)</button>
             </div>
           </div>
 
@@ -703,6 +705,47 @@
           </div>
         </div>
         <div id="lobby-config-animal-guess" class="hidden"></div>
+        <div id="lobby-config-we-gotta-go" class="hidden">
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ chơi</span></div>
+            <div class="seg-group" id="wgg-cfg-mode">
+              <button type="button" class="seg-btn" data-wggmode="journey">🚗 Hành trình 3 màn</button>
+              <button type="button" class="seg-btn" data-wggmode="single">🎯 Chơi 1 màn</button>
+            </div>
+          </div>
+          <div class="config-block" id="wgg-cfg-map-block">
+            <div class="config-label"><span>Bản đồ (khi chơi 1 màn)</span></div>
+            <div class="seg-group" id="wgg-cfg-map">
+              <button type="button" class="seg-btn" data-wggmap="mansion">🏰 Biệt thự ma ám</button>
+              <button type="button" class="seg-btn" data-wggmap="crypt">⚰️ Hầm mộ phân</button>
+              <button type="button" class="seg-btn" data-wggmap="poothulu">🐙 Thánh địa Poothulu</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Độ khó</span></div>
+            <div class="seg-group" id="wgg-cfg-diff">
+              <button type="button" class="seg-btn" data-wggdiff="easy">Dễ (2 khóa)</button>
+              <button type="button" class="seg-btn" data-wggdiff="normal">Thường (3 khóa)</button>
+              <button type="button" class="seg-btn" data-wggdiff="hard">Khó (4 khóa)</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Bóp đồng đội (Sabotage)</span></div>
+            <div class="seg-group" id="wgg-cfg-sab">
+              <button type="button" class="seg-btn" data-wggsab="1">😈 Bật (Đá / Ám sát / Ném)</button>
+              <button type="button" class="seg-btn" data-wggsab="0">🤝 Tắt (Thuần Co-op)</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Thời lượng mỗi màn</span></div>
+            <div class="seg-group" id="wgg-cfg-dur">
+              <button type="button" class="seg-btn" data-wggdur="0">∞ Không giới hạn</button>
+              <button type="button" class="seg-btn" data-wggdur="180">3 phút</button>
+              <button type="button" class="seg-btn" data-wggdur="240">4 phút</button>
+              <button type="button" class="seg-btn" data-wggdur="300">5 phút</button>
+            </div>
+          </div>
+        </div>
         </div>
       </section>
 
@@ -1728,6 +1771,196 @@
     </div>
   </main>
 
+  <main id="view-we-gotta-go" class="view" aria-label="We Gotta Go 3D">
+    <div id="wgg-canvas-wrap"></div>
+    <div id="wgg-aim-zone" aria-label="Kéo để xoay góc nhìn"></div>
+    <div id="wgg-crosshair"></div>
+    <div id="wgg-context-prompt" style="display:none;"></div>
+
+    <!-- MOBA Top-Left Minimap -->
+    <div id="wgg-minimap-box">
+      <canvas id="wgg-minimap"></canvas>
+    </div>
+
+    <!-- MOBA Top-Center Bar -->
+    <div id="wgg-topbar">
+      <span id="wgg-hud-level" class="wgg-chip">Màn 1/3 · Biệt Thự</span>
+      <span id="wgg-hud-timer" class="wgg-chip">⏱ ∞</span>
+      <span id="wgg-hud-keys" class="wgg-chip">🔑 0/3</span>
+      <span id="wgg-hud-coins" class="wgg-chip">🪙 0</span>
+      <span id="wgg-hud-alive" class="wgg-chip">🧑 1/1</span>
+    </div>
+
+    <!-- Active buffs & status banners -->
+    <div id="wgg-buffs-bar"></div>
+    <div id="wgg-status-banner" class="hidden"></div>
+
+    <!-- Perfect Fart timing charge bar -->
+    <div id="wgg-fart-meter" class="hidden">
+      <div class="wgg-fart-label">💨 CĂN VÙNG XANH ĐỂ PERFECT FART!</div>
+      <div id="wgg-fart-track">
+        <div id="wgg-fart-zone"></div>
+        <div id="wgg-fart-needle"></div>
+      </div>
+    </div>
+
+    <!-- Top-Right Utilities -->
+    <div id="wgg-topright">
+      <button type="button" id="wgg-btn-lock" class="wgg-icon-btn" title="Khóa chuột FPS (hoặc nhấp đúp màn hình)">🎯</button>
+      <button type="button" id="wgg-btn-mute" class="wgg-icon-btn" title="Bật/tắt âm thanh">🔊</button>
+      <button type="button" id="wgg-btn-help" class="wgg-icon-btn" title="Phím tắt &amp; Luật chơi">❓</button>
+      <button type="button" id="wgg-btn-end-game" class="wgg-icon-btn hidden" title="Chủ phòng kết thúc">⏹</button>
+    </div>
+
+    <!-- Mid-Left: 2-Layer Colon Meter (Mass + Gas) -->
+    <div id="wgg-pressure-panel">
+      <div id="wgg-pressure-val">0%</div>
+      <div id="wgg-pressure-bar">
+        <div id="wgg-solid-fill" style="height:10%;"></div>
+        <div id="wgg-gas-fill" style="height:5%;"></div>
+        <div id="wgg-crit-line"></div>
+      </div>
+      <div id="wgg-stamina-wrap"><div id="wgg-stamina-fill"></div></div>
+      <div id="wgg-risk-label">Khí 5%</div>
+    </div>
+
+    <!-- Bottom-Left: ALWAYS-VISIBLE MOBA Virtual Joystick + Sprint/Jump -->
+    <div id="wgg-move-cluster">
+      <div id="wgg-joystick" aria-label="Cần điều khiển di chuyển">
+        <span class="wgg-joy-dir up">▲</span>
+        <span class="wgg-joy-dir down">▼</span>
+        <span class="wgg-joy-dir left">◄</span>
+        <span class="wgg-joy-dir right">►</span>
+        <div id="wgg-joystick-knob"></div>
+      </div>
+      <div id="wgg-move-actions">
+        <button type="button" id="wgg-btn-jump" class="wgg-mini-btn" title="Nhảy (Space)">⬆</button>
+        <button type="button" id="wgg-btn-sprint" class="wgg-mini-btn" title="Bật/tắt chạy nhanh (Shift)">🏃</button>
+      </div>
+    </div>
+
+    <!-- Quick Goofy Emotes (above bottom-center item bar) -->
+    <div id="wgg-emote-bar">
+      <button type="button" id="wgg-btn-emote-sos" class="wgg-emote-btn" title="Phím Z: Kêu cứu SẮP RA RỒI!">🆘 Sắp ra</button>
+      <button type="button" id="wgg-btn-emote-twerk" class="wgg-emote-btn" title="Phím X: Lắc mông cà khịa">🍑 Lắc mông</button>
+    </div>
+
+    <!-- MOBA Bottom-Center: 4-slot Item Bar -->
+    <div id="wgg-item-bar">
+      <button type="button" id="wgg-slot-0" class="wgg-slot selected"><span class="wgg-slot-key">1</span><span class="wgg-slot-icon"></span></button>
+      <button type="button" id="wgg-slot-1" class="wgg-slot"><span class="wgg-slot-key">2</span><span class="wgg-slot-icon"></span></button>
+      <button type="button" id="wgg-slot-2" class="wgg-slot"><span class="wgg-slot-key">3</span><span class="wgg-slot-icon"></span></button>
+      <button type="button" id="wgg-slot-3" class="wgg-slot"><span class="wgg-slot-key">4</span><span class="wgg-slot-icon"></span></button>
+    </div>
+
+    <!-- MOBA Bottom-Right: Radial/Fan Skill Cluster (BIGGEST button = Nhịn / Clench) -->
+    <div id="wgg-skill-cluster">
+      <button type="button" id="wgg-btn-clench" class="wgg-skill-btn" title="Giữ C để Nhịn (có đệm an toàn 0.6s)">
+        <span id="wgg-clench-ring"></span>
+        <span>😖</span><small>NHỊN (C)</small>
+      </button>
+      <button type="button" id="wgg-btn-interact" class="wgg-skill-btn" title="E: Nhặt / Mở khóa / Bế / Hồi sinh / Ngồi bồn cầu">
+        <span>✋</span><small>E</small>
+      </button>
+      <button type="button" id="wgg-btn-use" class="wgg-skill-btn" title="Q: Dùng đồ đang cầm">
+        <span>⚡</span><small>Q</small>
+      </button>
+      <button type="button" id="wgg-btn-fart" class="wgg-skill-btn" title="Giữ &amp; thả F đúng vùng xanh: Perfect Fart">
+        <span>💨</span><small id="wgg-fart-risk">GIỮ F</small>
+        <span class="wgg-skill-cd"></span>
+      </button>
+      <button type="button" id="wgg-btn-pull" class="wgg-skill-btn" title="T: Kéo ngón tay đồng đội xả gas (co-op)">
+        <span>👉</span><small>T</small>
+        <span class="wgg-skill-cd"></span>
+      </button>
+      <button type="button" id="wgg-btn-kick" class="wgg-skill-btn" title="V: Đá đẩy lùi (hoặc Cước Kung-Poo trúng quái)">
+        <span>🦵</span><small>V</small>
+        <span class="wgg-skill-cd"></span>
+      </button>
+      <button type="button" id="wgg-btn-poke" class="wgg-skill-btn" title="R / Chuột phải: Ám sát nghìn năm (sau lưng)">
+        <span>👆</span><small>R</small>
+        <span class="wgg-skill-cd"></span>
+      </button>
+      <button type="button" id="wgg-btn-throw" class="wgg-skill-btn" title="G: Ném đồ / ném đồng đội cục phân">
+        <span>🎯</span><small>G</small>
+      </button>
+      <!-- Poo mode skill -->
+      <button type="button" id="wgg-btn-spook" class="wgg-skill-btn" style="display:none;" title="Hù nhẹ đồng đội gần nhất">
+        <span>💩</span><small>HÙ</small>
+        <span class="wgg-skill-cd"></span>
+      </button>
+    </div>
+
+    <!-- Gas Station Shop Overlay -->
+    <div id="wgg-shop-overlay" class="wgg-overlay hidden">
+      <div class="wgg-card wgg-shop-card">
+        <div class="wgg-shop-header">
+          <div>
+            <h2>⛽ Trạm Xăng Nghỉ Chân</h2>
+            <div id="wgg-shop-next" class="hint">Điểm đến tiếp theo: Biệt Thự Ma Ám</div>
+          </div>
+          <div class="wgg-shop-meta">
+            <span id="wgg-shop-coins" class="wgg-chip">🪙 0</span>
+            <span id="wgg-shop-timer" class="wgg-chip">⏱ 30s</span>
+          </div>
+        </div>
+        <div id="wgg-shop-grid" class="wgg-shop-grid"></div>
+        <div class="wgg-shop-footer">
+          <div id="wgg-shop-inv" class="wgg-shop-inv"></div>
+          <div id="wgg-shop-ready-list" class="wgg-shop-ready-list"></div>
+          <button type="button" id="wgg-btn-shop-ready" class="btn btn-primary">✅ Sẵn sàng</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Clear Overlay -->
+    <div id="wgg-clear-overlay" class="wgg-overlay hidden">
+      <div class="wgg-card" style="text-align:center;">
+        <h2 id="wgg-clear-title">🎉 Hoàn thành màn!</h2>
+        <div id="wgg-clear-rank" class="wgg-rank-badge">S</div>
+        <p id="wgg-clear-sub"></p>
+      </div>
+    </div>
+
+    <!-- Mobile Rotate Landscape Hint -->
+    <div id="wgg-rotate-overlay" class="wgg-overlay hidden">
+      <div class="wgg-card" style="text-align:center;">
+        <h2>📱 Xoay ngang màn hình</h2>
+        <p style="font-size:14px;">Chơi WE GOTTA GO 3D ở chế độ ngang sẽ dễ điều khiển cần di chuyển &amp; cụm nút MOBA hơn nhiều!</p>
+        <button type="button" id="wgg-btn-dismiss-rotate" class="btn btn-primary btn-block">Tiếp tục chơi</button>
+      </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="wgg-help-overlay" class="wgg-overlay hidden">
+      <div class="wgg-card">
+        <h2>🚽 Hướng dẫn WE GOTTA GO 3D</h2>
+        <p style="font-size:13px;line-height:1.55;">
+          • <b>Hành trình 3 khu:</b> Biệt Thự Ma Ám → Hầm Mộ Phân → Thánh Địa Poothulu. Giữa các màn dừng ở <b>Trạm Xăng</b> mua đồ, thuốc, supp &amp; chiêu Kung-Poo bằng xu 🪙.<br/>
+          • <b>Thanh ruột 2 lớp:</b> <b>Mass</b> (nâu) tăng khi bị dọa/đánh; <b>Gas</b> (xanh) tăng khi chạy nhanh/nhảy/bế đồng đội. Đầy 100% → biến thành <b>cục phân bò dưới đất</b>!<br/>
+          • <b>Perfect Fart (<code>F</code>):</b> Giữ <code>F</code> để tích lực và thả đúng <b>vùng xanh</b> (-45 gas, -6 mass + tăng tốc). Thả trễ sẽ dính quần (chậm đi).<br/>
+          • <b>Cứu đồng đội:</b> Bấm <code>E</code> khi cầm <b>Quần sạch</b> (🩲) để lau quần hồi sinh, hoặc <b>bế cục phân</b> tới bồn cầu bấm <code>E</code> xả nước! Bấm <code>T</code> để <b>kéo ngón tay</b> xả gas.<br/>
+          • <b>Phím tắt:</b> <code>WASD</code> di chuyển · <code>C</code> giữ Nhịn · <code>F</code> giữ/thả Perfect Fart · <code>E</code> tương tác · <code>Q</code> dùng đồ · <code>G</code> ném · <code>T</code> kéo ngón · <code>V</code> đá / Kung-Poo · <code>R</code> ám sát sau lưng · <code>Z/X</code> emote.
+        </p>
+        <button type="button" id="wgg-btn-close-help" class="btn btn-primary btn-block">Đã hiểu!</button>
+      </div>
+    </div>
+
+    <!-- Result Overlay -->
+    <div id="wgg-result-overlay" class="wgg-overlay hidden">
+      <div class="wgg-card">
+        <h2 id="wgg-result-title">Kết thúc!</h2>
+        <p id="wgg-result-sub" style="text-align:center;font-size:14px;color:#e2e8f0;"></p>
+        <div id="wgg-result-levels" class="wgg-result-levels"></div>
+        <table class="wgg-result-table">
+          <thead><tr><th>Người chơi</th><th>Trạng thái</th><th>Hạ/Cứu</th><th>PF/Kéo</th><th>Khóa/Xu</th></tr></thead>
+          <tbody id="wgg-result-tbody"></tbody>
+        </table>
+        <button type="button" id="wgg-btn-back-lobby" class="btn btn-primary btn-block hidden">↩ Về sảnh chờ</button>
+      </div>
+    </div>
+  </main>
+
   <main id="view-animal-guess" class="view">
     <div id="ag-root" class="ag-root mode-3d">
       <!-- 3D full-bleed stage -->
@@ -2070,6 +2303,21 @@
         </ul>
       </div>
 
+      <div id="rules-content-we-gotta-go" class="rules-content hidden">
+        <section class="rules-section">
+          <h3>🚽 We Gotta Go 3D (1–8 người)</h3>
+          <p>Co-op kinh dị hài góc nhìn thứ nhất 3D bám sát bản Steam: vượt qua hành trình 3 khu sinh ngẫu nhiên <b>Biệt Thự Ma Ám → Hầm Mộ Phân → Thánh Địa Poothulu</b>, tìm chìa khóa mở cửa WC và ngồi kịp lên bồn cầu trong 45s thoát hiểm!</p>
+          <ul>
+            <li><b>Thanh ruột 2 lớp:</b> <b>Mass</b> (nâu) tăng khi bị dọa/bị đánh/trúng bẫy. <b>Gas</b> (xanh) tăng khi chạy nhanh, nhảy, vung vũ khí hoặc bế đồng đội. Đầy <code>100%</code> → thành <b>cục phân bò dưới đất</b> và rơi hết đồ!</li>
+            <li><b>Perfect Fart (<code>F</code>):</b> Giữ <code>F</code> tích lực và thả đúng <b>vùng xanh</b> (-45 gas, -6 mass + tăng tốc). Thả sớm hụt hơi; thả muộn rặn quá đà bị dính quần (+12 mass, chậm 4s).</li>
+            <li><b>Nhịn (<code>C</code>):</b> Giữ <b>😖 NHỊN</b> để chặn trần <code>99.5%</code> (đệm an toàn <code>0.6s</code> khi nhả).</li>
+            <li><b>Co-op &amp; Hồi sinh:</b> Bấm <code>T</code> <b>kéo ngón tay</b> giúp đồng đội xả gas. Dùng <b>Quần sạch</b> (🩲) lau quần hồi sinh cục phân, hoặc <b>bế cục phân</b> tới bồn cầu bấm <code>E</code> xả nước! Cẩn thận <b>hố vực</b> (bị đá xuống vực thành cục phân ngay).</li>
+            <li><b>Vũ khí &amp; Quái vật:</b> <b>Cây thông</b>, <b>Dao xắn phân</b>, <b>Giấy VS</b> (×3 lên Xác ướp giấy VS), <b>Lọ rắm</b> (lựu đạn khí độc), <b>Thuốc/Chuối/Burrito/Supp</b>, <b>Súng hơi BumTek</b>. Đối mặt <b>TP Mummy</b> (túm), <b>Turd Mob</b> (ổ sinh), <b>Sán dây</b> (chui đất rồi đớp).</li>
+            <li><b>Trạm xăng:</b> Giữa các màn dừng chân mua vật phẩm và 3 chiêu <b>Kung-Poo</b> (Cước, Lướt Rắm, Ruột Thép) bằng xu 🪙.</li>
+            <li><b>Phím tắt:</b> <code>WASD</code> di chuyển · <code>C</code> Nhịn · <code>F</code> giữ/thả Perfect Fart · <code>E</code> tương tác · <code>Q</code> dùng đồ · <code>G</code> ném · <code>T</code> kéo ngón · <code>V</code> đá/Kung-Poo · <code>R</code> Ám sát nghìn năm · <code>Z/X</code> emote.</li>
+          </ul>
+        </section>
+      </div>
       <div id="rules-content-animal-guess" class="rules-content hidden">
         <p><strong>Đoán Con Vật (2–12 người):</strong> Hỗ trợ 2 chủ đề: <strong>Động vật &amp; Thần thoại (215 con)</strong> và <strong>Trái cây &amp; Rau củ (200 loại: 100 trái cây + 100 rau củ/hạt/nấm)</strong>. Mỗi người có 1 thẻ đeo trên đầu. Người khác nhìn thấy thẻ của bạn, còn bạn thì thấy dấu <strong>?</strong>.</p>
         <ul>
@@ -2547,6 +2795,11 @@
   <script src="/games/pigeonAgents.js"></script>
   <script src="/games/animalGuess3d.js"></script>
   <script src="/games/animalGuess.js"></script>
+  <script src="/games/weGottaGoMapGen.js"></script>
+  <script src="/games/weGottaGoMaps.js"></script>
+  <script src="/games/weGottaGoAudio.js"></script>
+  <script src="/games/weGottaGo3d.js"></script>
+  <script src="/games/weGottaGo.js"></script>
   <script src="/games/room3dCatalog.js"></script>
   <script src="/games/room3dCharacters.js"></script>
   <script src="/games/room3dScene.js"></script>

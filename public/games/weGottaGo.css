@@ -1,0 +1,863 @@
+#view-we-gotta-go {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  padding: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  width: 100vw;
+  height: 100dvh;
+  background: #141022;
+  color: #fff;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+#view-we-gotta-go.critical-pulse::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.72);
+  animation: wgg-pulse 0.65s infinite alternate;
+  z-index: 5;
+}
+
+#view-we-gotta-go.jumpscare-flash::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(217, 70, 239, 0.42);
+  z-index: 15;
+}
+
+#view-we-gotta-go.ghost-mode {
+  filter: saturate(0.65) hue-rotate(15deg);
+}
+
+@keyframes wgg-pulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+#wgg-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+#wgg-canvas-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Fullscreen touch & mouse-drag camera look zone (behind HUD, above canvas) */
+#wgg-aim-zone {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  touch-action: none;
+  cursor: grab;
+}
+
+#wgg-aim-zone:active {
+  cursor: grabbing;
+}
+
+/* Crosshair & contextual prompt */
+#wgg-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(192, 132, 252, 0.8);
+  box-shadow: 0 0 0 2px #111118;
+  pointer-events: none;
+  z-index: 6;
+}
+
+#wgg-context-prompt {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: rgba(17, 17, 24, 0.9);
+  border: 2px solid #c084fc;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 7;
+  white-space: nowrap;
+}
+
+/* MOBA Top-Left Minimap */
+#wgg-minimap-box {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 124px;
+  height: 124px;
+  border-radius: 14px;
+  background: rgba(14, 12, 24, 0.88);
+  border: 3px solid #111118;
+  box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.7), 0 6px 16px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  z-index: 10;
+}
+
+#wgg-minimap {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* MOBA Top-Center Bar */
+#wgg-topbar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(17, 17, 24, 0.9);
+  border: 3px solid #09060f;
+  box-shadow: 0 0 0 2px #facc15, 0 6px 14px rgba(0, 0, 0, 0.45);
+  z-index: 10;
+  white-space: nowrap;
+}
+
+.wgg-chip {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+#wgg-hud-timer.escaping {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.25);
+}
+
+.wgg-icon-btn {
+  border: 2px solid #111118;
+  background: #2b2340;
+  color: #fff;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wgg-icon-btn.active {
+  border-color: #facc15;
+  background: #4c1d95;
+}
+
+/* Top-Right utilities */
+#wgg-topright {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 10;
+}
+
+/* Mid-Left: 2-Layer Bowel Pressure Panel (cleanly separated from Minimap & Joystick) */
+#wgg-pressure-panel {
+  position: absolute;
+  top: 146px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 6px;
+  border-radius: 14px;
+  background: rgba(17, 17, 24, 0.9);
+  border: 3px solid #09060f;
+  box-shadow: 0 0 0 2px #a855f7;
+  z-index: 10;
+}
+
+#wgg-pressure-bar {
+  position: relative;
+  width: 26px;
+  height: 118px;
+  border-radius: 10px;
+  background: #1f1b2e;
+  border: 2px solid #09060f;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+#wgg-solid-fill {
+  width: 100%;
+  background: linear-gradient(180deg, #7e22ce 0%, #78350f 100%);
+  transition: height 0.08s linear;
+}
+
+#wgg-gas-fill {
+  width: 100%;
+  background: linear-gradient(180deg, #86efac 0%, #22c55e 100%);
+  transition: height 0.08s linear;
+}
+
+#wgg-crit-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 85%;
+  height: 2px;
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+}
+
+#wgg-pressure-val {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+#wgg-stamina-wrap {
+  width: 28px;
+  height: 6px;
+  border-radius: 4px;
+  background: #1e293b;
+  overflow: hidden;
+  border: 1px solid #09060f;
+}
+
+#wgg-stamina-fill {
+  height: 100%;
+  width: 100%;
+  background: #38bdf8;
+  transition: width 0.08s linear;
+}
+
+#wgg-risk-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #fb923c;
+  white-space: nowrap;
+}
+
+/* Bottom-Left: ALWAYS-VISIBLE MOBA Virtual Joystick + Sprint/Jump buttons */
+#wgg-move-cluster {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 11;
+  touch-action: none;
+}
+
+#wgg-joystick {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.5);
+  border: 3px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+
+.wgg-joy-dir {
+  position: absolute;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+.wgg-joy-dir.up { top: 6px; left: 50%; transform: translateX(-50%); }
+.wgg-joy-dir.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.wgg-joy-dir.left { left: 7px; top: 50%; transform: translateY(-50%); }
+.wgg-joy-dir.right { right: 7px; top: 50%; transform: translateY(-50%); }
+
+#wgg-joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fef08a, #f59e0b);
+  border: 3px solid #111118;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+#wgg-move-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.wgg-mini-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid #09060f;
+  background: rgba(30, 41, 59, 0.88);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: 0 3px 0 #09060f;
+}
+
+.wgg-mini-btn.active {
+  background: #f59e0b;
+  color: #111;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.8), 0 3px 0 #09060f;
+}
+
+/* Quick Emote Bar (right above bottom-center item bar) */
+#wgg-emote-bar {
+  position: absolute;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+}
+
+.wgg-emote-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 2.5px solid #09060f;
+  background: rgba(30, 24, 48, 0.9);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #09060f;
+  touch-action: manipulation;
+}
+
+.wgg-emote-btn:active {
+  transform: scale(0.92);
+}
+
+/* MOBA Bottom-Center: 4-slot Item Bar */
+#wgg-item-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(17, 17, 24, 0.88);
+  border: 3px solid #09060f;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.5);
+  z-index: 10;
+}
+
+.wgg-slot {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: #221c33;
+  border: 3px solid #09060f;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 22px;
+}
+
+.wgg-slot.selected {
+  border-color: #facc15;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.75);
+  background: #33294d;
+}
+
+.wgg-slot-key {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #cbd5e1;
+}
+
+/* MOBA Bottom-Right: Radial/Fan Skill Cluster (BIGGEST button = CLENCH / NHỊN) */
+#wgg-skill-cluster {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  width: 240px;
+  height: 220px;
+  z-index: 11;
+  pointer-events: none;
+}
+
+.wgg-skill-btn {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 50%;
+  border: 3px solid #09060f;
+  color: #fff;
+  font-weight: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #09060f, 0 6px 16px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  padding: 0;
+  line-height: 1.05;
+}
+
+.wgg-skill-btn:active,
+.wgg-skill-btn.active {
+  transform: scale(0.93);
+}
+
+.wgg-skill-btn small {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.wgg-skill-cd {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(9, 6, 15, 0.76);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: #fde047;
+}
+
+.wgg-skill-btn.on-cd .wgg-skill-cd {
+  display: flex;
+}
+
+/* BIGGEST ANCHOR BUTTON: Clench (Nhịn) with circular stamina ring */
+#wgg-btn-clench {
+  right: 0;
+  bottom: 0;
+  width: 102px;
+  height: 102px;
+  background: linear-gradient(145deg, #f59e0b, #b45309);
+  font-size: 28px;
+  box-shadow: 0 0 0 3px #fde047, 0 6px 0 #09060f;
+}
+
+#wgg-clench-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: conic-gradient(#38bdf8 100%, transparent 0%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  pointer-events: none;
+}
+
+#wgg-btn-clench.grace {
+  box-shadow: 0 0 0 5px #38bdf8, 0 6px 0 #09060f;
+}
+
+#wgg-btn-interact {
+  right: 114px;
+  bottom: 4px;
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(145deg, #22c55e, #15803d);
+  font-size: 20px;
+}
+
+#wgg-btn-use {
+  right: 182px;
+  bottom: 8px;
+  width: 52px;
+  height: 52px;
+  background: linear-gradient(145deg, #facc15, #ca8a04);
+  color: #111;
+  font-size: 18px;
+}
+
+#wgg-btn-fart {
+  right: 106px;
+  bottom: 76px;
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(145deg, #4ade80, #16a34a);
+  font-size: 20px;
+}
+
+#wgg-btn-kick {
+  right: 12px;
+  bottom: 114px;
+  width: 56px;
+  height: 56px;
+  background: linear-gradient(145deg, #fb7185, #be123c);
+  font-size: 18px;
+}
+
+#wgg-btn-poke {
+  right: 80px;
+  bottom: 146px;
+  width: 54px;
+  height: 54px;
+  background: linear-gradient(145deg, #c084fc, #7e22ce);
+  font-size: 18px;
+}
+
+#wgg-btn-throw {
+  right: 174px;
+  bottom: 78px;
+  width: 50px;
+  height: 50px;
+  background: linear-gradient(145deg, #38bdf8, #0369a1);
+  font-size: 16px;
+}
+
+#wgg-btn-pull {
+  right: 174px;
+  bottom: 140px;
+  width: 50px;
+  height: 50px;
+  background: linear-gradient(145deg, #2dd4bf, #0f766e);
+  font-size: 16px;
+}
+
+#wgg-btn-spook {
+  right: 12px;
+  bottom: 10px;
+  width: 96px;
+  height: 96px;
+  background: linear-gradient(145deg, #818cf8, #4338ca);
+  font-size: 26px;
+}
+
+/* Buff chips & status banner */
+#wgg-buffs-bar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.wgg-buff-chip {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(17, 17, 24, 0.88);
+  border: 2px solid #4ade80;
+  color: #f8fafc;
+}
+
+.wgg-buff-chip.bad {
+  border-color: #ef4444;
+  color: #fecaca;
+}
+
+#wgg-status-banner {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: rgba(120, 53, 15, 0.94);
+  border: 2px solid #fde047;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  z-index: 12;
+  white-space: nowrap;
+  max-width: 90vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Perfect Fart charge bar */
+#wgg-fart-meter {
+  position: absolute;
+  bottom: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, 76vw);
+  background: rgba(17, 17, 24, 0.92);
+  border: 2.5px solid #4ade80;
+  border-radius: 12px;
+  padding: 6px 10px;
+  z-index: 13;
+  pointer-events: none;
+}
+
+.wgg-fart-label {
+  font-size: 10px;
+  font-weight: 900;
+  text-align: center;
+  color: #bbf7d0;
+  margin-bottom: 4px;
+}
+
+#wgg-fart-track {
+  position: relative;
+  height: 16px;
+  border-radius: 999px;
+  background: #1e293b;
+  border: 2px solid #09060f;
+  overflow: hidden;
+}
+
+#wgg-fart-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #22c55e, #86efac, #22c55e);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.85);
+}
+
+#wgg-fart-needle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 5px;
+  background: #fde047;
+  border: 1px solid #09060f;
+  transform: translateX(-50%);
+}
+
+/* Gas Station Shop Overlay */
+.wgg-shop-card {
+  width: min(760px, 96vw);
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.wgg-shop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wgg-shop-header h2 {
+  text-align: left;
+  margin: 0;
+}
+
+.wgg-shop-meta {
+  display: flex;
+  gap: 8px;
+}
+
+.wgg-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 54dvh;
+  padding: 2px;
+}
+
+.wgg-shop-item {
+  background: #28213d;
+  border: 2px solid #4c1d95;
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.wgg-shop-item.move {
+  border-color: #facc15;
+  background: #2c2440;
+}
+
+.wgg-shop-item-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+
+.wgg-shop-item-desc {
+  font-size: 11px;
+  color: #cbd5e1;
+  flex: 1;
+}
+
+.wgg-shop-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding-top: 8px;
+}
+
+.wgg-shop-inv {
+  display: flex;
+  gap: 6px;
+}
+
+.wgg-shop-inv-slot {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: #1a1529;
+  border: 2px solid #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.wgg-shop-ready-list {
+  font-size: 12px;
+  color: #e2e8f0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wgg-rank-badge {
+  font-size: 56px;
+  font-weight: 900;
+  color: #facc15;
+  text-shadow: 0 4px 0 #78350f;
+  margin: 8px 0;
+}
+
+.wgg-result-levels {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+/* Overlays */
+.wgg-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 6, 15, 0.84);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 25;
+  padding: 16px;
+}
+
+.wgg-card {
+  width: min(480px, 100%);
+  background: #1d182b;
+  border: 3px solid #facc15;
+  border-radius: 18px;
+  padding: 18px;
+  color: #fff;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+.wgg-card h2 {
+  margin: 0 0 8px;
+  text-align: center;
+}
+
+.wgg-result-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13px;
+}
+
+.wgg-result-table th,
+.wgg-result-table td {
+  padding: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: left;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  #wgg-minimap-box {
+    width: 96px;
+    height: 96px;
+  }
+  #wgg-pressure-panel {
+    top: 114px;
+    padding: 5px;
+  }
+  #wgg-pressure-bar {
+    height: 82px;
+    width: 22px;
+  }
+  #wgg-joystick {
+    width: 104px;
+    height: 104px;
+  }
+  #wgg-joystick-knob {
+    width: 42px;
+    height: 42px;
+  }
+  .wgg-mini-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 16px;
+  }
+  .wgg-slot {
+    width: 42px;
+    height: 42px;
+    font-size: 18px;
+  }
+  #wgg-btn-clench {
+    width: 92px;
+    height: 92px;
+    font-size: 26px;
+  }
+}
