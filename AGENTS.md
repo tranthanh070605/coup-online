@@ -40,6 +40,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 | Deception (`deception`) | 4–12 | `games/deception.js`, `deception/`, `deception*.{js,css}` | `deception.test.js` | [deception.md](docs/games/deception.md) |
 | Pigeon Agents 3D (`pigeon-agents`) | 2–10 | `games/pigeonAgents.js`, `pigeonAgents/`, `pigeonAgents*.{js,css}` | `pigeonAgents.test.js` | [pigeon-agents.md](docs/games/pigeon-agents.md) |
 | Đoán Con Vật (`animal-guess`) | 2–12 | `games/animalGuess.js`, `animalGuess/`, `animalGuess*.{js,css}` | `animalGuess.test.js` | [animal-guess.md](docs/games/animal-guess.md) |
+| We Gotta Go 3D (`we-gotta-go`) | 1–8 | `games/weGottaGo.js`, `weGottaGo/`, `weGottaGo*.{js,css}` | `weGottaGo.test.js` | [we-gotta-go.md](docs/games/we-gotta-go.md) |
 
 ## 4. Socket.IO chung (`server.js` ↔ `public/client.js`)
 - **Client → Server** (ack `{ ok, error? }`): `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).
