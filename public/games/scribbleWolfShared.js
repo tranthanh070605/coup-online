@@ -62,7 +62,7 @@
     VISION_RADIUS_WOLF: 8.4,
     PLAYER_SPEED: 3.2,
     PLAYER_RADIUS: 0.35,
-    JUMP_VY: 5.2,
+    JUMP_VY: 5.6,
     GRAVITY: 16.0,
     JUMP_COOLDOWN_MS: 200,
     LOW_OBSTACLE_MAX_H: 0.6,
@@ -347,6 +347,37 @@
     return { x: b.x + minDist, z: b.z, hit: true };
   }
 
+  function getSupportHeight(x, z, currentY, r, mapArg, ignoreBlockers) {
+    if (ignoreBlockers) return 0;
+    const map = getMap(mapArg);
+    const footR = r * 0.65;
+    let supportY = 0;
+    for (let i = 0; i < map.blockers.length; i += 1) {
+      const b = map.blockers[i];
+      if (b.h >= SW_LIMITS.LOW_OBSTACLE_MAX_H) continue;
+      if (currentY < b.h - 0.12) continue;
+      let onTop = false;
+      if (b.type === 'circle') {
+        const dx = x - b.x;
+        const dz = z - b.z;
+        const dMax = b.r + footR;
+        onTop = dx * dx + dz * dz <= dMax * dMax;
+      } else {
+        const hw = b.w * 0.5;
+        const hd = b.d * 0.5;
+        const cx = clamp(x, b.x - hw, b.x + hw);
+        const cz = clamp(z, b.z - hd, b.z + hd);
+        const dx = x - cx;
+        const dz = z - cz;
+        onTop = dx * dx + dz * dz <= footR * footR;
+      }
+      if (onTop && b.h > supportY) {
+        supportY = b.h;
+      }
+    }
+    return supportY;
+  }
+
   function resolveCollisions(x, z, y, r, map, ignoreBlockers) {
     let nx = clamp(x, -map.halfW + r, map.halfW - r);
     let nz = clamp(z, -map.halfD + r, map.halfD - r);
@@ -356,8 +387,8 @@
       let anyHit = false;
       for (let i = 0; i < map.blockers.length; i += 1) {
         const b = map.blockers[i];
-        // Allow jumping over low obstacles when feet clear obstacle height
-        if (b.h < SW_LIMITS.LOW_OBSTACLE_MAX_H && y >= b.h - 0.02) {
+        // Allow jumping onto and walking over low obstacles when feet clear top edge
+        if (b.h < SW_LIMITS.LOW_OBSTACLE_MAX_H && y >= b.h - 0.08) {
           continue;
         }
         const res = b.type === 'circle'
@@ -464,32 +495,54 @@
       face = mx < 0 ? -1 : 1;
     }
 
-    // Light jump physics (ghosts float freely, no jump)
+    // Light jump physics with landing/standing support on low desk props
+    let groundY = 0;
     if (!ghost) {
-      const grounded = y <= 0.0001 && vy <= 0;
+      const prevGroundY = getSupportHeight(x, z, y, radius, map, false);
+      const grounded = y <= prevGroundY + 0.01 && vy <= 0;
       if (jump && grounded && !locked && now >= jumpCooldownUntil) {
         vy = SW_LIMITS.JUMP_VY;
       }
-      if (!grounded || vy > 0) {
+
+      // Integrate vertical motion first and clamp onto previous support surface
+      // so fast downward velocity never tunnels below top face and triggers side ejection
+      const prevY = y;
+      if (vy > 0 || y > prevGroundY + 0.001) {
         vy -= SW_LIMITS.GRAVITY * safeDt;
         y += vy * safeDt;
-        if (y <= 0) {
-          y = 0;
-          vy = 0;
+        if (prevY >= prevGroundY - 0.05 && y < prevGroundY) {
+          y = prevGroundY;
+        }
+      }
+
+      // Move horizontally & resolve collisions using safe clamped height y
+      const nxRaw = x + mx * speed * safeDt;
+      const nzRaw = z + mz * speed * safeDt;
+      const resolved = resolveCollisions(nxRaw, nzRaw, y, radius, map, false);
+      x = resolved.x;
+      z = resolved.z;
+
+      groundY = getSupportHeight(x, z, Math.max(y, prevY), radius, map, false);
+      if (y <= groundY) {
+        const wasAirborne = vy < -0.2;
+        y = groundY;
+        vy = 0;
+        if (wasAirborne) {
           jumpCooldownUntil = now + SW_LIMITS.JUMP_COOLDOWN_MS;
         }
+      } else if (vy === 0 && y > groundY + 0.001) {
+        // Walked off edge of a low prop: begin falling smoothly
+        vy = -0.1;
       }
     } else {
       y = 0.6;
       vy = 0;
+      const nxRaw = x + mx * speed * safeDt;
+      const nzRaw = z + mz * speed * safeDt;
+      const resolved = resolveCollisions(nxRaw, nzRaw, y, radius, map, true);
+      x = resolved.x;
+      z = resolved.z;
     }
-
-    // Move horizontally & resolve collisions (sub-step if large step)
-    const nxRaw = x + mx * speed * safeDt;
-    const nzRaw = z + mz * speed * safeDt;
-    const resolved = resolveCollisions(nxRaw, nzRaw, y, radius, map, ghost);
-    x = resolved.x;
-    z = resolved.z;
 
     return {
       x,
@@ -497,8 +550,9 @@
       vy,
       z,
       face,
+      groundY: ghost ? 0 : groundY,
       moving: !locked && len > 0.05,
-      jumping: !ghost && y > 0.02,
+      jumping: !ghost && y - groundY > 0.04,
       jumpCooldownUntil,
     };
   }
@@ -685,6 +739,7 @@
     dist2D,
     resolveMove,
     resolveCollisions,
+    getSupportHeight,
     isPointInsideAnyBlocker,
     hasLineOfSight,
     raycastVision,

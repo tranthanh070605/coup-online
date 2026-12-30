@@ -300,6 +300,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       slashAnimUntil: 0,
       disconnectedAt: 0,
       moving: false,
+      jumping: false,
       bot: isBot
         ? {
             targetPos: null,
@@ -352,7 +353,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       let anim = SERVER_ONLY.ANIM.IDLE;
       if (now < p.morphUntil) anim = SERVER_ONLY.ANIM.MORPH;
       else if (now < p.slashAnimUntil) anim = SERVER_ONLY.ANIM.SLASH;
-      else if (p.y > 0.05 && !p.ghost) anim = SERVER_ONLY.ANIM.JUMP;
+      else if (p.jumping && !p.ghost) anim = SERVER_ONLY.ANIM.JUMP;
       else if (now < p.drawingSkinUntil) anim = SERVER_ONLY.ANIM.DRAW;
       else if (p.moving) anim = SERVER_ONLY.ANIM.WALK;
 
@@ -1272,6 +1273,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       p.z = moved.z;
       p.face = moved.face;
       p.moving = moved.moving;
+      p.jumping = Boolean(moved.jumping);
       p.jumpCooldownUntil = moved.jumpCooldownUntil;
       p.input.jump = false;
     }

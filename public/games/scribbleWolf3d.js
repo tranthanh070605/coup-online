@@ -554,13 +554,14 @@
     fogTex.needsUpdate = true;
   }
 
-  function applyWobbleAndJump(ent, isMoving, y, face, timeSec, landBounceActive) {
+  function applyWobbleAndJump(ent, isMoving, y, face, timeSec, landBounceActive, groundY = 0) {
     const baseScaleX = face < 0 ? -1 : 1;
+    const airY = Math.max(0, y - groundY);
     let scaleY = 1;
     let scaleX = baseScaleX;
     let rotZ = 0;
 
-    if (y > 0.05) {
+    if (airY > 0.05) {
       scaleY = 1.18;
       scaleX = baseScaleX * 0.88;
     } else if (landBounceActive) {
@@ -582,9 +583,11 @@
       );
     }
 
-    const shadowScale = Math.max(0.45, 1 - y * 0.28);
+    // Place contact shadow on whatever surface the character is standing/jumping over
+    ent.shadow.position.y = groundY + 0.03;
+    const shadowScale = Math.max(0.45, 1 - airY * 0.28);
     ent.shadow.scale.set(shadowScale, shadowScale, 1);
-    ent.shadowMat.opacity = Math.max(0.08, 0.28 - y * 0.09);
+    ent.shadowMat.opacity = Math.max(0.08, 0.28 - airY * 0.09);
   }
 
   function onRealtimeFrame(frame) {
@@ -615,6 +618,9 @@
         localPos.x += errX * 0.15;
         localPos.z += errZ * 0.15;
       }
+    }
+    if (typeof me.y === 'number' && Math.abs(me.y - localPos.y) > 0.5) {
+      localPos.y = me.y;
     }
 
     const seen = new Set();
@@ -804,7 +810,7 @@
       const inp = callbacks.getInput ? callbacks.getInput() : { mx: 0, mz: 0, jump: false, interact: false };
       const nowEpoch = Date.now();
       const moved = Shared.resolveMove(localPos, inp, dt, SW_MAP_DESK, { ghost: localGhost, now: nowEpoch });
-      const grounded = moved.y <= 0.001;
+      const grounded = (moved.y - (moved.groundY || 0)) <= 0.005;
       if (!prevGrounded && grounded) localLandBounceUntil = nowMs + 120;
       prevGrounded = grounded;
       Object.assign(localPos, moved);
@@ -831,7 +837,15 @@
       localMesh.spriteMat.map = getSpriteTexture(ref);
       localMesh.spriteMat.opacity = localGhost ? 0.52 : 1;
       localMesh.group.position.set(localPos.x, 0, localPos.z);
-      applyWobbleAndJump(localMesh, localPos.moving, localPos.y, localPos.face, timeSec, nowMs < localLandBounceUntil);
+      applyWobbleAndJump(
+        localMesh,
+        localPos.moving,
+        localPos.y,
+        localPos.face,
+        timeSec,
+        nowMs < localLandBounceUntil,
+        localPos.groundY || 0,
+      );
     }
 
     // Animate & clean transient VFX
@@ -873,7 +887,10 @@
         alpha *= f;
       }
       ent.spriteMat.opacity = alpha;
-      applyWobbleAndJump(ent, ent.anim === 1, ent.curY, ent.face, timeSec, false);
+      const rGroundY = Shared.getSupportHeight
+        ? Shared.getSupportHeight(ent.curX, ent.curZ, ent.curY, SW_LIMITS.PLAYER_RADIUS, SW_MAP_DESK, false)
+        : 0;
+      applyWobbleAndJump(ent, ent.anim === 1, ent.curY, ent.face, timeSec, false, rGroundY);
     }
 
     if (camera) {

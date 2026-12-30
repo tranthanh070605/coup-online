@@ -137,25 +137,36 @@ test('resolveMove prevents tunneling through blockers over 1000 random steps and
   assert.ok(Shared.dist2D(0, 0, clamped.x, clamped.z) <= Shared.SW_LIMITS.PLAYER_SPEED * 0.1 + 1e-4);
 });
 
-test('light jump clears low obstacles (h < 0.6) but not high blockers, and lands cleanly', () => {
+test('light jump clears low obstacles (h < 0.6), can stand on them & drop off, but cannot jump tall blockers', () => {
   // Eraser is low box at (-5.0, 0.4), w=1.6, d=2.8, h=0.42
   let pos = { x: -3.6, y: 0, vy: 0, z: 0.4, face: -1, jumpCooldownUntil: 0 };
-  let cleared = false;
+  let landedOnTop = false;
   let now = 0;
-  for (let i = 0; i < 30; i += 1) {
+  for (let i = 0; i < 20; i += 1) {
     now += 40;
-    pos = Shared.resolveMove(pos, { mx: -1, mz: 0, jump: i === 0 }, 0.04, Shared.SW_MAP_DESK, { now });
-    if (pos.x < -5.0 && pos.y > 0.35) cleared = true;
+    // Jump onto eraser then stop horizontal move once over center (-5.0)
+    const mx = pos.x > -4.95 ? -1 : 0;
+    pos = Shared.resolveMove(pos, { mx, mz: 0, jump: i === 0 }, 0.04, Shared.SW_MAP_DESK, { now });
+    if (Math.abs(pos.y - 0.42) < 0.01 && !pos.jumping) {
+      landedOnTop = true;
+    }
   }
-  assert.equal(cleared, true, 'Player should jump over low eraser obstacle');
-  assert.equal(pos.y, 0, 'Player should land back at y=0');
+  assert.equal(landedOnTop, true, `Player should land and stand on top of eraser (y=${pos.y}, x=${pos.x})`);
+  assert.equal(pos.jumping, false, 'Standing still on eraser must not report jumping=true');
+
+  // Walk off the eraser edge -> drops smoothly back down to tabletop y=0
+  for (let i = 0; i < 25; i += 1) {
+    now += 40;
+    pos = Shared.resolveMove(pos, { mx: -1, mz: 0, jump: false }, 0.04, Shared.SW_MAP_DESK, { now });
+  }
+  assert.equal(pos.y, 0, 'Walking off low prop must drop player smoothly back to y=0');
   assert.equal(
     Shared.isPointInsideAnyBlocker(pos.x, pos.z, Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, Shared.SW_MAP_DESK),
     false,
     'Landing must never leave player stuck inside a blocker',
   );
 
-  // High comb blocker at (-10.5, -5.5), h=2.3 cannot be jumped over
+  // High comb blocker at (-10.5, -5.5), h=2.3 cannot be jumped onto or over
   let hp = { x: -10.5, y: 0, vy: 0, z: -4.2, face: 1, jumpCooldownUntil: 0 };
   for (let i = 0; i < 20; i += 1) {
     hp = Shared.resolveMove(hp, { mx: 0, mz: -1, jump: i === 0 }, 0.04, Shared.SW_MAP_DESK, { now: i * 40 });
