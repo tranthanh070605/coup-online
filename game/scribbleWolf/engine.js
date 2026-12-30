@@ -7,8 +7,12 @@ const {
   DEFAULT_CONFIG,
   BOT_NAMES,
   SERVER_ONLY,
+  SW_MAP_DESK,
   wolfCountFor,
   resolveWolfCount,
+  clamp,
+  resolveMove,
+  hasLineOfSight,
   getSpawnPositions,
 } = require('./rules');
 const {
@@ -18,10 +22,15 @@ const {
   pruneImagesOnRestart,
   replaceImageRef,
 } = require('./images');
+const { stepBotsMove } = require('./bots');
 
 function randomInt(max) {
   if (max <= 1) return 0;
   return crypto.randomInt(0, max);
+}
+
+function round2(v) {
+  return Math.round((Number(v) || 0) * 100) / 100;
 }
 
 function createRoomState() {
@@ -39,13 +48,15 @@ function createRoomState() {
     images: new Map(),
     winner: null,
     fxEvents: [],
+    pendingFx: [],
     timerEndsAt: null,
     phaseTimer: null,
     tickInterval: null,
+    lastTickAt: 0,
   };
 }
 
-function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {}, _onRealtimeTick = () => {}) {
+function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {}, onRealtimeTick = () => {}) {
   const timers = {
     ...SERVER_ONLY.DEFAULT_TIMERS,
     ...(timersOverride || {}),
@@ -57,6 +68,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     }
     if (!room.sw.images) room.sw.images = new Map();
     if (!room.sw.config) room.sw.config = { ...DEFAULT_CONFIG };
+    if (!room.sw.pendingFx) room.sw.pendingFx = [];
     return room.sw;
   }
 
@@ -262,9 +274,238 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       emote: null,
       emoteUntil: 0,
       lastEmoteAt: 0,
+      slashAnimUntil: 0,
       disconnectedAt: 0,
-      bot: isBot ? { targetPos: null, nextThinkAt: 0, stuckSince: 0, lastX: x, lastZ: z, voteAt: 0, chatAt: 0, chatted: false, killCooldownAt: 0, reportAt: 0, taskWaitUntil: 0 } : null,
+      moving: false,
+      bot: isBot
+        ? {
+            targetPos: null,
+            nextThinkAt: 0,
+            stuckSince: 0,
+            lastX: x,
+            lastZ: z,
+            voteAt: 0,
+            chatAt: 0,
+            chatted: false,
+            killCooldownAt: 0,
+            reportAt: 0,
+            taskWaitUntil: 0,
+          }
+        : null,
     };
+  }
+
+  function visionRadiusFor(player) {
+    return player && player.role === 'wolf'
+      ? SW_LIMITS.VISION_RADIUS_WOLF
+      : SW_LIMITS.VISION_RADIUS_GOOD;
+  }
+
+  function isPlayerFadedDisconnect(p, now) {
+    return Boolean(p && !p.isBot && p.disconnectedAt > 0 && now - p.disconnectedAt >= timers.disconnectFadeMs);
+  }
+
+  function buildSnapshot(room, viewerPid, now = Date.now()) {
+    const sw = ensureSw(room);
+    const viewer = sw.players[viewerPid];
+    if (!viewer) return null;
+
+    const viewerIsGhost = Boolean(viewer.ghost || !viewer.alive);
+    const vr = visionRadiusFor(viewer);
+    const vrSq = vr * vr;
+
+    const entities = [];
+    for (const p of Object.values(sw.players)) {
+      if (p.id === viewerPid || p.left) continue;
+      if (p.ghost && !viewerIsGhost) continue;
+
+      if (!viewerIsGhost) {
+        const dx = p.x - viewer.x;
+        const dz = p.z - viewer.z;
+        if (dx * dx + dz * dz > vrSq) continue;
+        if (!hasLineOfSight(viewer, p, SW_MAP_DESK)) continue;
+      }
+
+      let anim = SERVER_ONLY.ANIM.IDLE;
+      if (now < p.morphUntil) anim = SERVER_ONLY.ANIM.MORPH;
+      else if (now < p.slashAnimUntil) anim = SERVER_ONLY.ANIM.SLASH;
+      else if (p.y > 0.05 && !p.ghost) anim = SERVER_ONLY.ANIM.JUMP;
+      else if (now < p.drawingSkinUntil) anim = SERVER_ONLY.ANIM.DRAW;
+      else if (p.moving) anim = SERVER_ONLY.ANIM.WALK;
+
+      let flags = 0;
+      if (p.carrying) flags |= SERVER_ONLY.FLAGS.CARRYING;
+      if (p.holdStartedAt > 0) flags |= SERVER_ONLY.FLAGS.HOLDING;
+      if (isPlayerFadedDisconnect(p, now)) flags |= SERVER_ONLY.FLAGS.DISCONNECTED;
+
+      const shownSkin = p.disguised && p.skinRef ? p.skinRef : p.avatarRef;
+      const emote = p.emote && now < p.emoteUntil ? p.emote : '';
+      const eid = sw.eidOf[p.id] || assignNewEid(sw, p.id);
+      entities.push([eid, round2(p.x), round2(p.y), round2(p.z), p.face, anim, shownSkin, flags, emote]);
+    }
+
+    const bodies = [];
+    for (const b of sw.bodies) {
+      if (!viewerIsGhost) {
+        const dx = b.x - viewer.x;
+        const dz = b.z - viewer.z;
+        if (dx * dx + dz * dz > vrSq) continue;
+        if (!hasLineOfSight(viewer, b, SW_MAP_DESK)) continue;
+      }
+      bodies.push([b.id, round2(b.x), round2(b.z), b.skinRef || 'p:1', Boolean(b.decalRef)]);
+    }
+
+    const decals = [];
+    for (const d of sw.decals) {
+      if (d.public) continue;
+      if (!viewerIsGhost) {
+        const dx = d.x - viewer.x;
+        const dz = d.z - viewer.z;
+        if (dx * dx + dz * dz > vrSq) continue;
+        if (!hasLineOfSight(viewer, d, SW_MAP_DESK)) continue;
+      }
+      decals.push([d.id, round2(d.x), round2(d.z), d.ref, round2(d.rot)]);
+    }
+
+    const fx = [];
+    for (const ev of sw.pendingFx) {
+      if (!viewerIsGhost) {
+        const dx = ev.x - viewer.x;
+        const dz = ev.z - viewer.z;
+        if (dx * dx + dz * dz > vrSq) continue;
+        if (!hasLineOfSight(viewer, ev, SW_MAP_DESK)) continue;
+      }
+      fx.push([ev.type, round2(ev.x), round2(ev.z)]);
+    }
+
+    const morphPct = viewer.morphUntil > now
+      ? clamp(1 - (viewer.morphUntil - now) / timers.morphMs, 0, 1)
+      : 0;
+    const holdPct = viewer.holdStartedAt > 0
+      ? clamp((now - viewer.holdStartedAt) / timers.holdDurationMs, 0, 1)
+      : 0;
+
+    return {
+      t: now,
+      me: {
+        x: round2(viewer.x),
+        y: round2(viewer.y),
+        z: round2(viewer.z),
+        face: viewer.face,
+        seq: viewer.input.seq,
+        alive: viewer.alive,
+        ghost: viewer.ghost,
+        carrying: viewer.carrying || null,
+        holdPct: round2(holdPct),
+        morphPct: round2(morphPct),
+        cds: {
+          kill: Math.max(0, Math.ceil((viewer.killCooldownUntil - now) / 1000)),
+          skin: Math.max(0, Math.ceil((viewer.skinCooldownUntil - now) / 1000)),
+          sab: Math.max(0, Math.ceil((viewer.sabotageCooldownUntil - now) / 1000)),
+        },
+      },
+      e: entities,
+      b: bodies,
+      d: decals,
+      fx,
+    };
+  }
+
+  function stepSimulation(room, dtSec = 1 / SW_LIMITS.TICK_HZ, now = Date.now()) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) return;
+
+    const dt = clamp(dtSec, 0.001, 0.15);
+    let stateChanged = false;
+
+    for (const hp of room.players || []) {
+      const p = sw.players[hp.id];
+      if (!p || p.isBot || p.left) continue;
+      if (!hp.connected) {
+        if (!p.disconnectedAt) p.disconnectedAt = now;
+        if (now - p.disconnectedAt >= timers.disconnectLeftMs) {
+          p.left = true;
+          p.alive = false;
+          p.ghost = true;
+          p.input.mx = 0;
+          p.input.mz = 0;
+          p.input.jump = false;
+          stateChanged = true;
+        }
+      } else if (p.disconnectedAt) {
+        p.disconnectedAt = 0;
+      }
+    }
+
+    if (sw.practiceMode) {
+      stepBotsMove(room, dt, now);
+    }
+
+    for (const p of Object.values(sw.players)) {
+      if (p.left) continue;
+      const stale = !p.isBot && now - p.lastInputAt > SW_LIMITS.INPUT_STALE_MS;
+      const locked = Boolean(
+        now < p.drawingSkinUntil ||
+        now < p.morphUntil ||
+        p.disconnectedAt > 0 ||
+        p.holdStartedAt > 0,
+      );
+      const mx = stale || locked ? 0 : p.input.mx;
+      const mz = stale || locked ? 0 : p.input.mz;
+      const jump = stale || locked ? false : Boolean(p.input.jump);
+
+      const moved = resolveMove(
+        p,
+        { mx, mz, jump },
+        dt,
+        SW_MAP_DESK,
+        { ghost: p.ghost, locked, now },
+      );
+      p.x = moved.x;
+      p.y = moved.y;
+      p.vy = moved.vy;
+      p.z = moved.z;
+      p.face = moved.face;
+      p.moving = moved.moving;
+      p.jumpCooldownUntil = moved.jumpCooldownUntil;
+      p.input.jump = false;
+    }
+
+    if (stateChanged) {
+      onStateChange(room);
+    }
+  }
+
+  function startPlayingLoop(room) {
+    clearTickInterval(room);
+    const sw = ensureSw(room);
+    sw.lastTickAt = Date.now();
+    const tickMs = Math.max(10, Math.floor(timers.tickMs || 67));
+    const handle = setInterval(() => {
+      if (!room.sw || room.phase !== SW_PHASES.PLAYING || room.sw.tickInterval !== handle) {
+        clearInterval(handle);
+        if (room.sw && room.sw.tickInterval === handle) room.sw.tickInterval = null;
+        return;
+      }
+      const now = Date.now();
+      const dtSec = Math.min(0.15, Math.max(0.01, (now - room.sw.lastTickAt) / 1000));
+      room.sw.lastTickAt = now;
+      stepSimulation(room, dtSec, now);
+      onRealtimeTick(room, (viewerPid) => buildSnapshot(room, viewerPid, now));
+      room.sw.pendingFx = [];
+    }, tickMs);
+    if (typeof handle.unref === 'function') handle.unref();
+    sw.tickInterval = handle;
+  }
+
+  function enterPlayingPhase(room) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.ROLE_REVEAL) return;
+    clearPhaseTimer(room);
+    room.phase = SW_PHASES.PLAYING;
+    sw.timerEndsAt = sw.bomb ? sw.bomb.endsAt : null;
+    startPlayingLoop(room);
+    onStateChange(room);
   }
 
   function finishDrawPhase(room) {
@@ -272,20 +513,15 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     if (room.phase !== SW_PHASES.DRAW) return;
     clearPhaseTimer(room);
 
-    // Assign random presets to anyone who didn't finish drawing in time
     for (const p of Object.values(sw.players)) {
       if (!p.drawDone) {
-        if (p.prevAvatarRef) {
-          p.avatarRef = p.prevAvatarRef;
-        } else {
-          p.avatarRef = `p:${randomInt(SERVER_ONLY.PRESET_COUNT) + 1}`;
-        }
+        p.avatarRef = p.prevAvatarRef || `p:${randomInt(SERVER_ONLY.PRESET_COUNT) + 1}`;
         p.drawDone = true;
       }
     }
 
     room.phase = SW_PHASES.ROLE_REVEAL;
-    sw.timerEndsAt = null;
+    schedulePhaseTimer(room, timers.roleRevealMs, () => enterPlayingPhase(room));
     onStateChange(room);
   }
 
@@ -313,7 +549,6 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     const sw = ensureSw(room);
     const practiceMode = count === 1;
 
-    // Validate wolfCount < goodCount in multiplayer
     if (!practiceMode) {
       const requestedWolves = sw.config.wolfCount === 'auto'
         ? wolfCountFor(count)
@@ -323,7 +558,6 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       }
     }
 
-    // Preserve previous avatars for humans still in room
     const prevAvatars = {};
     for (const hp of humanPlayers) {
       const old = sw.players[hp.id];
@@ -344,6 +578,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     sw.meeting = null;
     sw.winner = null;
     sw.fxEvents = [];
+    sw.pendingFx = [];
 
     const totalEntities = practiceMode ? 1 + SW_LIMITS.PRACTICE_BOT_COUNT : count;
     const spawns = getSpawnPositions(totalEntities);
@@ -386,7 +621,6 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       }
     }
 
-    // Prune stale non-avatar images from previous match
     pruneImagesOnRestart(sw);
 
     const drawMs = typeof timers.drawMs === 'number'
@@ -403,7 +637,6 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     const sw = ensureSw(room);
     clearAllTimers(room);
 
-    // Keep only human avatar refs so next match can offer "Giữ hình cũ"
     const keptPlayers = {};
     for (const hp of room.players || []) {
       const old = sw.players[hp.id];
@@ -426,6 +659,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     sw.meeting = null;
     sw.winner = null;
     sw.fxEvents = [];
+    sw.pendingFx = [];
     sw.timerEndsAt = null;
     pruneImagesOnRestart(sw);
 
@@ -543,14 +777,33 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     }
   }
 
-  function handleRealtimeInput(_room, _playerId, _payload = {}) {
-    return { ok: false };
+  function handleRealtimeInput(room, playerId, payload = {}) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) return { ok: false };
+    const player = sw.players[playerId];
+    if (!player || player.isBot || player.left) return { ok: false };
+    const event = payload && payload.event ? payload.event : 'sw:input';
+    if (event !== 'sw:input') return { ok: false };
+    const data = payload && payload.payload ? payload.payload : payload;
+    if (!data || typeof data !== 'object') return { ok: false };
+
+    const mx = clamp(Number(data.mx) || 0, -1, 1);
+    const mz = clamp(Number(data.mz) || 0, -1, 1);
+    player.input.mx = mx;
+    player.input.mz = mz;
+    player.input.interact = Boolean(data.interact);
+    if (data.jump) player.input.jump = true;
+    const seq = Math.floor(Number(data.seq) || 0);
+    if (seq >= player.input.seq) player.input.seq = seq;
+    player.lastInputAt = Date.now();
+    return { ok: true };
   }
 
   function sanitizeStateForPlayer(room, viewerPlayerId) {
     const sw = ensureSw(room);
     const now = Date.now();
     const isLobby = room.phase === SW_PHASES.LOBBY;
+    const isPlaying = room.phase === SW_PHASES.PLAYING;
     const me = sw.players[viewerPlayerId] || null;
     const allSwPlayers = Object.values(sw.players);
 
@@ -567,14 +820,20 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
 
     const drawDoneCount = drawList.filter((p) => p.drawDone).length;
 
-    const topPlayers = (room.players || []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      alive: sw.players[p.id] ? sw.players[p.id].alive : true,
-      connected: p.connected,
-      isHost: p.id === room.hostId,
-      isSelf: p.id === viewerPlayerId,
-    }));
+    const topPlayers = (room.players || []).map((p) => {
+      const sp = sw.players[p.id];
+      const base = {
+        id: p.id,
+        name: p.name,
+        connected: p.connected,
+        isHost: p.id === room.hostId,
+        isSelf: p.id === viewerPlayerId,
+      };
+      if (!isPlaying || (me && me.ghost) || p.id === viewerPlayerId) {
+        base.alive = sp ? sp.alive : true;
+      }
+      return base;
+    });
 
     return {
       gameType: 'scribble-wolf',
@@ -601,6 +860,9 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
               drawDone: me.drawDone,
               alive: me.alive,
               ghost: me.ghost,
+              x: round2(me.x),
+              y: round2(me.y),
+              z: round2(me.z),
             }
           : null,
         effectiveWolfCount: sw.practiceMode
@@ -620,6 +882,9 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     handleRealtimeInput,
     sanitizeLobbyConfig,
     sanitizeStateForPlayer,
+    stepSimulation,
+    buildSnapshot,
+    enterPlayingPhase,
   };
 }
 

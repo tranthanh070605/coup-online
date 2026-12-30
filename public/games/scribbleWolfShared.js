@@ -388,9 +388,13 @@
         const minD = b.r + r;
         if (dx * dx + dz * dz < minD * minD - 1e-4) return true;
       } else {
-        const hw = b.w * 0.5 + r;
-        const hd = b.d * 0.5 + r;
-        if (x > b.x - hw + 1e-4 && x < b.x + hw - 1e-4 && z > b.z - hd + 1e-4 && z < b.z + hd - 1e-4) {
+        const hw = b.w * 0.5;
+        const hd = b.d * 0.5;
+        const cx = clamp(x, b.x - hw, b.x + hw);
+        const cz = clamp(z, b.z - hd, b.z + hd);
+        const dx = x - cx;
+        const dz = z - cz;
+        if (dx * dx + dz * dz < r * r - 1e-4) {
           return true;
         }
       }

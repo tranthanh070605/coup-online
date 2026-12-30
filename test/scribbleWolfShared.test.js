@@ -107,3 +107,69 @@ test('all 8 avatar preset SVGs and 3 decal SVGs are valid XML', () => {
     assertValidSvgXml(fs.readFileSync(file, 'utf8'), `decals/${i}.svg`);
   }
 });
+
+test('resolveMove prevents tunneling through blockers over 1000 random steps and clamps speed', () => {
+  // Deterministic PRNG
+  let seed = 42;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  let pos = { x: 0, y: 0, vy: 0, z: 0, face: 1, jumpCooldownUntil: 0 };
+  for (let i = 0; i < 1000; i += 1) {
+    const mx = (rand() - 0.5) * 4;
+    const mz = (rand() - 0.5) * 4;
+    const next = Shared.resolveMove(pos, { mx, mz, jump: false }, 0.066, Shared.SW_MAP_DESK, { now: i * 66 });
+    const stepDist = Shared.dist2D(pos.x, pos.z, next.x, next.z);
+    assert.ok(stepDist <= Shared.SW_LIMITS.PLAYER_SPEED * 0.066 + 0.05, `Step too fast: ${stepDist}`);
+    assert.equal(
+      Shared.isPointInsideAnyBlocker(next.x, next.z, Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, Shared.SW_MAP_DESK),
+      false,
+      `Entered blocker at step ${i}: (${next.x}, ${next.z})`,
+    );
+    pos = next;
+  }
+
+  // Spoofed mx=99 must still clamp to PLAYER_SPEED
+  const start = { x: 0, y: 0, vy: 0, z: 0, face: 1, jumpCooldownUntil: 0 };
+  const clamped = Shared.resolveMove(start, { mx: 99, mz: 99 }, 0.1, Shared.SW_MAP_DESK, { now: 0 });
+  assert.ok(Shared.dist2D(0, 0, clamped.x, clamped.z) <= Shared.SW_LIMITS.PLAYER_SPEED * 0.1 + 1e-4);
+});
+
+test('light jump clears low obstacles (h < 0.6) but not high blockers, and lands cleanly', () => {
+  // Eraser is low box at (-5.0, 0.4), w=1.6, d=2.8, h=0.42
+  let pos = { x: -3.6, y: 0, vy: 0, z: 0.4, face: -1, jumpCooldownUntil: 0 };
+  let cleared = false;
+  let now = 0;
+  for (let i = 0; i < 30; i += 1) {
+    now += 40;
+    pos = Shared.resolveMove(pos, { mx: -1, mz: 0, jump: i === 0 }, 0.04, Shared.SW_MAP_DESK, { now });
+    if (pos.x < -5.0 && pos.y > 0.35) cleared = true;
+  }
+  assert.equal(cleared, true, 'Player should jump over low eraser obstacle');
+  assert.equal(pos.y, 0, 'Player should land back at y=0');
+  assert.equal(
+    Shared.isPointInsideAnyBlocker(pos.x, pos.z, Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, Shared.SW_MAP_DESK),
+    false,
+    'Landing must never leave player stuck inside a blocker',
+  );
+
+  // High comb blocker at (-10.5, -5.5), h=2.3 cannot be jumped over
+  let hp = { x: -10.5, y: 0, vy: 0, z: -4.2, face: 1, jumpCooldownUntil: 0 };
+  for (let i = 0; i < 20; i += 1) {
+    hp = Shared.resolveMove(hp, { mx: 0, mz: -1, jump: i === 0 }, 0.04, Shared.SW_MAP_DESK, { now: i * 40 });
+  }
+  assert.ok(hp.z >= -4.8 + Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, 'Player must not jump over tall comb blocker');
+});
+
+test('hasLineOfSight respects tall blockers and ignores low obstacles', () => {
+  // Comb sits between (-10.5, -2.0) and (-10.5, -8.5)
+  assert.equal(Shared.hasLineOfSight({ x: -10.5, z: -2.0 }, { x: -10.5, z: -8.5 }, Shared.SW_MAP_DESK), false);
+  // Low eraser at (-5.0, 0.4) must NOT block LOS
+  assert.equal(Shared.hasLineOfSight({ x: -2.5, z: 0.4 }, { x: -7.5, z: 0.4 }, Shared.SW_MAP_DESK), true);
+  // Open path around plate center
+  assert.equal(Shared.hasLineOfSight({ x: 0, z: 0 }, { x: 0, z: -4.0 }, Shared.SW_MAP_DESK), true);
+  // Pen cup circle at (0, -8.6, r=1.75, h=3.6) blocks LOS
+  assert.equal(Shared.hasLineOfSight({ x: 0, z: -4.0 }, { x: 0, z: -11.5 }, Shared.SW_MAP_DESK), false);
+});

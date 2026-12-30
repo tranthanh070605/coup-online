@@ -10,6 +10,51 @@
   let activeDrawPad = null;
   let drawPadMode = null;
 
+  const pressedKeys = new Set();
+  let keyListenersBound = false;
+
+  function onKeyDown(e) {
+    const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea') return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      e.preventDefault();
+    }
+    pressedKeys.add(e.code);
+  }
+
+  function onKeyUp(e) {
+    pressedKeys.delete(e.code);
+  }
+
+  function ensureKeyListeners(active) {
+    if (typeof window === 'undefined') return;
+    if (active && !keyListenersBound) {
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      keyListenersBound = true;
+    } else if (!active && keyListenersBound) {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      pressedKeys.clear();
+      keyListenersBound = false;
+    }
+  }
+
+  function getKeyboardInput() {
+    let mx = 0;
+    let mz = 0;
+    if (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft')) mx -= 1;
+    if (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight')) mx += 1;
+    if (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp')) mz -= 1;
+    if (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown')) mz += 1;
+    return {
+      mx,
+      mz,
+      jump: pressedKeys.has('Space'),
+      interact: pressedKeys.has('KeyE'),
+    };
+  }
+
   // Image cache: ref -> { url, bitmap?, pending?, failed? }
   const imageCache = new Map();
   const fetchQueue = [];
@@ -377,11 +422,35 @@
     updateMosaicButtonUI();
 
     if (state.phase === SW_PHASES.DRAW) {
+      ensureKeyListeners(false);
       renderDrawPhase(state);
     } else if (state.phase === SW_PHASES.ROLE_REVEAL) {
+      ensureKeyListeners(false);
       renderPreviewPhase(state);
-    } else {
+    } else if (state.phase === SW_PHASES.PLAYING) {
       destroyDrawPad();
+      const d = qs('sw-phase-draw');
+      const p = qs('sw-phase-preview');
+      if (d) d.classList.add('hidden');
+      if (p) p.classList.add('hidden');
+      ensureKeyListeners(true);
+      const stage = qs('sw-stage-3d');
+      if (stage && window.ScribbleWolf3D && typeof window.ScribbleWolf3D.mount === 'function') {
+        window.ScribbleWolf3D.mount(stage, {
+          getState: () => latestState,
+          getInput: getKeyboardInput,
+          sendInput: (inp) => ctx && ctx.emitRealtime && ctx.emitRealtime('sw:input', inp),
+          resolveImageUrl,
+          isMosaiced: isRefMosaiced,
+          createMosaicCanvas,
+        });
+      }
+    } else {
+      ensureKeyListeners(false);
+      destroyDrawPad();
+      if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.unmount === 'function') {
+        window.ScribbleWolf3D.unmount();
+      }
     }
   }
 
@@ -467,7 +536,11 @@
       timerEl.textContent = `${sec}s`;
     },
 
-    onRealtimeFrame() {},
+    onRealtimeFrame(frame) {
+      if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.onRealtimeFrame === 'function') {
+        window.ScribbleWolf3D.onRealtimeFrame(frame);
+      }
+    },
 
     getNoteRoles() {
       return [

@@ -291,3 +291,79 @@ test('frontend plugin contract (vm): init, getStartStatus, lobby:updateConfig fl
   registered.updateTimers({ timerEndsAt: null }, 0);
   assert.equal(getEl('sw-hud-timer').textContent, '');
 });
+
+test('Phase 2: snapshot culls by radius/LOS, hides playerIds, bots patrol safely, disconnect marks left, endPractice stops tick', () => {
+  const game = new ScribbleWolfGame(() => {}, { tickMs: 5000 });
+  const eng = game.getEngine();
+  const room = makeRoom(1);
+  game.initRoom(room);
+  game.startGame(room, 'p1');
+  game.handleEvent(room, 'p1', 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 140) });
+  eng.enterPlayingPhase(room);
+  assert.equal(room.phase, SW_PHASES.PLAYING);
+  assert.ok(room.sw.tickInterval, 'Tick interval should be active during PLAYING');
+
+  // Record bot initial positions and run 30 simulation steps
+  const botStart = {};
+  for (const [id, p] of Object.entries(room.sw.players)) {
+    if (p.isBot) botStart[id] = { x: p.x, z: p.z };
+  }
+  const t0 = Date.now();
+  for (let i = 0; i < 30; i += 1) {
+    eng.stepSimulation(room, 0.067, t0 + i * 67);
+  }
+  let anyMoved = false;
+  for (const [id, p] of Object.entries(room.sw.players)) {
+    if (!p.isBot) continue;
+    if (Math.hypot(p.x - botStart[id].x, p.z - botStart[id].z) > 0.2) anyMoved = true;
+    const Shared = require('../public/games/scribbleWolfShared.js');
+    assert.equal(
+      Shared.isPointInsideAnyBlocker(p.x, p.z, Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, Shared.SW_MAP_DESK),
+      false,
+      `Bot ${id} inside blocker`,
+    );
+  }
+  assert.equal(anyMoved, true, 'Bots should patrol and move after 30 ticks');
+
+  // Snapshot vision culling + zero playerId leaks
+  room.sw.players.p1.x = -10.5;
+  room.sw.players.p1.z = -2.0;
+  room.sw.players.bot_1.x = -10.5;
+  room.sw.players.bot_1.z = -8.5; // blocked by comb
+  room.sw.players.bot_2.x = 15.0;
+  room.sw.players.bot_2.z = 8.0; // outside radius
+  room.sw.players.bot_3.x = -9.0;
+  room.sw.players.bot_3.z = -2.0; // visible
+
+  const snap = eng.buildSnapshot(room, 'p1', t0 + 2500);
+  const json = JSON.stringify(snap);
+  for (const id of Object.keys(room.sw.players)) {
+    assert.equal(json.includes(id), false, `Snapshot leaked id: ${id}`);
+  }
+  assert.ok(snap.e.some((row) => row[0] === room.sw.eidOf.bot_3), 'Visible bot_3 should appear');
+  assert.equal(snap.e.some((row) => row[0] === room.sw.eidOf.bot_1), false, 'Occluded bot_1 must be culled');
+  assert.equal(snap.e.some((row) => row[0] === room.sw.eidOf.bot_2), false, 'Far bot_2 must be culled');
+
+  // End practice stops tick interval cleanly
+  assert.equal(game.handleEvent(room, 'p1', 'sw:endPractice', {}).ok, true);
+  assert.equal(room.sw.tickInterval, null, 'Tick interval must be cleared on sw:endPractice');
+  game.destroyRoom(room);
+
+  // Disconnect 60s marks player left
+  const r2 = makeRoom(4);
+  game.initRoom(r2);
+  game.startGame(r2, 'p1');
+  for (let i = 1; i <= 4; i += 1) {
+    game.handleEvent(r2, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 150 + i) });
+  }
+  eng.enterPlayingPhase(r2);
+  r2.players[1].connected = false;
+  eng.stepSimulation(r2, 0.067, 1000);
+  assert.equal(r2.sw.players.p2.left, false);
+  eng.stepSimulation(r2, 0.067, 1000 + 61000);
+  assert.equal(r2.sw.players.p2.left, true);
+  assert.equal(r2.sw.players.p2.alive, false);
+  game.restartToLobby(r2, 'p1');
+  assert.equal(r2.sw.tickInterval, null, 'Tick interval must be cleared on restartToLobby');
+  game.destroyRoom(r2);
+});
