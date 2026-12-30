@@ -85,6 +85,27 @@
         tone(349, 0.2, 'sawtooth', 0.08, 280);
         tone(262, 0.35, 'sawtooth', 0.09, 175, 0.18);
         break;
+      case 'paper':
+        tone(920, 0.08, 'sawtooth', 0.06, 260);
+        tone(540, 0.09, 'triangle', 0.05, 880, 0.05);
+        break;
+      case 'lights_off':
+        tone(260, 0.25, 'sawtooth', 0.09, 95);
+        break;
+      case 'lights_on':
+        tone(420, 0.12, 'triangle', 0.08, 720);
+        tone(680, 0.14, 'sine', 0.07, 880, 0.06);
+        break;
+      case 'pickup':
+        tone(520, 0.08, 'triangle', 0.08, 780);
+        break;
+      case 'erase':
+        tone(320, 0.1, 'sine', 0.07, 620);
+        tone(480, 0.08, 'triangle', 0.05, 280, 0.06);
+        break;
+      case 'spin':
+        tone(440, 0.06, 'sine', 0.05, 580);
+        break;
       default:
         break;
     }

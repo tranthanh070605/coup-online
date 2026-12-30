@@ -752,6 +752,20 @@
               <button type="button" class="seg-btn" data-confirm-ejects="true">Có lộ vai</button>
             </div>
           </div>
+          <div class="config-block">
+            <div class="config-label"><span>🎁 Vật phẩm chiến thuật (nhặt trên bàn)</span></div>
+            <div class="seg-group" id="sw-cfg-items">
+              <button type="button" class="seg-btn active" data-items-enabled="true">Bật</button>
+              <button type="button" class="seg-btn" data-items-enabled="false">Tắt</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>🏷️ Hiện tên người chơi</span></div>
+            <div class="seg-group" id="sw-cfg-shownames">
+              <button type="button" class="seg-btn active" data-show-names="false">Ẩn tên (Chuẩn gốc)</button>
+              <button type="button" class="seg-btn" data-show-names="true">Hiện tên</button>
+            </div>
+          </div>
         </div>
 
         <div id="lobby-config-we-gotta-go" class="hidden">
@@ -1877,6 +1891,11 @@
         <span id="sw-bomb-sec" class="sw-bomb-sec"></span>
         <span id="sw-bomb-loc" class="sw-bomb-loc"></span>
       </div>
+      <div id="sw-lights-banner" class="sw-lights-banner hidden">
+        <span id="sw-lights-sec" class="sw-bomb-sec"></span>
+        <span class="sw-bomb-loc">💡 ĐÈN BÀN ĐÃ TẮT — Bật công tắc (góc Đông Nam)!</span>
+      </div>
+      <div id="sw-buffs-pill" class="sw-buffs-pill hidden"></div>
       <div id="sw-ghost-badge" class="sw-pill sw-ghost-pill hidden">👻 HỒN MA — Quan sát tự do</div>
       <div id="sw-hold-wrap" class="sw-hold-wrap hidden">
         <div class="sw-hold-label" id="sw-hold-label">Đang giữ E…</div>
@@ -1897,13 +1916,23 @@
         </div>
       </div>
 
-      <!-- Bottom-Center: Emote Bar (clear of left joystick) -->
+      <!-- Bottom-Center: Emote Bar + Quick Handwriting Bubble -->
       <div class="sw-emote-strip">
         <button type="button" class="sw-mini-btn" data-sw-emote="wave" title="Chào">👋</button>
         <button type="button" class="sw-mini-btn" data-sw-emote="sus" title="Khả nghi">🧐</button>
         <button type="button" class="sw-mini-btn" data-sw-emote="panic" title="Hoảng">😱</button>
         <button type="button" class="sw-mini-btn" data-sw-emote="point" title="Chỉ">👉</button>
         <button type="button" class="sw-mini-btn" data-sw-emote="laugh" title="Cười">😂</button>
+        <button type="button" id="sw-act-bubble" class="sw-mini-btn sw-bubble-trigger" title="Vẽ bong bóng thoại (T)">✍️</button>
+      </div>
+
+      <!-- Compact floating quick handwriting bubble popover -->
+      <div id="sw-bubble-popover" class="sw-bubble-popover hidden">
+        <div class="sw-bubble-pop-head">
+          <span>✍️ Vẽ bong bóng thoại (hiện trên đầu)</span>
+          <button type="button" id="sw-bubble-close" class="sw-mini-btn">✕</button>
+        </div>
+        <div id="sw-bubble-pad-host"></div>
       </div>
 
       <!-- Bottom-Right: Always-visible MOBA Radial Skill Cluster -->
@@ -1912,6 +1941,10 @@
           <span class="sw-ico">⚡</span>
           <small>Dùng</small>
           <span class="sw-skill-cd"></span>
+        </button>
+        <button type="button" id="sw-act-item" class="sw-skill-btn sw-skill-arc sw-arc-item hidden" title="Nhặt / Dùng vật phẩm (F)">
+          <span class="sw-ico">🎁</span>
+          <small>Item</small>
         </button>
         <button type="button" id="sw-act-task" class="sw-skill-btn sw-skill-arc sw-arc-task hidden" title="Làm nhiệm vụ">
           <span class="sw-ico">🛠️</span>
@@ -1945,6 +1978,11 @@
             <small>Bom</small>
             <span class="sw-skill-cd"></span>
           </button>
+          <button type="button" id="sw-act-lights" class="sw-skill-btn sw-skill-arc sw-arc-lights" title="Tắt đèn bàn (G)">
+            <span class="sw-ico">💡</span>
+            <small>Đèn</small>
+            <span class="sw-skill-cd"></span>
+          </button>
         </span>
       </div>
     </div>
@@ -1974,11 +2012,41 @@
       </div>
     </div>
 
-    <div id="sw-meeting-overlay" class="sw-overlay hidden">
+    <div id="sw-spin-overlay" class="sw-overlay hidden">
+      <div class="sw-card sw-spin-card">
+        <h2 id="sw-spin-title">💿 Xoay đĩa than</h2>
+        <p class="sw-sub">Chạm &amp; xoay tròn đủ 3 vòng theo chiều kim đồng hồ!</p>
+        <div id="sw-spin-dial" class="sw-spin-dial">
+          <div class="sw-spin-groove"></div>
+          <div id="sw-spin-knob" class="sw-spin-knob">●</div>
+          <div id="sw-spin-pct" class="sw-spin-pct">0%</div>
+        </div>
+        <div class="sw-drawpad-status" id="sw-spin-status"></div>
+        <div class="sw-drawpad-actions">
+          <button type="button" id="sw-spin-cancel" class="btn btn-ghost">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sw-summon-overlay" class="sw-overlay sw-overlay-translucent hidden">
+      <div class="sw-card sw-summon-card">
+        <h2>✏️ Triệu hồi hình vẽ đặt trên bàn</h2>
+        <p class="sw-sub">Vẽ vật thể/hình nộm/biển báo để cắm ngay trước mặt (tồn tại 30s).</p>
+        <div id="sw-summon-pad-host"></div>
+      </div>
+    </div>
+
+    <div id="sw-meeting-overlay" class="sw-overlay sw-meeting-dock hidden">
       <div class="sw-card sw-meeting-card">
         <div class="sw-meeting-head">
           <h2 id="sw-meeting-title">🔔 Họp bàn tròn</h2>
-          <span id="sw-meeting-phase-badge" class="sw-pill">Thảo luận</span>
+          <div class="sw-meeting-head-right">
+            <div id="sw-crime-scene-box" class="sw-crime-scene-box hidden">
+              <img id="sw-crime-scene-img" alt="Hiện trường mực đỏ" />
+              <button type="button" id="sw-crime-scene-mosaic" class="sw-mini-btn" title="Làm mờ cục bộ">🔲</button>
+            </div>
+            <span id="sw-meeting-phase-badge" class="sw-pill">Thảo luận</span>
+          </div>
         </div>
         <div id="sw-meeting-result" class="sw-role-banner hidden"></div>
         <div class="sw-meeting-body">
@@ -2024,8 +2092,8 @@
       </div>
     </div>
 
-    <div id="sw-skin-draw-overlay" class="sw-overlay hidden">
-      <div class="sw-card">
+    <div id="sw-skin-draw-overlay" class="sw-overlay sw-overlay-peek hidden">
+      <div class="sw-card sw-skin-peek-card">
         <h2>🖍️ Họa Bì — Vẽ nhái da giả (45s)</h2>
         <div id="sw-skin-draw-host"></div>
       </div>

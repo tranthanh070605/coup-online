@@ -26,7 +26,10 @@ function validatePng(raw, kind = 'avatar') {
   }
 
   const isChat = kind === 'chat';
-  const maxBytes = isChat ? SW_LIMITS.CHAT_IMAGE_MAX_BYTES : SW_LIMITS.IMAGE_MAX_BYTES;
+  const isSummon = kind === 'summon';
+  const maxBytes = isChat
+    ? SW_LIMITS.CHAT_IMAGE_MAX_BYTES
+    : (isSummon ? SW_LIMITS.SUMMON_MAX_BYTES : SW_LIMITS.IMAGE_MAX_BYTES);
   if (buf.length < SW_LIMITS.IMAGE_MIN_BYTES) {
     return { ok: false, error: 'File ảnh PNG quá nhỏ hoặc bị hỏng.' };
   }
@@ -83,17 +86,24 @@ function collectReferencedHashes(sw) {
   for (const p of Object.values(sw.players || {})) {
     addRef(p.avatarRef);
     addRef(p.skinRef);
+    addRef(p.bubbleRef);
   }
   for (const d of sw.decals || []) {
     addRef(d.ref);
   }
+  for (const sm of sw.summons || []) {
+    addRef(sm.ref);
+  }
   for (const b of sw.bodies || []) {
     addRef(b.decalRef);
   }
-  if (sw.meeting && Array.isArray(sw.meeting.messages)) {
-    const recent = sw.meeting.messages.slice(-SW_LIMITS.MAX_MEETING_MESSAGES);
-    for (const msg of recent) {
-      if (msg && msg.imageRef) addRef(msg.imageRef);
+  if (sw.meeting) {
+    addRef(sw.meeting.crimeSceneRef);
+    if (Array.isArray(sw.meeting.messages)) {
+      const recent = sw.meeting.messages.slice(-SW_LIMITS.MAX_MEETING_MESSAGES);
+      for (const msg of recent) {
+        if (msg && msg.imageRef) addRef(msg.imageRef);
+      }
     }
   }
   return used;
@@ -164,6 +174,11 @@ function replaceImageRef(sw, targetRef, fallbackRef = 'p:1') {
       p.disguised = false;
       replaced += 1;
     }
+    if (p.bubbleRef === targetRef) {
+      p.bubbleRef = null;
+      p.bubbleUntil = 0;
+      replaced += 1;
+    }
   }
   for (const d of sw.decals || []) {
     if (d.ref === targetRef) {
@@ -171,19 +186,30 @@ function replaceImageRef(sw, targetRef, fallbackRef = 'p:1') {
       replaced += 1;
     }
   }
+  if (Array.isArray(sw.summons)) {
+    const before = sw.summons.length;
+    sw.summons = sw.summons.filter((sm) => sm.ref !== targetRef);
+    replaced += before - sw.summons.length;
+  }
   for (const b of sw.bodies || []) {
     if (b.decalRef === targetRef) {
       b.decalRef = 'd:1';
       replaced += 1;
     }
   }
-  if (sw.meeting && Array.isArray(sw.meeting.messages)) {
-    for (const msg of sw.meeting.messages) {
-      if (msg && msg.imageRef === targetRef) {
-        msg.imageRef = null;
-        msg.hiddenByHost = true;
-        msg.text = '[Ảnh đã bị chủ phòng ẩn]';
-        replaced += 1;
+  if (sw.meeting) {
+    if (sw.meeting.crimeSceneRef === targetRef) {
+      sw.meeting.crimeSceneRef = 'd:1';
+      replaced += 1;
+    }
+    if (Array.isArray(sw.meeting.messages)) {
+      for (const msg of sw.meeting.messages) {
+        if (msg && msg.imageRef === targetRef) {
+          msg.imageRef = null;
+          msg.hiddenByHost = true;
+          msg.text = '[Ảnh đã bị chủ phòng ẩn]';
+          replaced += 1;
+        }
       }
     }
   }

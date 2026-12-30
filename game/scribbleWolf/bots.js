@@ -77,7 +77,13 @@ function stepBotsMove(room, _dt, now, rng = Math.random) {
       b.stuckSince = now;
     }
 
-    if (!b.targetPos || now >= b.nextThinkAt || dist2D(p.x, p.z, b.targetPos.x, b.targetPos.z) < 0.7) {
+    if (b.targetPos && now < b.nextThinkAt && dist2D(p.x, p.z, b.targetPos.x, b.targetPos.z) >= 0.7) {
+      // Keep moving toward current target
+    } else if (p.role === 'good' && sw.lightsOutEndsAt > now && SW_MAP_DESK.lampSwitch && rng() < 0.35) {
+      b.targetPos = { x: SW_MAP_DESK.lampSwitch.x, z: SW_MAP_DESK.lampSwitch.z };
+      b.nextThinkAt = now + 5000;
+      b.stuckSince = now;
+    } else {
       b.targetPos = pickWaypoint(rng);
       b.nextThinkAt = now + 3500 + Math.floor(rng() * 4000);
       b.stuckSince = now;
@@ -171,11 +177,25 @@ function stepBotsActions(room, now, actions, rng = Math.random) {
       }
     }
 
-    // 2. Wolf bot occasionally triggers bomb sabotage when ready
-    if (p.role === 'wolf' && sw.config.bombEnabled && !sw.bomb && typeof actions.sabotage === 'function') {
+    // 2. Wolf bot occasionally triggers bomb or lights-out sabotage when ready
+    if (p.role === 'wolf' && !sw.bomb && now >= (sw.lightsOutEndsAt || 0) && typeof actions.sabotage === 'function') {
       if (now >= p.sabotageCooldownUntil && rng() < 0.008) {
-        actions.sabotage(p.id, now);
+        const kind = (!sw.config.bombEnabled || rng() < 0.45) ? 'lights' : 'bomb';
+        actions.sabotage(p.id, now, kind);
       }
+    }
+
+    // 2b. Good bots near lamp switch hold interact to restore lights
+    if (p.role === 'good' && sw.lightsOutEndsAt > now && SW_MAP_DESK.lampSwitch) {
+      if (dist2D(p.x, p.z, SW_MAP_DESK.lampSwitch.x, SW_MAP_DESK.lampSwitch.z) <= SW_LIMITS.HOLD_RANGE + 0.4) {
+        p.input.mx = 0;
+        p.input.mz = 0;
+        p.input.interact = true;
+      } else {
+        p.input.interact = false;
+      }
+    } else {
+      p.input.interact = false;
     }
 
     // 3. Good bots slowly complete tasks when standing near an unfinished station

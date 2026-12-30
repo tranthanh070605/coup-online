@@ -88,6 +88,13 @@
     }
     if (e.code === 'Space' && !pressedKeys.has('Space')) {
       playSfx('jump');
+    } else if (e.code === 'KeyT' && latestState && latestState.phase === SW_PHASES.PLAYING) {
+      e.preventDefault();
+      toggleBubblePopover();
+    } else if (e.code === 'KeyF' && latestState && latestState.phase === SW_PHASES.PLAYING) {
+      handleItemButton();
+    } else if (e.code === 'KeyG' && latestState && latestState.phase === SW_PHASES.PLAYING) {
+      if (ctx) ctx.emitGameEvent('sw:sabotage', { kind: 'lights' });
     }
     pressedKeys.add(e.code);
   }
@@ -333,6 +340,8 @@
     bindSeg('sw-cfg-practice-role', 'practiceRole');
     bindSeg('sw-cfg-confirm', 'confirmEjects', (v) => v === 'true');
     bindSeg('sw-cfg-bomb', 'bombEnabled', (v) => v === 'true');
+    bindSeg('sw-cfg-items', 'itemsEnabled', (v) => v === 'true');
+    bindSeg('sw-cfg-shownames', 'showNames', (v) => v === 'true');
   }
 
   function bindHudControls() {
@@ -438,10 +447,11 @@
         const heldMs = holdDownAt ? Date.now() - holdDownAt : 0;
         holdDownAt = 0;
         mobileInput.interact = false;
-        // Quick tap triggers fetch/trace taskAction when standing near a station
+        // Quick tap triggers fetch/trace/spin taskAction when standing near a station
         if (heldMs < 320 && ctx && lastNearTaskId) {
           const res = await ctx.emitGameEvent('sw:taskAction', { taskId: lastNearTaskId });
           if (res && res.ok && res.openTrace) openTraceModal(res.taskId, res.templateId);
+          else if (res && res.ok && res.openSpin) openSpinModal(res.taskId, res.spinLabel);
         }
       };
       holdBtn.addEventListener('pointerup', rel);
@@ -512,13 +522,28 @@
     bindClick('sw-act-kill', () => ctx && ctx.emitGameEvent('sw:kill', {}));
     bindClick('sw-act-disguise', () => ctx && ctx.emitGameEvent('sw:toggleDisguise', {}));
     bindClick('sw-act-skin-open', () => openSkinPicker());
-    bindClick('sw-act-sabotage', () => ctx && ctx.emitGameEvent('sw:sabotage', {}));
+    bindClick('sw-act-sabotage', () => ctx && ctx.emitGameEvent('sw:sabotage', { kind: 'bomb' }));
+    bindClick('sw-act-lights', () => ctx && ctx.emitGameEvent('sw:sabotage', { kind: 'lights' }));
+    bindClick('sw-act-item', () => handleItemButton());
+    bindClick('sw-act-bubble', () => toggleBubblePopover());
+    bindClick('sw-bubble-close', () => closeBubblePopover());
     bindClick('sw-act-report', () => ctx && ctx.emitGameEvent('sw:report', {}));
     bindClick('sw-act-emergency', () => ctx && ctx.emitGameEvent('sw:emergency', {}));
     bindClick('sw-act-task', async () => {
       if (!ctx || !lastNearTaskId) return;
       const res = await ctx.emitGameEvent('sw:taskAction', { taskId: lastNearTaskId });
       if (res && res.ok && res.openTrace) openTraceModal(res.taskId, res.templateId);
+      else if (res && res.ok && res.openSpin) openSpinModal(res.taskId, res.spinLabel);
+    });
+    bindClick('sw-spin-cancel', () => closeSpinModal());
+    bindClick('sw-crime-scene-mosaic', () => {
+      const ref = latestState && latestState.sw && latestState.sw.meeting && latestState.sw.meeting.crimeSceneRef;
+      if (!ref) return;
+      toggleMosaicRef(ref);
+      const img = qs('sw-crime-scene-img');
+      if (img) img.classList.toggle('sw-mosaiced', isRefMosaiced(ref));
+      const b = qs('sw-crime-scene-mosaic');
+      if (b) b.textContent = isRefMosaiced(ref) ? '👁️' : '🔲';
     });
     bindClick('sw-vote-skip', () => ctx && ctx.emitGameEvent('sw:vote', { target: 'skip' }));
     bindClick('sw-btn-restart', () => ctx && ctx.emitAck('game:restart', {}));
@@ -569,7 +594,181 @@
   }
 
   let lastNearTaskId = null;
+  let lastNearItemId = null;
+  let lastHeldItem = null;
+  let lastCanErase = false;
+  let lastNearSwitch = false;
+  let bubblePad = null;
+  let summonPad = null;
   let traceState = null;
+  let spinState = null;
+
+  function displayNameFor(sw, p, idx) {
+    if (sw && sw.config && sw.config.showNames) return p.name || `#${idx + 1}`;
+    return p.isSelf ? `Bạn (#${idx + 1})` : `#${idx + 1}`;
+  }
+
+  function closeBubblePopover() {
+    const pop = qs('sw-bubble-popover');
+    if (pop) pop.classList.add('hidden');
+    if (bubblePad) {
+      bubblePad.destroy();
+      bubblePad = null;
+    }
+  }
+
+  function toggleBubblePopover() {
+    const pop = qs('sw-bubble-popover');
+    const host = qs('sw-bubble-pad-host');
+    if (!pop || !host) return;
+    if (!pop.classList.contains('hidden')) {
+      closeBubblePopover();
+      return;
+    }
+    pop.classList.remove('hidden');
+    if (!bubblePad && window.ScribbleWolfDrawPad) {
+      bubblePad = window.ScribbleWolfDrawPad.create(host, {
+        mode: 'chat',
+        width: SW_LIMITS.CHAT_CANVAS_W,
+        height: SW_LIMITS.CHAT_CANVAS_H,
+        doneLabel: 'Bắn thoại 💭',
+        onDone: async (blob) => {
+          const buf = await blob.arrayBuffer();
+          const res = await ctx.emitGameEvent('sw:bubble', { png: buf });
+          if (!res || !res.ok) throw new Error((res && res.error) || 'Gửi thất bại');
+          if (res.ref) await cacheLocalBlob(res.ref, blob);
+          closeBubblePopover();
+        },
+      });
+    }
+  }
+
+  function closeSummonModal() {
+    const ov = qs('sw-summon-overlay');
+    if (ov) ov.classList.add('hidden');
+    if (summonPad) {
+      summonPad.destroy();
+      summonPad = null;
+    }
+  }
+
+  function openSummonModal() {
+    const ov = qs('sw-summon-overlay');
+    const host = qs('sw-summon-pad-host');
+    if (!ov || !host) return;
+    ov.classList.remove('hidden');
+    if (summonPad) summonPad.destroy();
+    if (window.ScribbleWolfDrawPad) {
+      summonPad = window.ScribbleWolfDrawPad.create(host, {
+        mode: 'skin',
+        size: SW_LIMITS.CANVAS_SIZE,
+        doneLabel: 'Triệu hồi! ✨',
+        cancelLabel: 'Hủy',
+        onCancel: closeSummonModal,
+        onDone: async (blob) => {
+          const buf = await blob.arrayBuffer();
+          const res = await ctx.emitGameEvent('sw:useItem', { png: buf });
+          if (!res || !res.ok) throw new Error((res && res.error) || 'Triệu hồi thất bại');
+          if (res.ref) await cacheLocalBlob(res.ref, blob);
+          closeSummonModal();
+        },
+      });
+    }
+  }
+
+  async function handleItemButton() {
+    if (!ctx) return;
+    if (lastNearItemId) {
+      const res = await ctx.emitGameEvent('sw:pickupItem', {});
+      if (res && res.ok) playSfx('pickup');
+      return;
+    }
+    if (!lastHeldItem) return;
+    if (lastHeldItem === 'summon') {
+      openSummonModal();
+      return;
+    }
+    const res = await ctx.emitGameEvent('sw:useItem', {});
+    if (res && res.ok) {
+      playSfx(res.used === 'eraser' ? 'erase' : 'pickup');
+    }
+  }
+
+  function openSpinModal(taskId, label) {
+    const modal = qs('sw-spin-overlay');
+    const dial = qs('sw-spin-dial');
+    const knob = qs('sw-spin-knob');
+    const pctEl = qs('sw-spin-pct');
+    const stEl = qs('sw-spin-status');
+    const title = qs('sw-spin-title');
+    if (!modal || !dial) return;
+    if (title) title.textContent = `💿 ${label || 'Xoay đĩa than'}`;
+    if (pctEl) pctEl.textContent = '0%';
+    if (stEl) stEl.textContent = '';
+    spinState = { taskId, totalRad: 0, lastAng: null, startedAt: 0, dragging: false, submitting: false };
+    if (knob) knob.style.transform = 'rotate(0deg) translateY(-68px)';
+
+    if (!dial.dataset.swBound) {
+      dial.dataset.swBound = '1';
+      const angleAt = (ev) => {
+        const r = dial.getBoundingClientRect();
+        return Math.atan2(ev.clientY - (r.top + r.height * 0.5), ev.clientX - (r.left + r.width * 0.5));
+      };
+      const stepSpin = async (ev) => {
+        if (!spinState || !spinState.dragging || spinState.submitting) return;
+        const ang = angleAt(ev);
+        if (spinState.lastAng !== null) {
+          let d = ang - spinState.lastAng;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          spinState.totalRad += Math.abs(d);
+        }
+        spinState.lastAng = ang;
+        const deg = (ang * 180) / Math.PI + 90;
+        const knobNow = qs('sw-spin-knob');
+        if (knobNow) knobNow.style.transform = `rotate(${deg}deg) translateY(-68px)`;
+        const turns = spinState.totalRad / (Math.PI * 2);
+        const pct = Math.min(100, Math.round((turns / SW_LIMITS.SPIN_MIN_TURNS) * 100));
+        const pctNow = qs('sw-spin-pct');
+        if (pctNow) pctNow.textContent = `${pct}%`;
+        if (Math.random() < 0.14) playSfx('spin');
+        if (turns >= SW_LIMITS.SPIN_MIN_TURNS && ctx) {
+          spinState.submitting = true;
+          const dur = Math.max(SW_LIMITS.SPIN_MIN_DURATION_MS, Date.now() - (spinState.startedAt || Date.now()));
+          const res = await ctx.emitGameEvent('sw:submitSpin', { taskId: spinState.taskId, turns, durationMs: dur });
+          if (res && res.ok) closeSpinModal();
+          else {
+            spinState.submitting = false;
+            const statusNow = qs('sw-spin-status');
+            if (statusNow) statusNow.textContent = (res && res.error) || 'Chưa hoàn thành.';
+          }
+        }
+      };
+      dial.addEventListener('pointerdown', (e) => {
+        if (!spinState) return;
+        e.preventDefault();
+        if (dial.setPointerCapture) { try { dial.setPointerCapture(e.pointerId); } catch {} }
+        if (!spinState.startedAt) spinState.startedAt = Date.now();
+        spinState.dragging = true;
+        spinState.lastAng = angleAt(e);
+      });
+      dial.addEventListener('pointermove', (e) => {
+        if (!spinState || !spinState.dragging) return;
+        e.preventDefault();
+        stepSpin(e);
+      });
+      const end = () => { if (spinState) { spinState.dragging = false; spinState.lastAng = null; } };
+      dial.addEventListener('pointerup', end);
+      dial.addEventListener('pointercancel', end);
+    }
+    modal.classList.remove('hidden');
+  }
+
+  function closeSpinModal() {
+    const modal = qs('sw-spin-overlay');
+    if (modal) modal.classList.add('hidden');
+    spinState = null;
+  }
 
   function drawTraceTemplate(canvas, template) {
     const tctx = canvas.getContext('2d');
@@ -744,19 +943,33 @@
     const skipBtn = qs('sw-vote-skip');
     if (skipBtn) skipBtn.classList.toggle('hidden', !isVoting);
 
+    const csBox = qs('sw-crime-scene-box');
+    const csImg = qs('sw-crime-scene-img');
+    const csBtn = qs('sw-crime-scene-mosaic');
+    if (csBox && csImg) {
+      if (meeting.reason === 'report' && meeting.crimeSceneRef) {
+        csBox.classList.remove('hidden');
+        applyImageElement(csImg, meeting.crimeSceneRef);
+        if (csBtn) csBtn.textContent = isRefMosaiced(meeting.crimeSceneRef) ? '👁️' : '🔲';
+      } else {
+        csBox.classList.add('hidden');
+      }
+    }
+
     const playersBox = qs('sw-meeting-players');
     if (playersBox) {
       playersBox.innerHTML = '';
-      (meeting.participants || []).forEach((p) => {
+      (meeting.participants || []).forEach((p, idx) => {
         const card = document.createElement('div');
         card.className = `sw-mp-card${p.alive ? '' : ' is-dead'}`;
+        const label = displayNameFor(sw, p, idx);
         const img = document.createElement('img');
-        img.alt = p.name;
+        img.alt = label;
         applyImageElement(img, p.avatarRef);
         const nm = document.createElement('div');
         nm.className = 'sw-mp-name';
         const votedMark = (meeting.votedIds || []).includes(p.id) ? ' ✅' : '';
-        nm.textContent = `${p.name}${votedMark}`;
+        nm.textContent = `${label}${votedMark}`;
         card.appendChild(img);
         card.appendChild(nm);
 
@@ -772,6 +985,11 @@
       });
     }
 
+    const nameOf = {};
+    (meeting.participants || []).forEach((p, idx) => {
+      nameOf[p.id] = displayNameFor(sw, p, idx);
+    });
+
     const msgBox = qs('sw-meeting-messages');
     if (msgBox) {
       msgBox.innerHTML = '';
@@ -780,13 +998,14 @@
         row.className = 'sw-msg-bubble';
         const av = document.createElement('img');
         av.className = 'sw-msg-av';
-        av.alt = m.senderName;
+        const shownSender = (sw.config && sw.config.showNames) ? (m.senderName || 'Ẩn danh') : (nameOf[m.senderId] || 'Ẩn danh');
+        av.alt = shownSender;
         applyImageElement(av, m.avatarRef);
         const content = document.createElement('div');
         content.className = 'sw-msg-content';
         const sender = document.createElement('div');
         sender.className = 'sw-msg-sender';
-        sender.textContent = m.senderName || 'Ẩn danh';
+        sender.textContent = shownSender;
         content.appendChild(sender);
         if (m.kind === 'image' && m.imageRef) {
           const img = document.createElement('img');
@@ -909,19 +1128,21 @@
     if (!modal || !grid) return;
     grid.innerHTML = '';
     const targets = latestState.sw.skinTargets || [];
-    targets.forEach((t) => {
+    const showNames = Boolean(latestState.sw.config && latestState.sw.config.showNames);
+    targets.forEach((t, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sw-avatar-card sw-skin-pick-btn';
+      const label = showNames ? t.name : `#${idx + 1}`;
       const img = document.createElement('img');
-      img.alt = t.name;
+      img.alt = label;
       applyImageElement(img, t.avatarRef);
       img.style.width = '76px';
       img.style.height = '76px';
       img.style.objectFit = 'contain';
       const nm = document.createElement('div');
       nm.className = 'sw-avatar-name';
-      nm.textContent = t.name;
+      nm.textContent = label;
       btn.appendChild(img);
       btn.appendChild(nm);
       btn.addEventListener('click', async () => {
@@ -1054,13 +1275,87 @@
     const sabBtn = qs('sw-act-sabotage');
     if (sabBtn && isWolf) {
       const scd = Math.max(0, Math.ceil(((me.sabotageCooldownUntil || 0) - now) / 1000));
-      sabBtn.disabled = !sw.config.bombEnabled || Boolean(sw.bomb) || scd > 0;
+      const busy = Boolean(sw.bomb) || (sw.lightsOutEndsAt || 0) > now;
+      sabBtn.disabled = !sw.config.bombEnabled || busy || scd > 0;
       setSkillCooldown(sabBtn, scd, 'Bom');
     }
+    const lightsBtn = qs('sw-act-lights');
+    if (lightsBtn && isWolf) {
+      const scd = Math.max(0, Math.ceil(((me.sabotageCooldownUntil || 0) - now) / 1000));
+      const busy = Boolean(sw.bomb) || (sw.lightsOutEndsAt || 0) > now;
+      lightsBtn.disabled = busy || scd > 0;
+      setSkillCooldown(lightsBtn, scd, 'Đèn');
+    }
+    updateLightsBanner(state, 0);
+    updateBuffsPill(state, 0);
+    lastHeldItem = me.item || null;
+    updateItemButton();
 
     renderTaskPanel(state);
     renderSkinDrawOverlay(state);
     renderDeathDecalOverlay(state);
+  }
+
+  function updateItemButton() {
+    const btn = qs('sw-act-item');
+    if (!btn) return;
+    const itemMeta = lastHeldItem && Shared.SW_ITEMS ? Shared.SW_ITEMS[lastHeldItem] : null;
+    if (lastNearItemId) {
+      btn.classList.remove('hidden');
+      btn.disabled = false;
+      btn.classList.add('is-ready');
+      const ico = btn.querySelector('.sw-ico');
+      const sm = btn.querySelector('small');
+      if (ico) ico.textContent = '🎁';
+      if (sm) sm.textContent = 'Nhặt';
+      return;
+    }
+    if (itemMeta) {
+      btn.classList.remove('hidden');
+      const disabled = lastHeldItem === 'eraser' && !lastCanErase;
+      btn.disabled = disabled;
+      btn.classList.toggle('is-ready', !disabled);
+      const ico = btn.querySelector('.sw-ico');
+      const sm = btn.querySelector('small');
+      if (ico) ico.textContent = itemMeta.icon;
+      if (sm) sm.textContent = itemMeta.short;
+      return;
+    }
+    btn.classList.add('hidden');
+  }
+
+  function updateLightsBanner(state, serverOffsetMs) {
+    const el = qs('sw-lights-banner');
+    if (!el) return;
+    const sw = state && state.sw;
+    const end = sw && sw.lightsOutEndsAt ? sw.lightsOutEndsAt : 0;
+    const leftSec = Math.max(0, Math.ceil((end - (Date.now() + (serverOffsetMs || 0))) / 1000));
+    if (!sw || state.phase !== SW_PHASES.PLAYING || leftSec <= 0) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    const secEl = qs('sw-lights-sec');
+    if (secEl) secEl.textContent = `💡 ${leftSec}s`;
+  }
+
+  function updateBuffsPill(state, serverOffsetMs) {
+    const el = qs('sw-buffs-pill');
+    if (!el) return;
+    const me = state && state.sw && state.sw.me;
+    if (!me || state.phase !== SW_PHASES.PLAYING) {
+      el.classList.add('hidden');
+      return;
+    }
+    const now = Date.now() + (serverOffsetMs || 0);
+    const parts = [];
+    if (me.magnifierUntil > now) parts.push(`🔍 ${Math.ceil((me.magnifierUntil - now) / 1000)}s`);
+    if (me.speedUntil > now) parts.push(`⚡ ${Math.ceil((me.speedUntil - now) / 1000)}s`);
+    if (parts.length === 0) el.classList.add('hidden');
+    else {
+      el.classList.remove('hidden');
+      el.textContent = parts.join(' · ');
+    }
   }
 
   function renderDrawPhase(state) {
@@ -1123,14 +1418,16 @@
   function renderAvatarGrid(container, list, isHost) {
     if (!container) return;
     container.innerHTML = '';
-    list.forEach((p) => {
+    const showNames = Boolean(latestState && latestState.sw && latestState.sw.config && latestState.sw.config.showNames);
+    list.forEach((p, idx) => {
       const card = document.createElement('div');
       card.className = 'sw-avatar-card';
 
+      const shownName = showNames ? (p.name || `#${idx + 1}`) : (p.isSelf ? `Bạn (#${idx + 1})` : `#${idx + 1}`);
       const imgWrap = document.createElement('div');
       imgWrap.className = 'sw-avatar-img-wrap';
       const img = document.createElement('img');
-      img.alt = p.name || 'Nhân vật';
+      img.alt = shownName;
       applyImageElement(img, p.avatarRef);
       imgWrap.appendChild(img);
 
@@ -1166,7 +1463,7 @@
 
       const nameEl = document.createElement('div');
       nameEl.className = 'sw-avatar-name';
-      nameEl.textContent = p.name || 'Người chơi';
+      nameEl.textContent = shownName;
       card.appendChild(nameEl);
 
       const badge = document.createElement('div');
@@ -1307,7 +1604,37 @@
       mctx.stroke();
     });
 
-    // 2. Active bomb marker + dashed guide line + center countdown inside minimap
+    // 2. Active lamp switch beacon when lights are out
+    if ((sw.lightsOutEndsAt || 0) > Date.now() + latestServerOffsetMs && map.lampSwitch) {
+      const lx = toX(map.lampSwitch.x);
+      const ly = toY(map.lampSwitch.z);
+      mctx.save();
+      mctx.strokeStyle = 'rgba(245, 158, 11, 0.9)';
+      mctx.lineWidth = 1.5;
+      mctx.setLineDash([4, 3]);
+      mctx.beginPath();
+      mctx.moveTo(px, py);
+      mctx.lineTo(lx, ly);
+      mctx.stroke();
+      mctx.restore();
+
+      const wave = 5 + ((tSec * 12) % 8);
+      mctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+      mctx.lineWidth = 1.6;
+      mctx.beginPath();
+      mctx.arc(lx, ly, wave, 0, Math.PI * 2);
+      mctx.stroke();
+
+      mctx.fillStyle = '#facc15';
+      mctx.strokeStyle = '#1b1b1f';
+      mctx.lineWidth = 1.4;
+      mctx.beginPath();
+      mctx.arc(lx, ly, 4.2, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.stroke();
+    }
+
+    // 3. Active bomb marker + dashed guide line + center countdown inside minimap
     if (sw.bomb) {
       const bx = toX(sw.bomb.x);
       const by = toY(sw.bomb.z);
@@ -1459,12 +1786,18 @@
       hideOverlays(['sw-meeting-overlay']);
       ensureKeyListeners(false);
       closeTraceModal();
+      closeSpinModal();
+      closeBubblePopover();
+      closeSummonModal();
       renderMeetingPhase(state);
     } else if (state.phase === SW_PHASES.GAME_OVER) {
       hideOverlays(['sw-gameover-overlay']);
       ensureKeyListeners(false);
       destroyDrawPad();
       closeTraceModal();
+      closeSpinModal();
+      closeBubblePopover();
+      closeSummonModal();
       if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.unmount === 'function') {
         window.ScribbleWolf3D.unmount();
       }
@@ -1474,6 +1807,9 @@
       ensureKeyListeners(false);
       destroyDrawPad();
       closeTraceModal();
+      closeSpinModal();
+      closeBubblePopover();
+      closeSummonModal();
       if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.unmount === 'function') {
         window.ScribbleWolf3D.unmount();
       }
@@ -1533,6 +1869,8 @@
       setGroup('sw-cfg-practice-role', 'practiceRole', cfg.practiceRole);
       setGroup('sw-cfg-confirm', 'confirmEjects', cfg.confirmEjects);
       setGroup('sw-cfg-bomb', 'bombEnabled', cfg.bombEnabled);
+      setGroup('sw-cfg-items', 'itemsEnabled', cfg.itemsEnabled !== false);
+      setGroup('sw-cfg-shownames', 'showNames', Boolean(cfg.showNames));
 
       const practiceBlock = qs('sw-practice-role-block');
       if (practiceBlock) {
@@ -1563,6 +1901,8 @@
         }
       }
       updateBombBanner(state, latestServerOffsetMs);
+      updateLightsBanner(state, latestServerOffsetMs);
+      updateBuffsPill(state, latestServerOffsetMs);
     },
 
     onRealtimeFrame(frame) {
@@ -1573,6 +1913,11 @@
       if (!frame || !frame.me) return;
       const me = frame.me;
       lastNearTaskId = me.nearTaskId || null;
+      lastNearItemId = me.nearItemId || null;
+      lastHeldItem = me.item || null;
+      lastCanErase = Boolean(me.canErase);
+      lastNearSwitch = Boolean(me.nearSwitch);
+      updateItemButton();
 
       const taskBtn = qs('sw-act-task');
       if (taskBtn) taskBtn.classList.toggle('hidden', !me.nearTaskId);
@@ -1599,6 +1944,10 @@
       if (sabBtn && me.cds) {
         setSkillCooldown(sabBtn, me.cds.sab, 'Bom');
       }
+      const lightsBtn = qs('sw-act-lights');
+      if (lightsBtn && me.cds) {
+        setSkillCooldown(lightsBtn, me.cds.sab, 'Đèn');
+      }
 
       const holdWrap = qs('sw-hold-wrap');
       const holdFill = qs('sw-hold-fill');
@@ -1607,7 +1956,11 @@
         const activePct = me.morphPct > 0 ? me.morphPct : me.holdPct;
         holdWrap.classList.toggle('hidden', activePct <= 0);
         holdFill.style.width = `${Math.round(activePct * 100)}%`;
-        if (holdLbl) holdLbl.textContent = me.morphPct > 0 ? '🎭 Đang biến hình…' : (me.nearBomb ? '💣 Đang gỡ bom…' : '⏳ Đang giữ E…');
+        if (holdLbl) {
+          holdLbl.textContent = me.morphPct > 0
+            ? '🎭 Đang biến hình…'
+            : (me.nearBomb ? '💣 Đang gỡ bom…' : (lastNearSwitch ? '💡 Đang bật đèn…' : '⏳ Đang giữ E…'));
+        }
       }
     },
 

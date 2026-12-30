@@ -42,12 +42,23 @@
   let shakeIntensity = 0;
 
   const remoteMap = new Map();
+  const meetingMeshes = [];
   const texCache = new Map();
   const loadingTex = new Set();
+  const bubbleTexCache = new Map();
   const bodyMeshes = new Map();
   const decalMeshes = new Map();
+  const itemMeshes = new Map();
+  const summonMeshes = new Map();
   const activeVfx = [];
+  const paperParticles = [];
   const taskMarkerMeshes = [];
+  const rotatingTurntables = [];
+  let lampPointLight = null;
+  let lampBulbMat = null;
+  let lampSwitchRing = null;
+  let hemiLight = null;
+  let dirLight = null;
   let bombMarker = null;
   let bombTimerSprite = null;
   let bombTimerCanvas = null;
@@ -55,6 +66,11 @@
   let bombTimerTex = null;
   let lastBombSecShown = -1;
   let placeholderTex = null;
+  let lastLightsOutState = false;
+  let localBubbleRef = '';
+  let localSpeedBuff = false;
+  let localMagBuff = false;
+  let localLightsOut = false;
 
   function makePlaceholderTex() {
     const c = document.createElement('canvas');
@@ -106,6 +122,61 @@
     return placeholderTex;
   }
 
+  const EMOTE_EMOJI = {
+    wave: '👋', sus: '🧐', panic: '😱', love: '❤️', point: '👉', laugh: '😂',
+  };
+
+  function getBubbleTexture(refOrEmote) {
+    if (!THREE || !refOrEmote) return null;
+    const isImg = refOrEmote.startsWith('i:');
+    const mos = isImg && callbacks.isMosaiced ? Boolean(callbacks.isMosaiced(refOrEmote)) : false;
+    const key = `${refOrEmote}|${mos ? 1 : 0}`;
+    if (bubbleTexCache.has(key)) return bubbleTexCache.get(key);
+
+    if (!isImg) {
+      const em = EMOTE_EMOJI[refOrEmote] || refOrEmote;
+      const t = makeCanvasTex(128, 64, (ctx, w, h) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#1b1b1f';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(6, 4, w - 12, h - 14, 16);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '34px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(em, w / 2, h / 2 - 2);
+      });
+      bubbleTexCache.set(key, t);
+      return t;
+    }
+
+    const baseTex = getSpriteTexture(refOrEmote);
+    if (!baseTex || baseTex === placeholderTex || !baseTex.image) return null;
+    const t = makeCanvasTex(256, 112, (ctx, w, h) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1b1b1f';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(6, 4, w - 12, h - 18, 18);
+      ctx.fill();
+      ctx.stroke();
+      // Little speech tail
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.44, h - 15);
+      ctx.lineTo(w * 0.5, h - 2);
+      ctx.lineTo(w * 0.56, h - 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      try { ctx.drawImage(baseTex.image, 12, 8, w - 24, h - 26); } catch {}
+    });
+    bubbleTexCache.set(key, t);
+    return t;
+  }
+
   function createBillboardEntity(ref) {
     const group = new THREE.Group();
     const shadowGeo = new THREE.CircleGeometry(0.45, 20);
@@ -132,7 +203,25 @@
     sprite.castShadow = true;
     group.add(sprite);
 
-    return { group, sprite, shadow, spriteMat, shadowMat };
+    // Carried quest item floating above head
+    const carryMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45 }),
+    );
+    carryMesh.position.set(0, 1.95, 0);
+    carryMesh.visible = false;
+    group.add(carryMesh);
+
+    // Floating handwriting speech bubble / emote
+    const bubbleMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
+    const bubbleSprite = new THREE.Sprite(bubbleMat);
+    bubbleSprite.scale.set(2.3, 1.0, 1);
+    bubbleSprite.position.set(0, 2.35, 0);
+    bubbleSprite.renderOrder = 25;
+    bubbleSprite.visible = false;
+    group.add(bubbleSprite);
+
+    return { group, sprite, shadow, spriteMat, shadowMat, carryMesh, bubbleSprite, bubbleMat };
   }
 
   function disposeGroup(grp) {
@@ -378,6 +467,111 @@
       );
       crayon.position.y = b.h * 0.5;
       g.add(crayon);
+    } else if (b.kind === 'turntable') {
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h * 0.72, b.d),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 }),
+      );
+      deck.position.y = b.h * 0.36;
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      g.add(deck);
+      const discTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, w / 2 - 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 3;
+        for (let r = 42; r < 120; r += 9) {
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(w / 2 - 6, h / 2 - 110, 12, 24);
+      });
+      const platter = new THREE.Mesh(
+        new THREE.CylinderGeometry(Math.min(b.w, b.d) * 0.43, Math.min(b.w, b.d) * 0.43, 0.22, 32),
+        new THREE.MeshStandardMaterial({ map: discTex, roughness: 0.35 }),
+      );
+      platter.position.set(-0.3, b.h * 0.78, 0);
+      platter.castShadow = true;
+      g.add(platter);
+      rotatingTurntables.push(platter);
+      const arm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.16, b.d * 0.56),
+        new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.7, roughness: 0.25 }),
+      );
+      arm.position.set(b.w * 0.3, b.h * 0.88, -0.35);
+      arm.rotation.y = 0.28;
+      g.add(arm);
+    } else if (b.kind === 'bookwall') {
+      const colors = [0x1d4ed8, 0x047857, 0xb91c1c, 0x7c3aed, 0xd97706];
+      const count = 5;
+      const sliceD = b.d / count;
+      colors.forEach((col, i) => {
+        const book = new THREE.Mesh(
+          new THREE.BoxGeometry(b.w * (0.9 + (i % 2) * 0.12), b.h * (0.88 + (i % 3) * 0.08), sliceD * 0.94),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.72 }),
+        );
+        book.position.set((i % 2 === 0 ? -0.05 : 0.05), b.h * 0.46, -b.d * 0.5 + sliceD * (i + 0.5));
+        book.castShadow = true;
+        book.receiveShadow = true;
+        g.add(book);
+      });
+    } else if (b.kind === 'desklamp') {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.r, b.r * 1.05, 0.55, 24),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.4 }),
+      );
+      base.position.y = 0.28;
+      base.castShadow = true;
+      g.add(base);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.22, 4.4, 12),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.35 }),
+      );
+      pole.position.set(0.3, 2.5, 0);
+      pole.rotation.z = 0.18;
+      g.add(pole);
+      const shade = new THREE.Mesh(
+        new THREE.ConeGeometry(1.45, 1.35, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 }),
+      );
+      shade.position.set(-0.6, 4.7, -0.3);
+      shade.rotation.z = -0.35;
+      shade.castShadow = true;
+      g.add(shade);
+      lampBulbMat = new THREE.MeshStandardMaterial({
+        color: 0xfef9c3, emissive: 0xfde047, emissiveIntensity: 1.4,
+      });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 14), lampBulbMat);
+      bulb.position.set(-0.7, 4.2, -0.3);
+      g.add(bulb);
+      lampPointLight = new THREE.PointLight(0xfff1a8, 1.6, 28);
+      lampPointLight.position.set(-1.2, 4.0, -0.6);
+      g.add(lampPointLight);
+    } else if (b.kind === 'inkbottle') {
+      const bottle = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.r * 0.92, b.r, b.h * 0.72, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.25, metalness: 0.15 }),
+      );
+      bottle.position.y = b.h * 0.36;
+      bottle.castShadow = true;
+      bottle.receiveShadow = true;
+      g.add(bottle);
+      const neck = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.r * 0.52, b.r * 0.62, b.h * 0.28, 16),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 }),
+      );
+      neck.position.y = b.h * 0.85;
+      neck.castShadow = true;
+      g.add(neck);
     } else {
       const mat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72 });
       const geo = b.type === 'circle'
@@ -400,6 +594,10 @@
     }
     worldGroup = new THREE.Group();
     taskMarkerMeshes.length = 0;
+    rotatingTurntables.length = 0;
+    lampPointLight = null;
+    lampBulbMat = null;
+    lampSwitchRing = null;
 
     // Wood grain desk texture
     const woodTex = makeCanvasTex(512, 512, (ctx, w, h) => {
@@ -423,6 +621,50 @@
     floor.rotation.x = -Math.PI * 0.5;
     floor.receiveShadow = true;
     worldGroup.add(floor);
+
+    // Subtle sketch mat & grid paper accents matching miniature desk zones
+    const gridTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.22)';
+      ctx.lineWidth = 2;
+      for (let x = 0; x <= w; x += 24) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y <= h; y += 24) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+    });
+    const matNW = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.5, 10.5),
+      new THREE.MeshStandardMaterial({ map: gridTex, roughness: 0.92 }),
+    );
+    matNW.rotation.x = -Math.PI * 0.5;
+    matNW.rotation.z = 0.04;
+    matNW.position.set(-16.5, 0.012, -9.2);
+    matNW.receiveShadow = true;
+    worldGroup.add(matNW);
+
+    const stickySE = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.5, 6.5),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.88 }),
+    );
+    stickySE.rotation.x = -Math.PI * 0.5;
+    stickySE.rotation.z = -0.08;
+    stickySE.position.set(11.2, 0.014, 11.4);
+    stickySE.receiveShadow = true;
+    worldGroup.add(stickySE);
+
+    // Lamp switch pad (lights up pulsing yellow when lights are out)
+    if (SW_MAP_DESK.lampSwitch) {
+      lampSwitchRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 1.05, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+      );
+      lampSwitchRing.rotation.x = -Math.PI * 0.5;
+      lampSwitchRing.position.set(SW_MAP_DESK.lampSwitch.x, 0.055, SW_MAP_DESK.lampSwitch.z);
+      worldGroup.add(lampSwitchRing);
+    }
 
     // Center ceramic plate (meeting point)
     const plateTex = makeCanvasTex(256, 256, (ctx, w, h) => {
@@ -626,7 +868,7 @@
     const seen = new Set();
     const list = Array.isArray(frame.e) ? frame.e : [];
     for (let i = 0; i < list.length; i += 1) {
-      const [eid, x, y, z, face, anim, skinRef, flags] = list[i];
+      const [eid, x, y, z, face, anim, skinRef, flags, emote] = list[i];
       seen.add(eid);
       let ent = remoteMap.get(eid);
       if (!ent) {
@@ -637,7 +879,7 @@
           ...bb,
           curX: x, curY: y, curZ: z,
           targetX: x, targetY: y, targetZ: z,
-          face, anim, skinRef, flags,
+          face, anim, skinRef, flags, emote: emote || '',
           lastSeenAt: now,
           fadeOutAt: 0,
         };
@@ -650,6 +892,7 @@
         ent.anim = anim;
         ent.skinRef = skinRef;
         ent.flags = flags;
+        ent.emote = emote || '';
         ent.lastSeenAt = now;
         ent.fadeOutAt = 0;
       }
@@ -745,6 +988,78 @@
       }
     }
 
+    // Update local buff flags from realtime snapshot
+    localSpeedBuff = Boolean(me.spd);
+    localMagBuff = Boolean(me.mag);
+    localLightsOut = Boolean(me.lo);
+    localBubbleRef = me.bub || '';
+
+    // Map Items (floating colored pickups)
+    const itemColors = { summon: 0xf59e0b, eraser: 0xec4899, magnifier: 0x06b6d4, speed: 0x22c55e };
+    const seenItems = new Set();
+    const itList = Array.isArray(frame.it) ? frame.it : [];
+    for (let i = 0; i < itList.length; i += 1) {
+      const [id, kind, ix, iz] = itList[i];
+      seenItems.add(id);
+      if (!itemMeshes.has(id) && THREE && dynamicGroup) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.62, 0.62, 0.62),
+          new THREE.MeshStandardMaterial({
+            color: itemColors[kind] || 0xfacc15,
+            emissive: itemColors[kind] || 0xca8a04,
+            emissiveIntensity: 0.4,
+            roughness: 0.35,
+          }),
+        );
+        mesh.position.set(ix, 0.65, iz);
+        mesh.castShadow = true;
+        dynamicGroup.add(mesh);
+        itemMeshes.set(id, { mesh, kind });
+      }
+    }
+    for (const [id, im] of itemMeshes.entries()) {
+      if (!seenItems.has(id)) {
+        if (dynamicGroup) dynamicGroup.remove(im.mesh);
+        im.mesh.geometry.dispose();
+        im.mesh.material.dispose();
+        itemMeshes.delete(id);
+      }
+    }
+
+    // Drawn Summon standees
+    const seenSummons = new Set();
+    const smList = Array.isArray(frame.sm) ? frame.sm : [];
+    for (let i = 0; i < smList.length; i += 1) {
+      const [id, sx, sz, sRef] = smList[i];
+      seenSummons.add(id);
+      let sm = summonMeshes.get(id);
+      if (!sm && THREE && dynamicGroup) {
+        const geo = new THREE.PlaneGeometry(1.45, 1.45);
+        geo.translate(0, 0.72, 0);
+        const mat = new THREE.MeshBasicMaterial({
+          map: getSpriteTexture(sRef),
+          transparent: true,
+          alphaTest: 0.08,
+          side: THREE.DoubleSide,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(sx, 0, sz);
+        dynamicGroup.add(mesh);
+        sm = { mesh, ref: sRef };
+        summonMeshes.set(id, sm);
+      } else if (sm) {
+        sm.mesh.material.map = getSpriteTexture(sRef);
+      }
+    }
+    for (const [id, sm] of summonMeshes.entries()) {
+      if (!seenSummons.has(id)) {
+        if (dynamicGroup) dynamicGroup.remove(sm.mesh);
+        sm.mesh.geometry.dispose();
+        sm.mesh.material.dispose();
+        summonMeshes.delete(id);
+      }
+    }
+
     // FX events
     if (Array.isArray(frame.fx) && THREE && dynamicGroup) {
       for (const [type, fx, fz] of frame.fx) {
@@ -772,6 +1087,39 @@
       mesh.position.set(x, 0.2, z);
       dynamicGroup.add(mesh);
       activeVfx.push({ mesh, startedAt: nowMs, duration: 550, type });
+      // Paper-rip burst particles
+      for (let i = 0; i < 6; i += 1) {
+        const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+        const pGeo = new THREE.PlaneGeometry(0.28, 0.36);
+        const pMat = new THREE.MeshBasicMaterial({ color: 0xfefce8, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
+        const pm = new THREE.Mesh(pGeo, pMat);
+        pm.position.set(x, 0.85, z);
+        dynamicGroup.add(pm);
+        paperParticles.push({
+          mesh: pm,
+          vx: Math.cos(ang) * (1.8 + Math.random() * 1.2),
+          vy: 2.6 + Math.random() * 1.5,
+          vz: Math.sin(ang) * (1.8 + Math.random() * 1.2),
+          startedAt: nowMs,
+          duration: 620,
+        });
+      }
+      if (window.ScribbleWolfAudio) window.ScribbleWolfAudio.play('paper');
+    } else if (type === 'erase') {
+      const geo = new THREE.CircleGeometry(1.1, 16);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.7, depthWrite: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI * 0.5;
+      mesh.position.set(x, 0.06, z);
+      dynamicGroup.add(mesh);
+      activeVfx.push({ mesh, startedAt: nowMs, duration: 480, type });
+      if (window.ScribbleWolfAudio) window.ScribbleWolfAudio.play('erase');
+    } else if (type === 'lights_off') {
+      if (window.ScribbleWolfAudio) window.ScribbleWolfAudio.play('lights_off');
+    } else if (type === 'lights_on') {
+      if (window.ScribbleWolfAudio) window.ScribbleWolfAudio.play('lights_on');
+    } else if (type === 'pickup') {
+      if (window.ScribbleWolfAudio) window.ScribbleWolfAudio.play('pickup');
     } else if (type === 'ink') {
       const geo = new THREE.CircleGeometry(1.1, 18);
       const mat = new THREE.MeshBasicMaterial({ color: 0xb3001b, transparent: true, opacity: 0.65, depthWrite: false });
@@ -806,10 +1154,37 @@
     lastFrameAt = nowMs;
     const timeSec = nowMs / 1000;
 
+    // Spin vinyl turntable platters continuously
+    for (let i = 0; i < rotatingTurntables.length; i += 1) {
+      rotatingTurntables[i].rotation.y += dt * 1.4;
+    }
+
+    const isMeeting = st.phase === Shared.SW_PHASES.MEETING_DISCUSS ||
+      st.phase === Shared.SW_PHASES.MEETING_VOTE ||
+      st.phase === Shared.SW_PHASES.MEETING_RESULT;
+
+    // Animate lamp & lights-out atmosphere
+    const lightsActive = !isMeeting && (localLightsOut || Boolean(st.sw && st.sw.lightsOutEndsAt > Date.now()));
+    if (lightsActive !== lastLightsOutState) {
+      lastLightsOutState = lightsActive;
+      if (lampPointLight) lampPointLight.intensity = lightsActive ? 0.15 : 1.6;
+      if (lampBulbMat) lampBulbMat.emissiveIntensity = lightsActive ? 0.1 : 1.4;
+      if (hemiLight) hemiLight.intensity = lightsActive ? 0.34 : 0.95;
+      if (dirLight) dirLight.intensity = lightsActive ? 0.28 : 0.9;
+    }
+    if (lampSwitchRing) {
+      lampSwitchRing.visible = lightsActive;
+      if (lightsActive) {
+        const s = 1 + Math.sin(timeSec * 7) * 0.14;
+        lampSwitchRing.scale.set(s, s, 1);
+      }
+    }
+
     if (st.phase === Shared.SW_PHASES.PLAYING) {
       const inp = callbacks.getInput ? callbacks.getInput() : { mx: 0, mz: 0, jump: false, interact: false };
       const nowEpoch = Date.now();
-      const moved = Shared.resolveMove(localPos, inp, dt, SW_MAP_DESK, { ghost: localGhost, now: nowEpoch });
+      const predSpeed = SW_LIMITS.PLAYER_SPEED * (localSpeedBuff ? SW_LIMITS.SPEED_INK_MULT : 1);
+      const moved = Shared.resolveMove(localPos, inp, dt, SW_MAP_DESK, { ghost: localGhost, now: nowEpoch, speed: predSpeed });
       const grounded = (moved.y - (moved.groundY || 0)) <= 0.005;
       if (!prevGrounded && grounded) localLandBounceUntil = nowMs + 120;
       prevGrounded = grounded;
@@ -830,6 +1205,7 @@
 
     if (localMesh) {
       const sw = st.sw || {};
+      localMesh.group.visible = !isMeeting;
       const ref = (sw.me && sw.me.disguised && sw.me.skinRef)
         ? sw.me.skinRef
         : ((sw.me && sw.me.avatarRef) || localAvatarRef);
@@ -837,6 +1213,15 @@
       localMesh.spriteMat.map = getSpriteTexture(ref);
       localMesh.spriteMat.opacity = localGhost ? 0.52 : 1;
       localMesh.group.position.set(localPos.x, 0, localPos.z);
+      if (localMesh.carryMesh) {
+        localMesh.carryMesh.visible = Boolean(sw.me && sw.me.carrying);
+        localMesh.carryMesh.rotation.y += dt * 3;
+      }
+      if (localMesh.bubbleSprite) {
+        const bTex = localBubbleRef ? getBubbleTexture(localBubbleRef) : null;
+        localMesh.bubbleSprite.visible = Boolean(bTex);
+        if (bTex) localMesh.bubbleMat.map = bTex;
+      }
       applyWobbleAndJump(
         localMesh,
         localPos.moving,
@@ -848,7 +1233,54 @@
       );
     }
 
-    // Animate & clean transient VFX
+    // Meeting 3D circle standees around the center ceramic plate
+    if (isMeeting && st.sw && st.sw.meeting && dynamicGroup) {
+      const parts = (st.sw.meeting.participants || []).filter((p) => p.alive);
+      while (meetingMeshes.length < parts.length) {
+        const bb = createBillboardEntity('p:1');
+        dynamicGroup.add(bb.group);
+        meetingMeshes.push(bb);
+      }
+      for (let i = 0; i < meetingMeshes.length; i += 1) {
+        const mm = meetingMeshes[i];
+        if (i >= parts.length) {
+          mm.group.visible = false;
+          continue;
+        }
+        const pt = parts[i];
+        const ang = (i / Math.max(1, parts.length)) * Math.PI * 2 - Math.PI * 0.5;
+        const r = 2.65;
+        mm.group.visible = true;
+        mm.group.position.set(Math.cos(ang) * r, 0, Math.sin(ang) * r);
+        mm.spriteMat.map = getSpriteTexture(pt.avatarRef);
+        mm.spriteMat.opacity = 1;
+        applyWobbleAndJump(mm, false, 0, Math.cos(ang) < 0 ? 1 : -1, timeSec, false, 0);
+        const showB = pt.bubbleRef && pt.bubbleUntil > Date.now();
+        const bTex = showB ? getBubbleTexture(pt.bubbleRef) : null;
+        mm.bubbleSprite.visible = Boolean(bTex);
+        if (bTex) mm.bubbleMat.map = bTex;
+      }
+    } else {
+      for (let i = 0; i < meetingMeshes.length; i += 1) {
+        meetingMeshes[i].group.visible = false;
+      }
+    }
+
+    // Bobbing pickups & drawn summons
+    for (const im of itemMeshes.values()) {
+      im.mesh.rotation.y += dt * 1.8;
+      im.mesh.position.y = 0.62 + Math.sin(timeSec * 3.5) * 0.12;
+      im.mesh.visible = !isMeeting;
+    }
+    for (const sm of summonMeshes.values()) {
+      sm.mesh.visible = !isMeeting;
+      if (camera) {
+        sm.mesh.rotation.y = Math.atan2(camera.position.x - sm.mesh.position.x, camera.position.z - sm.mesh.position.z);
+      }
+      sm.mesh.rotation.z = Math.sin(timeSec * 2.2) * 0.04;
+    }
+
+    // Animate & clean transient VFX + paper rip particles
     for (let i = activeVfx.length - 1; i >= 0; i -= 1) {
       const v = activeVfx[i];
       const p = (nowMs - v.startedAt) / v.duration;
@@ -863,9 +1295,28 @@
         v.mesh.scale.set(s, s, 1);
       }
     }
+    for (let i = paperParticles.length - 1; i >= 0; i -= 1) {
+      const pp = paperParticles[i];
+      const p = (nowMs - pp.startedAt) / pp.duration;
+      if (p >= 1) {
+        if (dynamicGroup) dynamicGroup.remove(pp.mesh);
+        pp.mesh.geometry.dispose();
+        pp.mesh.material.dispose();
+        paperParticles.splice(i, 1);
+      } else {
+        pp.vy -= 9.5 * dt;
+        pp.mesh.position.x += pp.vx * dt;
+        pp.mesh.position.y += pp.vy * dt;
+        pp.mesh.position.z += pp.vz * dt;
+        pp.mesh.rotation.x += dt * 7;
+        pp.mesh.rotation.z += dt * 5;
+        pp.mesh.material.opacity = 1 - p;
+      }
+    }
 
     const lerpAmt = Math.min(1, dt * 10);
     for (const [eid, ent] of remoteMap.entries()) {
+      ent.group.visible = !isMeeting;
       ent.curX += (ent.targetX - ent.curX) * lerpAmt;
       ent.curY += (ent.targetY - ent.curY) * lerpAmt;
       ent.curZ += (ent.targetZ - ent.curZ) * lerpAmt;
@@ -877,20 +1328,29 @@
         const f = 1 - (nowMs - ent.fadeOutAt) / 150;
         if (f <= 0) {
           if (dynamicGroup) dynamicGroup.remove(ent.group);
-          ent.sprite.geometry.dispose();
-          ent.spriteMat.dispose();
-          ent.shadow.geometry.dispose();
-          ent.shadowMat.dispose();
+          disposeGroup(ent.group);
           remoteMap.delete(eid);
           continue;
         }
         alpha *= f;
       }
       ent.spriteMat.opacity = alpha;
+      if (ent.carryMesh) {
+        ent.carryMesh.visible = Boolean(ent.flags & 1);
+        ent.carryMesh.rotation.y += dt * 3;
+      }
+      if (ent.bubbleSprite) {
+        const bTex = ent.emote ? getBubbleTexture(ent.emote) : null;
+        ent.bubbleSprite.visible = Boolean(bTex);
+        if (bTex) ent.bubbleMat.map = bTex;
+      }
       const rGroundY = Shared.getSupportHeight
         ? Shared.getSupportHeight(ent.curX, ent.curZ, ent.curY, SW_LIMITS.PLAYER_RADIUS, SW_MAP_DESK, false)
         : 0;
       applyWobbleAndJump(ent, ent.anim === 1, ent.curY, ent.face, timeSec, false, rGroundY);
+      if (ent.anim === 3) {
+        ent.sprite.rotation.y += timeSec * 14;
+      }
     }
 
     if (camera) {
@@ -901,13 +1361,20 @@
         sz = (Math.random() - 0.5) * shakeIntensity;
         shakeIntensity *= 0.88;
       }
-      const targetCamX = localPos.x + sx;
-      const targetCamY = 14;
-      const targetCamZ = localPos.z + 10 + sz;
-      camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 7);
-      camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 7);
-      camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 7);
-      camera.lookAt(localPos.x, 0.5, localPos.z - 0.4);
+      if (isMeeting) {
+        camera.position.x += (0 - camera.position.x) * Math.min(1, dt * 6);
+        camera.position.y += (8.8 - camera.position.y) * Math.min(1, dt * 6);
+        camera.position.z += (11.2 - camera.position.z) * Math.min(1, dt * 6);
+        camera.lookAt(0, 0.2, 1.4);
+      } else {
+        const targetCamX = localPos.x + sx;
+        const targetCamY = 14.5;
+        const targetCamZ = localPos.z + 10.5 + sz;
+        camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 7);
+        camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 7);
+        camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 7);
+        camera.lookAt(localPos.x, 0.5, localPos.z - 0.4);
+      }
     }
 
     // Highlight player's own active task stations & pulsing bomb
@@ -962,10 +1429,16 @@
       }
     }
 
-    const vr = st.sw && st.sw.me && st.sw.me.role === 'wolf'
-      ? SW_LIMITS.VISION_RADIUS_WOLF
-      : SW_LIMITS.VISION_RADIUS_GOOD;
-    updateFogOfWar(localPos, vr, localGhost);
+    if (fogMesh) fogMesh.visible = !isMeeting;
+    if (!isMeeting) {
+      let vr = st.sw && st.sw.me && st.sw.me.role === 'wolf'
+        ? SW_LIMITS.VISION_RADIUS_WOLF
+        : (lightsActive ? SW_LIMITS.LIGHTS_VISION_GOOD : SW_LIMITS.VISION_RADIUS_GOOD);
+      if (localMagBuff || (st.sw && st.sw.me && st.sw.me.magnifierUntil > Date.now())) {
+        vr *= SW_LIMITS.MAGNIFIER_BONUS;
+      }
+      updateFogOfWar(localPos, vr, localGhost);
+    }
 
     if (callbacks.onFrameTick) callbacks.onFrameTick(nowMs, localPos);
     if (renderer && scene && camera) renderer.render(scene, camera);
@@ -1004,18 +1477,19 @@
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x9c8260, 0.95));
-    const dir = new THREE.DirectionalLight(0xfff7e6, 0.9);
-    dir.position.set(14, 24, 12);
-    dir.castShadow = true;
-    dir.shadow.mapSize.set(1024, 1024);
-    dir.shadow.camera.left = -24;
-    dir.shadow.camera.right = 24;
-    dir.shadow.camera.top = 18;
-    dir.shadow.camera.bottom = -18;
-    dir.shadow.camera.near = 2;
-    dir.shadow.camera.far = 70;
-    scene.add(dir);
+    hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x9c8260, 0.95);
+    scene.add(hemiLight);
+    dirLight = new THREE.DirectionalLight(0xfff7e6, 0.9);
+    dirLight.position.set(14, 24, 12);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.left = -28;
+    dirLight.shadow.camera.right = 28;
+    dirLight.shadow.camera.top = 20;
+    dirLight.shadow.camera.bottom = -20;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 75;
+    scene.add(dirLight);
 
     placeholderTex = makePlaceholderTex();
     buildGreyboxDesk();
@@ -1045,9 +1519,14 @@
     }
     window.removeEventListener('resize', resizeRenderer);
     remoteMap.clear();
+    meetingMeshes.length = 0;
     bodyMeshes.clear();
     decalMeshes.clear();
+    itemMeshes.clear();
+    summonMeshes.clear();
     activeVfx.length = 0;
+    paperParticles.length = 0;
+    rotatingTurntables.length = 0;
     inputHistory.length = 0;
     if (scene) {
       disposeGroup(scene);
@@ -1055,7 +1534,15 @@
     }
     for (const tex of texCache.values()) tex.dispose();
     texCache.clear();
+    for (const tex of bubbleTexCache.values()) tex.dispose();
+    bubbleTexCache.clear();
     loadingTex.clear();
+    lampPointLight = null;
+    lampBulbMat = null;
+    lampSwitchRing = null;
+    hemiLight = null;
+    dirLight = null;
+    lastLightsOutState = false;
     if (placeholderTex) {
       placeholderTex.dispose();
       placeholderTex = null;

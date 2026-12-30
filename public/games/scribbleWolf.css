@@ -602,6 +602,212 @@
   box-shadow: 2px 3px 0 #1b1b1f;
 }
 
+.sw-lights-banner {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #1e293b;
+  color: #fde047;
+  border: 3px solid #facc15;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.25), 2px 4px 0 #0f172a;
+  z-index: 25;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.sw-lights-banner.hidden {
+  display: none !important;
+}
+
+.sw-buffs-pill {
+  position: fixed;
+  top: 158px;
+  right: 12px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #fef08a;
+  border: 2px solid #facc15;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  z-index: 19;
+  pointer-events: none;
+}
+
+.sw-buffs-pill.hidden {
+  display: none !important;
+}
+
+.sw-bubble-trigger {
+  background: #fef08a !important;
+  border-color: #1b1b1f !important;
+}
+
+.sw-bubble-popover {
+  position: fixed;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(370px, 94vw);
+  background: rgba(255, 253, 247, 0.96);
+  border: 3px solid #1b1b1f;
+  border-radius: 16px;
+  box-shadow: 4px 5px 0 #1b1b1f;
+  padding: 8px 10px;
+  z-index: 28;
+  pointer-events: auto;
+}
+
+.sw-bubble-popover.hidden {
+  display: none !important;
+}
+
+.sw-bubble-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.sw-overlay-peek {
+  background: rgba(15, 23, 42, 0.28) !important;
+  justify-content: flex-end !important;
+  align-items: flex-end !important;
+  padding: 12px !important;
+}
+
+.sw-skin-peek-card {
+  width: min(560px, 96vw) !important;
+  background: rgba(255, 253, 247, 0.94) !important;
+}
+
+.sw-overlay-translucent {
+  background: rgba(15, 23, 42, 0.36) !important;
+}
+
+.sw-summon-card {
+  width: min(440px, 95vw);
+}
+
+/* Meeting docked at bottom so the 3D ceramic plate & players stay visible above */
+.sw-meeting-dock {
+  background: linear-gradient(to bottom, rgba(15, 23, 42, 0.08) 0%, rgba(15, 23, 42, 0.12) 40%, rgba(15, 23, 42, 0.58) 100%) !important;
+  justify-content: flex-end !important;
+  padding: 12px 12px 10px !important;
+  pointer-events: none;
+}
+
+.sw-meeting-dock .sw-meeting-card {
+  pointer-events: auto;
+  width: min(940px, 98vw);
+  max-height: 54vh;
+  max-height: 54dvh;
+  padding: 10px 14px;
+  background: rgba(255, 253, 247, 0.95);
+}
+
+.sw-meeting-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sw-crime-scene-box {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border: 2.5px solid #b3001b;
+  border-radius: 10px;
+  background: #fff5f5;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sw-crime-scene-box.hidden {
+  display: none !important;
+}
+
+.sw-crime-scene-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sw-crime-scene-box .sw-mini-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  font-size: 0.6rem;
+}
+
+/* Spin turntable mini-game */
+.sw-spin-card {
+  width: min(340px, 94vw);
+  text-align: center;
+}
+
+.sw-spin-dial {
+  position: relative;
+  width: 190px;
+  height: 190px;
+  margin: 10px auto;
+  border-radius: 50%;
+  background: radial-gradient(circle, #dc2626 0 24%, #111827 25% 96%, #374151 97%);
+  border: 4px solid #1b1b1f;
+  box-shadow: 3px 5px 0 #1b1b1f;
+  touch-action: none;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sw-spin-groove {
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+}
+
+.sw-spin-knob {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #facc15;
+  color: #1b1b1f;
+  border: 3px solid #1b1b1f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 900;
+  pointer-events: none;
+  transform: rotate(0deg) translateY(-68px);
+}
+
+.sw-spin-pct {
+  position: relative;
+  color: #fef08a;
+  font-size: 1.25rem;
+  font-weight: 900;
+  pointer-events: none;
+  text-shadow: 1px 1px 0 #1b1b1f;
+}
+
 .sw-hold-label {
   font-size: 0.76rem;
   font-weight: 800;
@@ -1029,6 +1235,10 @@
 .sw-arc-report { right: 94px; bottom: 8px; background: #fef3c7; }
 .sw-arc-emergency { right: 86px; bottom: 76px; background: #e0f2fe; }
 .sw-arc-task { right: 12px; bottom: 96px; background: #bbf7d0; }
+.sw-arc-item { right: 152px; bottom: 38px; background: #fef08a; }
+.sw-arc-item.is-ready {
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.85), 2px 4px 0 #1b1b1f;
+}
 
 /* Wolf-role layout: Kill becomes main, Use shrinks cleanly to left arc */
 .sw-skill-cluster.sw-is-wolf .sw-btn-use {
@@ -1054,9 +1264,11 @@
 .sw-skill-cluster.sw-is-wolf .sw-arc-disguise { right: 92px; bottom: 8px; background: #ede9fe; }
 .sw-skill-cluster.sw-is-wolf .sw-arc-skin { right: 82px; bottom: 74px; background: #fce7f3; }
 .sw-skill-cluster.sw-is-wolf .sw-arc-sab { right: 14px; bottom: 94px; background: #fed7aa; }
+.sw-skill-cluster.sw-is-wolf .sw-arc-lights { right: 14px; bottom: 158px; background: #fef9c3; }
 .sw-skill-cluster.sw-is-wolf .sw-arc-report { right: 146px; bottom: 68px; }
 .sw-skill-cluster.sw-is-wolf .sw-arc-emergency { right: 138px; bottom: 132px; }
 .sw-skill-cluster.sw-is-wolf .sw-arc-task { right: 72px; bottom: 138px; }
+.sw-skill-cluster.sw-is-wolf .sw-arc-item { right: 204px; bottom: 32px; }
 
 .sw-skill-btn.sw-act-report.is-ready {
   background: #f59e0b;
@@ -1198,6 +1410,7 @@
   .sw-arc-report { right: 78px; bottom: 6px; }
   .sw-arc-emergency { right: 72px; bottom: 62px; }
   .sw-arc-task { right: 10px; bottom: 78px; }
+  .sw-arc-item { right: 128px; bottom: 30px; }
   .sw-skill-cluster.sw-is-wolf .sw-btn-use {
     width: 46px;
     height: 46px;
@@ -1207,9 +1420,11 @@
   .sw-skill-cluster.sw-is-wolf .sw-arc-disguise { right: 76px; bottom: 6px; }
   .sw-skill-cluster.sw-is-wolf .sw-arc-skin { right: 68px; bottom: 60px; }
   .sw-skill-cluster.sw-is-wolf .sw-arc-sab { right: 10px; bottom: 76px; }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-lights { right: 10px; bottom: 128px; }
   .sw-skill-cluster.sw-is-wolf .sw-arc-report { right: 122px; bottom: 56px; }
   .sw-skill-cluster.sw-is-wolf .sw-arc-emergency { right: 116px; bottom: 110px; }
   .sw-skill-cluster.sw-is-wolf .sw-arc-task { right: 62px; bottom: 114px; }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-item { right: 172px; bottom: 26px; }
   .sw-emote-strip {
     bottom: 8px;
     gap: 3px;

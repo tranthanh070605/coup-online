@@ -7,6 +7,7 @@ const {
   DEFAULT_CONFIG,
   BOT_NAMES,
   EMOTES,
+  SW_ITEMS,
   SERVER_ONLY,
   SW_MAP_DESK,
   wolfCountFor,
@@ -31,6 +32,7 @@ const {
   getStationById,
   computeTaskProgress,
   validateTraceSubmission,
+  validateSpinSubmission,
 } = require('./tasks');
 const {
   stepBotsMove,
@@ -59,6 +61,10 @@ function createRoomState() {
     bodies: [],
     decals: [],
     bomb: null,
+    lightsOutEndsAt: 0,
+    mapItems: [],
+    nextItemSpawnAt: 0,
+    summons: [],
     meeting: null,
     images: new Map(),
     winner: null,
@@ -84,6 +90,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     if (!room.sw.images) room.sw.images = new Map();
     if (!room.sw.config) room.sw.config = { ...DEFAULT_CONFIG };
     if (!room.sw.pendingFx) room.sw.pendingFx = [];
+    if (!Array.isArray(room.sw.mapItems)) room.sw.mapItems = [];
+    if (!Array.isArray(room.sw.summons)) room.sw.summons = [];
     return room.sw;
   }
 
@@ -150,6 +158,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       confirmEjects: sw.config.confirmEjects,
       tasksPerPlayer: sw.config.tasksPerPlayer,
       bombEnabled: sw.config.bombEnabled,
+      itemsEnabled: sw.config.itemsEnabled !== false,
+      showNames: Boolean(sw.config.showNames),
       chatMode: sw.config.chatMode,
       practiceRole: sw.config.practiceRole,
     };
@@ -229,6 +239,14 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       cfg.bombEnabled = Boolean(patch.bombEnabled);
     }
 
+    if (Object.prototype.hasOwnProperty.call(patch, 'itemsEnabled')) {
+      cfg.itemsEnabled = Boolean(patch.itemsEnabled);
+    }
+
+    if (Object.prototype.hasOwnProperty.call(patch, 'showNames')) {
+      cfg.showNames = Boolean(patch.showNames);
+    }
+
     if (Object.prototype.hasOwnProperty.call(patch, 'chatMode')) {
       if (patch.chatMode !== 'handwriting' && patch.chatMode !== 'both') {
         return { ok: false, error: 'Chế độ chat chỉ nhận "handwriting" hoặc "both".' };
@@ -293,6 +311,12 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       deathDrawUntil: 0,
       tasks: [],
       carrying: null,
+      item: null,
+      magnifierUntil: 0,
+      speedUntil: 0,
+      bubbleRef: null,
+      bubbleUntil: 0,
+      bubbleCooldownUntil: 0,
       holdStartedAt: 0,
       holdTarget: null,
       emote: null,
@@ -320,10 +344,64 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     };
   }
 
-  function visionRadiusFor(player) {
-    return player && player.role === 'wolf'
+  function getPlayerVisionRadius(sw, player, now = Date.now()) {
+    if (!player) return SW_LIMITS.VISION_RADIUS_GOOD;
+    let vr = player.role === 'wolf'
       ? SW_LIMITS.VISION_RADIUS_WOLF
-      : SW_LIMITS.VISION_RADIUS_GOOD;
+      : ((sw && sw.lightsOutEndsAt > now) ? SW_LIMITS.LIGHTS_VISION_GOOD : SW_LIMITS.VISION_RADIUS_GOOD);
+    if (player.magnifierUntil > now) vr *= SW_LIMITS.MAGNIFIER_BONUS;
+    return vr;
+  }
+
+  function getPlayerSpeed(player, now = Date.now()) {
+    let spd = SW_LIMITS.PLAYER_SPEED;
+    if (player && player.speedUntil > now) spd *= SW_LIMITS.SPEED_INK_MULT;
+    return spd;
+  }
+
+  const ITEM_KINDS = Object.keys(SW_ITEMS);
+
+  function spawnMapItem(sw, now = Date.now()) {
+    if (!sw.config.itemsEnabled) return null;
+    if (sw.mapItems.length >= SW_LIMITS.MAX_MAP_ITEMS) return null;
+    const spots = Array.isArray(SW_MAP_DESK.itemSpots) ? SW_MAP_DESK.itemSpots : [];
+    const occupied = new Set(sw.mapItems.map((it) => it.spotId));
+    const free = spots.filter((s) => !occupied.has(s.id));
+    if (free.length === 0) return null;
+    const spot = free[randomInt(free.length)];
+    const kind = ITEM_KINDS[randomInt(ITEM_KINDS.length)];
+    const item = {
+      id: `it_${crypto.randomBytes(2).toString('hex')}`,
+      spotId: spot.id,
+      kind,
+      x: spot.x,
+      z: spot.z,
+      spawnedAt: now,
+    };
+    sw.mapItems.push(item);
+    return item;
+  }
+
+  function findNearestErasable(sw, pos) {
+    let best = null;
+    let bestDist = SW_LIMITS.ERASE_RANGE;
+    for (let i = 0; i < sw.decals.length; i += 1) {
+      const d = sw.decals[i];
+      const dist = dist2D(pos.x, pos.z, d.x, d.z);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = { kind: 'decal', id: d.id, x: d.x, z: d.z };
+      }
+    }
+    for (let i = 0; i < sw.summons.length; i += 1) {
+      const s = sw.summons[i];
+      const dist = dist2D(pos.x, pos.z, s.x, s.z);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = { kind: 'summon', id: s.id, x: s.x, z: s.z };
+      }
+    }
+    return best;
   }
 
   function isPlayerFadedDisconnect(p, now) {
@@ -336,7 +414,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     if (!viewer) return null;
 
     const viewerIsGhost = Boolean(viewer.ghost || !viewer.alive);
-    const vr = visionRadiusFor(viewer);
+    const vr = getPlayerVisionRadius(sw, viewer, now);
     const vrSq = vr * vr;
 
     const entities = [];
@@ -364,7 +442,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       if (isPlayerFadedDisconnect(p, now)) flags |= SERVER_ONLY.FLAGS.DISCONNECTED;
 
       const shownSkin = p.disguised && p.skinRef ? p.skinRef : p.avatarRef;
-      const emote = p.emote && now < p.emoteUntil ? p.emote : '';
+      const bubble = p.bubbleRef && now < p.bubbleUntil ? p.bubbleRef : '';
+      const emote = bubble || (p.emote && now < p.emoteUntil ? p.emote : '');
       const eid = sw.eidOf[p.id] || assignNewEid(sw, p.id);
       entities.push([eid, round2(p.x), round2(p.y), round2(p.z), p.face, anim, shownSkin, flags, emote]);
     }
@@ -406,8 +485,11 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     const morphPct = viewer.morphUntil > now
       ? clamp(1 - (viewer.morphUntil - now) / timers.morphMs, 0, 1)
       : 0;
+    const holdTargetDur = viewer.holdTarget && viewer.holdTarget.kind === 'switch'
+      ? timers.switchHoldMs
+      : timers.holdDurationMs;
     const holdPct = viewer.holdStartedAt > 0
-      ? clamp((now - viewer.holdStartedAt) / timers.holdDurationMs, 0, 1)
+      ? clamp((now - viewer.holdStartedAt) / holdTargetDur, 0, 1)
       : 0;
 
     const viewerAlive = Boolean(viewer.alive && !viewer.ghost && !viewer.left);
@@ -431,6 +513,15 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     const nearBomb = Boolean(
       viewerAlive && sw.bomb && dist2D(viewer.x, viewer.z, sw.bomb.x, sw.bomb.z) <= SW_LIMITS.HOLD_RANGE + 0.4,
     );
+    const lightsOut = sw.lightsOutEndsAt > now;
+    const nearSwitch = Boolean(
+      viewerAlive && lightsOut && SW_MAP_DESK.lampSwitch &&
+      dist2D(viewer.x, viewer.z, SW_MAP_DESK.lampSwitch.x, SW_MAP_DESK.lampSwitch.z) <= SW_LIMITS.HOLD_RANGE + 0.5,
+    );
+    const nearItem = viewerAlive && sw.config.itemsEnabled
+      ? sw.mapItems.find((it) => dist2D(viewer.x, viewer.z, it.x, it.z) <= SW_LIMITS.ITEM_PICKUP_RANGE)
+      : null;
+    const canErase = Boolean(viewerAlive && viewer.item === 'eraser' && findNearestErasable(sw, viewer));
     let nearTaskId = null;
     if (viewerAlive && Array.isArray(viewer.tasks)) {
       const nt = viewer.tasks.find((t) => {
@@ -440,6 +531,26 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         return st && dist2D(viewer.x, viewer.z, st.x, st.z) <= SW_LIMITS.STATION_RANGE;
       });
       if (nt) nearTaskId = nt.id;
+    }
+
+    const visItems = [];
+    for (const it of sw.mapItems) {
+      if (!viewerIsGhost) {
+        const dx = it.x - viewer.x;
+        const dz = it.z - viewer.z;
+        if (dx * dx + dz * dz > vrSq) continue;
+      }
+      visItems.push([it.id, it.kind, round2(it.x), round2(it.z)]);
+    }
+    const visSummons = [];
+    for (const sm of sw.summons) {
+      if (!viewerIsGhost) {
+        const dx = sm.x - viewer.x;
+        const dz = sm.z - viewer.z;
+        if (dx * dx + dz * dz > vrSq) continue;
+        if (!hasLineOfSight(viewer, sm, SW_MAP_DESK)) continue;
+      }
+      visSummons.push([sm.id, round2(sm.x), round2(sm.z), sm.ref]);
     }
 
     return {
@@ -453,6 +564,14 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         alive: viewer.alive,
         ghost: viewer.ghost,
         carrying: viewer.carrying || null,
+        item: viewer.item || null,
+        nearItemId: nearItem ? nearItem.id : null,
+        nearSwitch,
+        canErase,
+        spd: viewer.speedUntil > now ? 1 : 0,
+        mag: viewer.magnifierUntil > now ? 1 : 0,
+        lo: lightsOut ? 1 : 0,
+        bub: viewer.bubbleRef && viewer.bubbleUntil > now ? viewer.bubbleRef : '',
         holdPct: round2(holdPct),
         morphPct: round2(morphPct),
         canKill,
@@ -469,6 +588,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       e: entities,
       b: bodies,
       d: decals,
+      it: visItems,
+      sm: visSummons,
       fx,
     };
   }
@@ -534,10 +655,11 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
 
   function canToggleDisguise(room, wolf) {
     const sw = ensureSw(room);
+    const now = Date.now();
     for (const other of Object.values(sw.players)) {
       if (other.id === wolf.id || other.left || !other.alive || other.ghost) continue;
       if (other.role === 'wolf') continue;
-      const vr = visionRadiusFor(other);
+      const vr = getPlayerVisionRadius(sw, other, now);
       if (dist2D(other.x, other.z, wolf.x, wolf.z) <= vr && hasLineOfSight(other, wolf, SW_MAP_DESK)) {
         return { ok: false, error: 'Đang có người nhìn thấy bạn! Hãy nấp sau vật cản để lột da.' };
       }
@@ -723,6 +845,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     clearAllTimers(room);
     sw.winner = winner;
     sw.bomb = null;
+    sw.lightsOutEndsAt = 0;
     sw.timerEndsAt = null;
     room.phase = SW_PHASES.GAME_OVER;
     onStateChange(room);
@@ -847,6 +970,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     clearTickInterval(room);
     clearPhaseTimer(room);
     sw.bomb = null;
+    sw.lightsOutEndsAt = 0;
+    sw.summons = [];
 
     const list = Object.values(sw.players);
     const spawns = getSpawnPositions(list.length);
@@ -856,6 +981,10 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       p.drawingSkinUntil = 0;
       p.holdStartedAt = 0;
       p.holdTarget = null;
+      p.bubbleRef = null;
+      p.bubbleUntil = 0;
+      p.magnifierUntil = 0;
+      p.speedUntil = 0;
       p.input.mx = 0;
       p.input.mz = 0;
       p.input.jump = false;
@@ -875,6 +1004,11 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       }
     });
 
+    const reportedBody = bodyPid ? sw.bodies.find((b) => b.pid === bodyPid) : null;
+    const victimPlayer = bodyPid ? sw.players[bodyPid] : null;
+    const crimeSceneRef = reportedBody && reportedBody.decalRef ? reportedBody.decalRef : null;
+    const victimAvatarRef = victimPlayer ? victimPlayer.avatarRef : null;
+
     for (const d of sw.decals) d.public = true;
     sw.bodies = sw.bodies.filter((b) => !b.decalRef && sw.players[b.pid] && sw.players[b.pid].deathDrawUntil > now);
 
@@ -882,6 +1016,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       reason,
       callerId,
       bodyPid,
+      crimeSceneRef,
+      victimAvatarRef,
       messages: [],
       votes: {},
       result: null,
@@ -942,16 +1078,27 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     return startMeeting(room, playerId, 'emergency', null);
   }
 
-  function handleSabotage(room, playerId) {
+  function handleSabotage(room, playerId, payload = {}) {
     const sw = ensureSw(room);
-    if (room.phase !== SW_PHASES.PLAYING) return { ok: false, error: 'Chỉ đặt bom trong pha chơi.' };
+    if (room.phase !== SW_PHASES.PLAYING) return { ok: false, error: 'Chỉ phá hoại trong pha chơi.' };
     const p = sw.players[playerId];
     const now = Date.now();
-    if (!p || p.role !== 'wolf' || !p.alive || p.ghost) return { ok: false, error: 'Chỉ Sói còn sống mới đặt bom được.' };
-    if (!sw.config.bombEnabled) return { ok: false, error: 'Bom hẹn giờ đang tắt ở phòng này.' };
+    if (!p || p.role !== 'wolf' || !p.alive || p.ghost) return { ok: false, error: 'Chỉ Sói còn sống mới phá hoại được.' };
     if (sw.bomb) return { ok: false, error: 'Đang có một quả bom kích hoạt.' };
-    if (now < p.sabotageCooldownUntil) return { ok: false, error: 'Chiêu đặt bom đang hồi.' };
+    if (sw.lightsOutEndsAt > now) return { ok: false, error: 'Đèn bàn đang bị tắt rồi!' };
+    if (now < p.sabotageCooldownUntil) return { ok: false, error: 'Chiêu phá hoại đang hồi.' };
 
+    const kind = payload && payload.kind === 'lights' ? 'lights' : 'bomb';
+    if (kind === 'lights') {
+      sw.lightsOutEndsAt = now + timers.lightsOutMs;
+      sw.pendingFx.push({ type: 'lights_off', x: round2(p.x), z: round2(p.z) });
+      for (const w of Object.values(sw.players)) {
+        if (w.role === 'wolf') w.sabotageCooldownUntil = now + timers.bombCooldownMs;
+      }
+      return { ok: true, kind: 'lights', endsAt: sw.lightsOutEndsAt };
+    }
+
+    if (!sw.config.bombEnabled) return { ok: false, error: 'Bom hẹn giờ đang tắt ở phòng này.' };
     const site = pickRandomBombSpot(SW_MAP_DESK, () => randomInt(1000000) / 1000000);
     sw.bomb = {
       siteId: site.id,
@@ -965,7 +1112,152 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     for (const w of Object.values(sw.players)) {
       if (w.role === 'wolf') w.sabotageCooldownUntil = now + timers.bombCooldownMs;
     }
-    return { ok: true, siteId: site.id, endsAt: sw.bomb.endsAt };
+    return { ok: true, kind: 'bomb', siteId: site.id, endsAt: sw.bomb.endsAt };
+  }
+
+  function handlePickupItem(room, playerId) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) return { ok: false, error: 'Chỉ nhặt vật phẩm trong pha chơi.' };
+    if (!sw.config.itemsEnabled) return { ok: false, error: 'Vật phẩm đang tắt ở phòng này.' };
+    const p = sw.players[playerId];
+    if (!p || !p.alive || p.ghost || p.left) return { ok: false, error: 'Hồn ma không thể nhặt vật phẩm.' };
+    const idx = sw.mapItems.findIndex((it) => dist2D(p.x, p.z, it.x, it.z) <= SW_LIMITS.ITEM_PICKUP_RANGE);
+    if (idx === -1) return { ok: false, error: 'Không có vật phẩm nào ở gần.' };
+    const picked = sw.mapItems.splice(idx, 1)[0];
+    if (p.item) {
+      sw.mapItems.push({
+        id: `it_${crypto.randomBytes(2).toString('hex')}`,
+        spotId: picked.spotId,
+        kind: p.item,
+        x: picked.x,
+        z: picked.z,
+        spawnedAt: Date.now(),
+      });
+    }
+    p.item = picked.kind;
+    sw.pendingFx.push({ type: 'pickup', x: round2(p.x), z: round2(p.z) });
+    return { ok: true, item: p.item };
+  }
+
+  function handleUseItem(room, playerId, payload = {}) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) return { ok: false, error: 'Chỉ dùng vật phẩm trong pha chơi.' };
+    if (!sw.config.itemsEnabled) return { ok: false, error: 'Vật phẩm đang tắt ở phòng này.' };
+    const p = sw.players[playerId];
+    if (!p || !p.alive || p.ghost || p.left) return { ok: false, error: 'Hồn ma không dùng vật phẩm.' };
+    if (!p.item) return { ok: false, error: 'Bạn chưa cầm vật phẩm nào.' };
+    const now = Date.now();
+
+    if (p.item === 'magnifier') {
+      p.magnifierUntil = now + timers.magnifierMs;
+      p.item = null;
+      sw.pendingFx.push({ type: 'buff', x: round2(p.x), z: round2(p.z) });
+      return { ok: true, used: 'magnifier', until: p.magnifierUntil };
+    }
+
+    if (p.item === 'speed') {
+      p.speedUntil = now + timers.speedInkMs;
+      p.item = null;
+      sw.pendingFx.push({ type: 'speed', x: round2(p.x), z: round2(p.z) });
+      return { ok: true, used: 'speed', until: p.speedUntil };
+    }
+
+    if (p.item === 'eraser') {
+      const target = findNearestErasable(sw, p);
+      if (!target) return { ok: false, error: 'Không có vết mực hay hình triệu hồi nào gần đây để tẩy.' };
+      if (target.kind === 'decal') {
+        sw.decals = sw.decals.filter((d) => d.id !== target.id);
+      } else {
+        sw.summons = sw.summons.filter((s) => s.id !== target.id);
+      }
+      p.item = null;
+      sw.pendingFx.push({ type: 'erase', x: round2(target.x), z: round2(target.z) });
+      return { ok: true, used: 'eraser', erased: target.kind };
+    }
+
+    if (p.item === 'summon') {
+      if (!payload || !payload.png) {
+        return { ok: true, openSummon: true };
+      }
+      const validated = validatePng(payload.png, 'summon');
+      if (!validated.ok) return validated;
+      const stored = storeImage(sw, validated);
+      if (!stored.ok) return stored;
+      const sx = round2(p.x + p.face * 0.85);
+      const sz = round2(p.z + 0.15);
+      sw.summons.push({
+        id: `sm_${crypto.randomBytes(2).toString('hex')}`,
+        x: sx,
+        z: sz,
+        ref: stored.ref,
+        expiresAt: now + timers.summonDurationMs,
+      });
+      if (sw.summons.length > SW_LIMITS.MAX_SUMMONS) sw.summons.shift();
+      p.item = null;
+      sw.pendingFx.push({ type: 'summon', x: sx, z: sz });
+      return { ok: true, used: 'summon', ref: stored.ref };
+    }
+
+    return { ok: false, error: 'Vật phẩm không hợp lệ.' };
+  }
+
+  function handleBubble(room, playerId, payload = {}) {
+    const sw = ensureSw(room);
+    if (
+      room.phase !== SW_PHASES.PLAYING &&
+      room.phase !== SW_PHASES.MEETING_DISCUSS &&
+      room.phase !== SW_PHASES.MEETING_VOTE
+    ) {
+      return { ok: false, error: 'Không thể gửi bong bóng vẽ lúc này.' };
+    }
+    const p = sw.players[playerId];
+    if (!p || p.left || p.ghost || !p.alive) return { ok: false, error: 'Người đã loại không thể gửi bong bóng thoại.' };
+    const now = Date.now();
+    if (now < p.bubbleCooldownUntil) return { ok: false, error: 'Chờ một chút trước khi vẽ bong bóng mới.' };
+    if (!payload || !payload.png) return { ok: false, error: 'Hãy vẽ nội dung bong bóng trước khi gửi.' };
+    const validated = validatePng(payload.png, 'chat');
+    if (!validated.ok) return validated;
+    const stored = storeImage(sw, validated);
+    if (!stored.ok) return stored;
+    p.bubbleRef = stored.ref;
+    p.bubbleUntil = now + timers.bubbleMs;
+    p.bubbleCooldownUntil = now + timers.bubbleCooldownMs;
+    if (sw.meeting && (room.phase === SW_PHASES.MEETING_DISCUSS || room.phase === SW_PHASES.MEETING_VOTE)) {
+      sw.meeting.messages.push({
+        id: `m_${crypto.randomBytes(3).toString('hex')}`,
+        senderId: p.id,
+        senderName: p.name,
+        avatarRef: p.avatarRef,
+        isBot: Boolean(p.isBot),
+        ghostOnly: false,
+        kind: 'image',
+        text: '',
+        imageRef: stored.ref,
+        at: now,
+      });
+      if (sw.meeting.messages.length > SW_LIMITS.MAX_MEETING_MESSAGES) sw.meeting.messages.shift();
+    }
+    return { ok: true, ref: stored.ref, skipBroadcast: room.phase === SW_PHASES.PLAYING };
+  }
+
+  function handleSubmitSpin(room, playerId, payload = {}) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) return { ok: false, error: 'Chỉ làm nhiệm vụ trong pha chơi.' };
+    const p = sw.players[playerId];
+    if (!p || !p.alive || p.ghost || p.left) return { ok: false, error: 'Hồn ma không làm nhiệm vụ.' };
+    const taskId = payload && typeof payload.taskId === 'string' ? payload.taskId : '';
+    const task = p.tasks.find((t) => t.id === taskId && t.type === 'spin' && !t.done);
+    if (!task) return { ok: false, error: 'Nhiệm vụ xoay không hợp lệ.' };
+    const st = getStationById(task.stationId);
+    if (!st || dist2D(p.x, p.z, st.x, st.z) > SW_LIMITS.STATION_RANGE + 0.5) {
+      return { ok: false, error: 'Hãy đứng gần trạm nhiệm vụ.' };
+    }
+    const check = validateSpinSubmission(payload.turns, payload.durationMs);
+    if (!check.ok) return check;
+    task.done = true;
+    task.step = 1;
+    if (!task.fake) checkWinCondition(room);
+    return { ok: true, done: true, turns: check.turns };
   }
 
   function handleTaskAction(room, playerId, payload = {}) {
@@ -1002,6 +1294,14 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         return { ok: false, error: 'Hãy lại gần trạm nhiệm vụ hơn.' };
       }
       return { ok: true, openTrace: true, taskId: task.id, templateId: task.templateId };
+    }
+
+    if (task.type === 'spin') {
+      const st = getStationById(task.stationId);
+      if (!st || dist2D(p.x, p.z, st.x, st.z) > SW_LIMITS.STATION_RANGE) {
+        return { ok: false, error: 'Hãy lại gần trạm nhiệm vụ hơn.' };
+      }
+      return { ok: true, openSpin: true, taskId: task.id, spinLabel: task.spinLabel || 'Xoay đĩa than' };
     }
 
     return { ok: false, error: 'Nhiệm vụ giữ E hãy đứng gần trạm và giữ phím E 3 giây.' };
@@ -1050,6 +1350,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       if (!validated.ok) return validated;
       const stored = storeImage(sw, validated);
       if (!stored.ok) return stored;
+      p.bubbleRef = stored.ref;
+      p.bubbleUntil = now + timers.bubbleMs;
       sw.meeting.messages.push({
         id: `m_${crypto.randomBytes(3).toString('hex')}`,
         senderId: p.id,
@@ -1159,6 +1461,23 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       return;
     }
 
+    if (sw.lightsOutEndsAt > 0 && now >= sw.lightsOutEndsAt) {
+      sw.lightsOutEndsAt = 0;
+      sw.pendingFx.push({ type: 'lights_on', x: SW_MAP_DESK.lampSwitch.x, z: SW_MAP_DESK.lampSwitch.z });
+      stateChanged = true;
+    }
+
+    if (sw.summons.length > 0) {
+      const beforeSm = sw.summons.length;
+      sw.summons = sw.summons.filter((s) => s.expiresAt > now);
+      if (sw.summons.length !== beforeSm) stateChanged = true;
+    }
+
+    if (sw.config.itemsEnabled && sw.mapItems.length < SW_LIMITS.MAX_MAP_ITEMS && now >= sw.nextItemSpawnAt) {
+      if (spawnMapItem(sw, now)) stateChanged = true;
+      sw.nextItemSpawnAt = now + timers.itemRespawnMs;
+    }
+
     for (const p of Object.values(sw.players)) {
       if (p.morphUntil > 0 && now >= p.morphUntil) {
         p.morphUntil = 0;
@@ -1194,8 +1513,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       });
       stepBotsActions(room, now, {
         report: (bid) => handleReport(room, bid),
-        sabotage: (wid) => {
-          const r = handleSabotage(room, wid);
+        sabotage: (wid, _t, kind) => {
+          const r = handleSabotage(room, wid, { kind: kind || 'bomb' });
           if (r.ok) stateChanged = true;
         },
         completeBotTask: (_bid, task) => {
@@ -1226,6 +1545,12 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         if (sw.bomb && dist2D(p.x, p.z, sw.bomb.x, sw.bomb.z) <= SW_LIMITS.HOLD_RANGE + 0.4) {
           p.holdStartedAt = now;
           p.holdTarget = { kind: 'bomb' };
+        } else if (
+          sw.lightsOutEndsAt > now && SW_MAP_DESK.lampSwitch &&
+          dist2D(p.x, p.z, SW_MAP_DESK.lampSwitch.x, SW_MAP_DESK.lampSwitch.z) <= SW_LIMITS.HOLD_RANGE + 0.5
+        ) {
+          p.holdStartedAt = now;
+          p.holdTarget = { kind: 'switch' };
         } else {
           const holdTask = p.tasks.find((t) => {
             if (t.done || t.type !== 'hold') return false;
@@ -1239,10 +1564,17 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         }
       }
 
-      if (p.holdStartedAt > 0 && p.holdTarget && now - p.holdStartedAt >= timers.holdDurationMs) {
+      const requiredHold = p.holdTarget && p.holdTarget.kind === 'switch'
+        ? timers.switchHoldMs
+        : timers.holdDurationMs;
+      if (p.holdStartedAt > 0 && p.holdTarget && now - p.holdStartedAt >= requiredHold) {
         if (p.holdTarget.kind === 'bomb' && sw.bomb) {
           sw.bomb = null;
           sw.timerEndsAt = null;
+          stateChanged = true;
+        } else if (p.holdTarget.kind === 'switch' && sw.lightsOutEndsAt > now) {
+          sw.lightsOutEndsAt = 0;
+          sw.pendingFx.push({ type: 'lights_on', x: SW_MAP_DESK.lampSwitch.x, z: SW_MAP_DESK.lampSwitch.z });
           stateChanged = true;
         } else if (p.holdTarget.kind === 'task') {
           const ht = p.tasks.find((t) => t.id === p.holdTarget.taskId);
@@ -1266,7 +1598,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         { mx, mz, jump },
         dt,
         SW_MAP_DESK,
-        { ghost: p.ghost, locked, now },
+        { ghost: p.ghost, locked, now, speed: getPlayerSpeed(p, now) },
       );
       p.x = moved.x;
       p.y = moved.y;
@@ -1311,6 +1643,12 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     clearPhaseTimer(room);
     room.phase = SW_PHASES.PLAYING;
     sw.timerEndsAt = sw.bomb ? sw.bomb.endsAt : null;
+    if (sw.config.itemsEnabled && sw.mapItems.length === 0) {
+      const initNow = Date.now();
+      spawnMapItem(sw, initNow);
+      spawnMapItem(sw, initNow);
+      sw.nextItemSpawnAt = initNow + timers.itemRespawnMs;
+    }
     startPlayingLoop(room);
     onStateChange(room);
   }
@@ -1394,6 +1732,10 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     sw.bodies = [];
     sw.decals = [];
     sw.bomb = null;
+    sw.lightsOutEndsAt = 0;
+    sw.mapItems = [];
+    sw.nextItemSpawnAt = 0;
+    sw.summons = [];
     sw.meeting = null;
     sw.winner = null;
     sw.fxEvents = [];
@@ -1475,6 +1817,10 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     sw.bodies = [];
     sw.decals = [];
     sw.bomb = null;
+    sw.lightsOutEndsAt = 0;
+    sw.mapItems = [];
+    sw.nextItemSpawnAt = 0;
+    sw.summons = [];
     sw.meeting = null;
     sw.winner = null;
     sw.fxEvents = [];
@@ -1642,11 +1988,19 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       case 'sw:emergency':
         return handleEmergency(room, playerId);
       case 'sw:sabotage':
-        return handleSabotage(room, playerId);
+        return handleSabotage(room, playerId, payload);
+      case 'sw:pickupItem':
+        return handlePickupItem(room, playerId);
+      case 'sw:useItem':
+        return handleUseItem(room, playerId, payload);
+      case 'sw:bubble':
+        return handleBubble(room, playerId, payload);
       case 'sw:taskAction':
         return handleTaskAction(room, playerId, payload);
       case 'sw:submitTrace':
         return handleSubmitTrace(room, playerId, payload);
+      case 'sw:submitSpin':
+        return handleSubmitSpin(room, playerId, payload);
       case 'sw:chat':
         return handleChat(room, playerId, payload);
       case 'sw:emote':
@@ -1766,6 +2120,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       ? {
           reason: sw.meeting.reason,
           callerId: sw.meeting.callerId,
+          crimeSceneRef: sw.meeting.crimeSceneRef || null,
+          victimAvatarRef: sw.meeting.victimAvatarRef || null,
           messages: sw.meeting.messages.filter((m) => !m.ghostOnly || viewerIsGhost),
           votedIds: Object.keys(sw.meeting.votes || {}),
           myVote: sw.meeting.votes ? sw.meeting.votes[viewerPlayerId] || null : null,
@@ -1777,6 +2133,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
             alive: p.alive && !p.left && !p.ghost,
             isBot: p.isBot,
             isSelf: p.id === viewerPlayerId,
+            bubbleRef: p.bubbleRef && p.bubbleUntil > now ? p.bubbleRef : null,
+            bubbleUntil: p.bubbleUntil || 0,
           })),
         }
       : null;
@@ -1802,6 +2160,9 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         publicDecals,
         taskProgress: taskProg,
         bomb: sw.bomb ? { siteId: sw.bomb.siteId, label: sw.bomb.label, x: sw.bomb.x, z: sw.bomb.z, endsAt: sw.bomb.endsAt } : null,
+        lightsOutEndsAt: sw.lightsOutEndsAt > now ? sw.lightsOutEndsAt : 0,
+        mapItems: sw.mapItems.map((it) => ({ id: it.id, kind: it.kind, x: it.x, z: it.z })),
+        summons: sw.summons.filter((s) => s.expiresAt > now).map((s) => ({ id: s.id, x: s.x, z: s.z, ref: s.ref })),
         canReport,
         canEmergency,
         meeting: meetingOut,
@@ -1825,6 +2186,9 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
               emergencyLeft: me.emergencyLeft,
               tasks: Array.isArray(me.tasks) ? me.tasks.map((t) => ({ ...t })) : [],
               carrying: me.carrying,
+              item: me.item || null,
+              magnifierUntil: me.magnifierUntil > now ? me.magnifierUntil : 0,
+              speedUntil: me.speedUntil > now ? me.speedUntil : 0,
               deathDrawUntil: me.deathDrawUntil || 0,
               drawDone: me.drawDone,
               alive: me.alive,

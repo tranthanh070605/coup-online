@@ -23,6 +23,7 @@ const TASK_LABELS = {
   fetch: (a, b) => `Nhặt ở ${a.label} → nộp tại ${b.label}`,
   hold: (a) => `Giữ E 3s tại ${a.label}`,
   trace: (a, tpl) => `${tpl.name} tại ${a.label}`,
+  spin: (a) => `${a.spinLabel || 'Xoay đĩa'} tại ${a.label}`,
 };
 
 /**
@@ -35,6 +36,7 @@ function assignTasksToPlayers(sw, count = 4) {
   const fetchDst = stations.filter((s) => s.group === 'fetch_dst');
   const holdSt = stations.filter((s) => s.group === 'hold');
   const traceSt = stations.filter((s) => s.group === 'trace');
+  const spinSt = stations.filter((s) => s.group === 'spin');
 
   const taskCount = Math.max(1, Math.min(6, Math.floor(count) || 4));
 
@@ -42,11 +44,12 @@ function assignTasksToPlayers(sw, count = 4) {
     const usedStations = new Set();
     const list = [];
 
-    const typesPool = ['fetch', 'hold', 'trace'];
+    const typesPool = ['fetch', 'hold', 'trace', 'spin'];
     const srcPool = shuffle(fetchSrc);
     const dstPool = shuffle(fetchDst);
     const holdPool = shuffle(holdSt);
     const tracePool = shuffle(traceSt);
+    const spinPool = shuffle(spinSt);
     const tplPool = shuffle(TRACE_TEMPLATES);
 
     for (let i = 0; i < taskCount; i += 1) {
@@ -62,6 +65,7 @@ function assignTasksToPlayers(sw, count = 4) {
             type: 'fetch',
             stationId: src.id,
             dropStationId: dst.id,
+            carryKind: src.carryKind || 'button',
             label: TASK_LABELS.fetch(src, dst),
             step: 0, // 0 = pickup, 1 = deliver
             done: false,
@@ -81,6 +85,23 @@ function assignTasksToPlayers(sw, count = 4) {
             stationId: st.id,
             templateId: tpl.id,
             label: TASK_LABELS.trace(st, tpl),
+            step: 0,
+            done: false,
+            fake: p.role === 'wolf',
+          });
+          continue;
+        }
+      }
+      if (type === 'spin') {
+        const st = spinPool.find((s) => !usedStations.has(s.id)) || spinPool[0];
+        if (st) {
+          usedStations.add(st.id);
+          list.push({
+            id: `t_${i}_${crypto.randomBytes(2).toString('hex')}`,
+            type: 'spin',
+            stationId: st.id,
+            spinLabel: st.spinLabel || 'Xoay đĩa than',
+            label: TASK_LABELS.spin(st),
             step: 0,
             done: false,
             fake: p.role === 'wolf',
@@ -152,9 +173,22 @@ function validateTraceSubmission(templateId, points, durationMs) {
   return { ok: true, coverage: cov };
 }
 
+function validateSpinSubmission(turns, durationMs) {
+  const t = Number(turns) || 0;
+  const dur = Number(durationMs) || 0;
+  if (dur < SW_LIMITS.SPIN_MIN_DURATION_MS) {
+    return { ok: false, error: 'Bạn xoay quá nhanh! Hãy xoay đều tay.' };
+  }
+  if (t < SW_LIMITS.SPIN_MIN_TURNS) {
+    return { ok: false, error: `Cần xoay đủ ${SW_LIMITS.SPIN_MIN_TURNS} vòng.` };
+  }
+  return { ok: true, turns: t };
+}
+
 module.exports = {
   assignTasksToPlayers,
   getStationById,
   computeTaskProgress,
   validateTraceSubmission,
+  validateSpinSubmission,
 };

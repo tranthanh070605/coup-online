@@ -332,15 +332,15 @@ test('Phase 2: snapshot culls by radius/LOS, hides playerIds, bots patrol safely
   }
   assert.equal(anyMoved, true, 'Bots should patrol and move after 30 ticks');
 
-  // Snapshot vision culling + zero playerId leaks
-  room.sw.players.p1.x = -10.5;
-  room.sw.players.p1.z = -2.0;
-  room.sw.players.bot_1.x = -10.5;
-  room.sw.players.bot_1.z = -8.5; // blocked by comb
-  room.sw.players.bot_2.x = 15.0;
-  room.sw.players.bot_2.z = 8.0; // outside radius
-  room.sw.players.bot_3.x = -9.0;
-  room.sw.players.bot_3.z = -2.0; // visible
+  // Snapshot vision culling + zero playerId leaks (comb is at x=-7.0, z=-10.5, d=1.4)
+  room.sw.players.p1.x = -7.0;
+  room.sw.players.p1.z = -7.2;
+  room.sw.players.bot_1.x = -7.0;
+  room.sw.players.bot_1.z = -13.0; // blocked by comb
+  room.sw.players.bot_2.x = 18.0;
+  room.sw.players.bot_2.z = 11.0; // outside radius
+  room.sw.players.bot_3.x = -5.5;
+  room.sw.players.bot_3.z = -7.2; // visible
 
   const snap = eng.buildSnapshot(room, 'p1', t0 + 2500);
   const json = JSON.stringify(snap);
@@ -416,9 +416,9 @@ test('Phase 3: roles, server-validated kill, disguise skin eid rotation, sanitiz
   w1.killCooldownUntil = 0;
   g1.x = 3.0; g1.z = 0;
   assert.equal(game.handleEvent(room, w1.id, 'sw:kill', {}).ok, false, 'Out of range kill must fail');
-  // Occluded by comb
-  w1.x = -10.5; w1.z = -4.2;
-  g1.x = -10.5; g1.z = -6.8;
+  // Occluded by comb (-7.0, -10.5, d=1.4)
+  w1.x = -7.0; w1.z = -9.0;
+  g1.x = -7.0; g1.z = -12.0;
   assert.equal(game.handleEvent(room, w1.id, 'sw:kill', {}).ok, false, 'Occluded kill must fail');
   // Cannot kill fellow wolf
   w1.x = 0; w1.z = 0;
@@ -443,8 +443,8 @@ test('Phase 3: roles, server-validated kill, disguise skin eid rotation, sanitiz
   assert.equal(game.handleEvent(room, w1.id, 'sw:toggleDisguise', {}).ok, false);
 
   // Hide wolf behind comb, toggle succeeds & rotates eid
-  w1.x = -10.5; w1.z = -8.6;
-  g1.x = -10.5; g1.z = -2.0;
+  w1.x = -7.0; w1.z = -13.0;
+  g1.x = -7.0; g1.z = -6.8;
   const oldEid = room.sw.eidOf[w1.id];
   const tog = game.handleEvent(room, w1.id, 'sw:toggleDisguise', {});
   assert.equal(tog.ok, true);
@@ -453,7 +453,7 @@ test('Phase 3: roles, server-validated kill, disguise skin eid rotation, sanitiz
   assert.notEqual(room.sw.eidOf[w1.id], oldEid, 'Morph completion MUST rotate eid');
 
   // Move g2 next to disguised wolf and verify snapshot shows skinRef without playerId
-  g2.x = -9.5; g2.z = -8.6;
+  g2.x = -6.0; g2.z = -13.0;
   const snap = eng.buildSnapshot(room, g2.id, Date.now() + 250);
   const wRow = snap.e.find((row) => row[0] === room.sw.eidOf[w1.id]);
   assert.ok(wRow);
@@ -784,4 +784,107 @@ test('Phase 6: fuzz 200 malformed payloads, 10-player snapshot < 1.5KB, and 50 r
     assert.equal(r.phase, SW_PHASES.GAME_OVER, `Game ${g} (count=${count}) soft-locked in phase ${r.phase}`);
     game.destroyRoom(r);
   }
+});
+
+test('Desk v2 features: lights-out sabotage, 4 items, bubbles, spin task & crimeSceneRef', () => {
+  const { createScribbleWolfEngine } = require('../game/scribbleWolf/engine');
+  const eng = createScribbleWolfEngine(() => {}, {
+    drawMs: 500, roleRevealMs: 100, tickMs: 100000,
+    lightsOutMs: 5000, switchHoldMs: 120, bombCooldownInitMs: 0, bombCooldownMs: 0,
+    bubbleCooldownMs: 500, bubbleMs: 4000,
+  });
+  const room = makeRoom(4);
+  eng.initRoom(room);
+  assert.equal(eng.updateConfig(room, 'p1', { itemsEnabled: true, showNames: false }).ok, true);
+  assert.equal(eng.sanitizeLobbyConfig(room).showNames, false);
+  eng.startGame(room, 'p1');
+  for (let i = 1; i <= 4; i += 1) {
+    eng.handleEvent(room, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 200 + i) });
+  }
+  eng.enterPlayingPhase(room);
+
+  const wolf = Object.values(room.sw.players).find((p) => p.role === 'wolf');
+  const goods = Object.values(room.sw.players).filter((p) => p.role === 'good');
+  const g0 = goods[0];
+  const g1 = goods[1];
+
+  // 1) Initial 2 map items spawned
+  assert.ok(room.sw.mapItems.length >= 2, 'Should spawn initial map items on desk');
+
+  // 2) Lights-out sabotage shrinks Good vision but NOT Wolf vision; switch restores
+  wolf.sabotageCooldownUntil = 0;
+  assert.equal(eng.handleEvent(room, wolf.id, 'sw:sabotage', { kind: 'lights' }).ok, true);
+  assert.ok(room.sw.lightsOutEndsAt > Date.now());
+  // Cannot place bomb while lights are out
+  assert.equal(eng.handleEvent(room, wolf.id, 'sw:sabotage', { kind: 'bomb' }).ok, false);
+
+  g0.x = 0; g0.z = 0;
+  g1.x = 5.0; g1.z = 0; // beyond LIGHTS_VISION_GOOD (3.4) but inside normal (7.0)
+  wolf.x = 0; wolf.z = 0;
+  const gSnap = eng.buildSnapshot(room, g0.id, Date.now());
+  assert.equal(gSnap.me.lo, 1);
+  assert.equal(gSnap.e.some((row) => row[0] === room.sw.eidOf[g1.id]), false, 'Good should not see far player during lights out');
+  const wSnap = eng.buildSnapshot(room, wolf.id, Date.now());
+  assert.equal(wSnap.e.some((row) => row[0] === room.sw.eidOf[g1.id]), true, 'Wolf keeps full vision during lights out');
+
+  // Good holds E at lampSwitch to restore lights
+  g0.x = SW_MAP_DESK.lampSwitch.x; g0.z = SW_MAP_DESK.lampSwitch.z;
+  g0.input.interact = true; g0.input.mx = 0; g0.input.mz = 0; g0.lastInputAt = Date.now();
+  const tNow = Date.now();
+  eng.stepSimulation(room, 0.05, tNow);
+  eng.stepSimulation(room, 0.05, tNow + 150);
+  assert.equal(room.sw.lightsOutEndsAt, 0, 'Holding switch restores lights');
+
+  // 3) Items: pickup & use magnifier, speed, summon & eraser
+  room.sw.mapItems = [{ id: 'it_m', spotId: 'it_nw', kind: 'magnifier', x: g0.x, z: g0.z, spawnedAt: tNow }];
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:pickupItem', {}).ok, true);
+  assert.equal(g0.item, 'magnifier');
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:useItem', {}).ok, true);
+  assert.ok(g0.magnifierUntil > Date.now());
+
+  g0.item = 'speed';
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:useItem', {}).ok, true);
+  assert.ok(g0.speedUntil > Date.now());
+
+  g0.item = 'summon';
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:useItem', {}).openSummon, true);
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:useItem', { png: makeSyntheticPng(256, 256, 512) }).ok, true);
+  assert.equal(room.sw.summons.length, 1);
+
+  g0.item = 'eraser';
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:useItem', {}).ok, true);
+  assert.equal(room.sw.summons.length, 0, 'Eraser should wipe nearby summon');
+
+  // 4) In-world handwriting bubble + cooldown + appears in snapshot slot 9
+  const bubRes = eng.handleEvent(room, g1.id, 'sw:bubble', { png: makeSyntheticPng(256, 96, 300) });
+  assert.equal(bubRes.ok, true);
+  assert.equal(bubRes.skipBroadcast, true);
+  assert.equal(eng.handleEvent(room, g1.id, 'sw:bubble', { png: makeSyntheticPng(256, 96, 301) }).ok, false, 'Bubble cooldown enforced');
+  g0.x = g1.x + 1.0; g0.z = g1.z;
+  const bSnap = eng.buildSnapshot(room, g0.id, Date.now());
+  const g1Row = bSnap.e.find((row) => row[0] === room.sw.eidOf[g1.id]);
+  assert.ok(g1Row && g1Row[8] === bubRes.ref, 'Bubble ref must travel in snapshot slot 9');
+
+  // 5) Spin task (sw:submitSpin)
+  const spinTask = g0.tasks.find((t) => t.type === 'spin');
+  assert.ok(spinTask, 'Player should get a spin task in 4-task pool');
+  const stSpin = SW_MAP_DESK.stations.find((s) => s.id === spinTask.stationId);
+  g0.x = stSpin.x; g0.z = stSpin.z;
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:taskAction', { taskId: spinTask.id }).openSpin, true);
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:submitSpin', { taskId: spinTask.id, turns: 1, durationMs: 2500 }).ok, false);
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:submitSpin', { taskId: spinTask.id, turns: 3.1, durationMs: 2500 }).ok, true);
+  assert.equal(spinTask.done, true);
+
+  // 6) Reporting body with decal sets meeting.crimeSceneRef
+  wolf.killCooldownUntil = 0; wolf.x = g1.x; wolf.z = g1.z;
+  assert.equal(eng.handleEvent(room, wolf.id, 'sw:kill', {}).ok, true);
+  const body = room.sw.bodies[0];
+  body.decalRef = 'd:2';
+  body.reportableAt = Date.now() - 10;
+  g0.x = body.x; g0.z = body.z;
+  assert.equal(eng.handleEvent(room, g0.id, 'sw:report', {}).ok, true);
+  const ms = eng.sanitizeStateForPlayer(room, g0.id);
+  assert.equal(ms.sw.meeting.crimeSceneRef, 'd:2');
+
+  eng.destroyRoom(room);
 });

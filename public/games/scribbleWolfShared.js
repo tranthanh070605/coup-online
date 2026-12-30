@@ -57,6 +57,24 @@
     BOMB_COOLDOWN_INIT_SEC: 20,
     BOMB_COOLDOWN_AFTER_MEETING_SEC: 20,
     BOMB_COOLDOWN_SEC: 45,
+    LIGHTS_OUT_SEC: 25,
+    LIGHTS_VISION_GOOD: 3.4,
+    SWITCH_HOLD_MS: 1500,
+    ITEM_RESPAWN_MS: 20000,
+    MAX_MAP_ITEMS: 3,
+    ITEM_PICKUP_RANGE: 1.6,
+    ERASE_RANGE: 2.6,
+    MAX_SUMMONS: 4,
+    SUMMON_DURATION_MS: 30000,
+    SUMMON_MAX_BYTES: 24 * 1024,
+    MAGNIFIER_MS: 12000,
+    MAGNIFIER_BONUS: 1.45,
+    SPEED_INK_MS: 5500,
+    SPEED_INK_MULT: 1.35,
+    BUBBLE_MS: 5500,
+    BUBBLE_COOLDOWN_MS: 2500,
+    SPIN_MIN_TURNS: 3,
+    SPIN_MIN_DURATION_MS: 1600,
     EMOTE_COOLDOWN_MS: 2000,
     VISION_RADIUS_GOOD: 7.0,
     VISION_RADIUS_WOLF: 8.4,
@@ -129,6 +147,13 @@
     'Ai đứng gần cái đĩa hồi nãy?',
   ]);
 
+  const SW_ITEMS = Object.freeze({
+    summon: Object.freeze({ id: 'summon', icon: '✏️', name: 'Triệu hồi vẽ', short: 'Vẽ', color: '#f59e0b' }),
+    eraser: Object.freeze({ id: 'eraser', icon: '🧽', name: 'Cục tẩy', short: 'Tẩy', color: '#ec4899' }),
+    magnifier: Object.freeze({ id: 'magnifier', icon: '🔍', name: 'Kính lúp', short: 'Lúp', color: '#06b6d4' }),
+    speed: Object.freeze({ id: 'speed', icon: '⚡', name: 'Mực tăng tốc', short: 'Tốc', color: '#22c55e' }),
+  });
+
   const DEFAULT_CONFIG = Object.freeze({
     drawSeconds: 90,
     wolfCount: 'auto',
@@ -138,6 +163,8 @@
     confirmEjects: false,
     tasksPerPlayer: 4,
     bombEnabled: true,
+    itemsEnabled: true,
+    showNames: false,
     chatMode: 'handwriting',
     practiceRole: 'wolf',
   });
@@ -202,6 +229,38 @@
         return pts;
       })(),
     },
+    {
+      id: 'crown',
+      name: 'Vẽ vương miện',
+      points: [
+        [0.14, 0.72], [0.16, 0.54], [0.18, 0.34], [0.28, 0.48], [0.36, 0.58],
+        [0.43, 0.38], [0.5, 0.2], [0.57, 0.38], [0.64, 0.58], [0.72, 0.48],
+        [0.82, 0.34], [0.84, 0.54], [0.86, 0.72], [0.72, 0.74], [0.58, 0.74],
+        [0.44, 0.74], [0.3, 0.74], [0.18, 0.74],
+      ],
+    },
+    {
+      id: 'paw',
+      name: 'Vẽ dấu chân sói',
+      points: [
+        [0.5, 0.78], [0.38, 0.74], [0.34, 0.62], [0.42, 0.52], [0.5, 0.5],
+        [0.58, 0.52], [0.66, 0.62], [0.62, 0.74],
+        [0.24, 0.44], [0.22, 0.36], [0.28, 0.32],
+        [0.4, 0.34], [0.4, 0.24], [0.46, 0.22],
+        [0.56, 0.22], [0.62, 0.26],
+        [0.72, 0.34], [0.78, 0.4], [0.76, 0.46],
+      ],
+    },
+    {
+      id: 'key',
+      name: 'Vẽ chìa khóa',
+      points: [
+        [0.22, 0.5], [0.24, 0.38], [0.32, 0.34], [0.4, 0.38], [0.42, 0.5],
+        [0.38, 0.62], [0.3, 0.66], [0.24, 0.6],
+        [0.44, 0.5], [0.54, 0.5], [0.64, 0.5], [0.74, 0.5], [0.84, 0.5],
+        [0.84, 0.6], [0.84, 0.68], [0.74, 0.5], [0.74, 0.64], [0.68, 0.64],
+      ],
+    },
   ]);
 
   function scoreTraceCoverage(templatePoints, submittedPoints, tolerance) {
@@ -232,58 +291,88 @@
     return covered / templatePoints.length;
   }
 
-  // Desk miniature map: 40m x 26m centered at (0,0) -> x in [-20,20], z in [-13,13]
+  // Desk miniature map v2: 48m x 32m centered at (0,0) -> x in [-24,24], z in [-16,16]
   const SW_MAP_DESK = Object.freeze({
     id: 'desk',
     name: 'Bàn học',
-    width: 40,
-    depth: 26,
-    halfW: 20,
-    halfD: 13,
-    plateZone: Object.freeze({ x: 0, z: 0, r: 2.8 }),
-    spawnRing: Object.freeze({ x: 0, z: 0, r: 2.2 }),
+    width: 48,
+    depth: 32,
+    halfW: 24,
+    halfD: 16,
+    plateZone: Object.freeze({ x: 0, z: 0, r: 3.1 }),
+    spawnRing: Object.freeze({ x: 0, z: 0, r: 2.35 }),
+    lampSwitch: Object.freeze({ id: 'lamp_switch', label: 'Công tắc Đèn Bàn', x: 17.4, z: 11.6 }),
+    zones: Object.freeze([
+      Object.freeze({ id: 'z_plate', name: 'Đĩa Sứ', x: 0, z: 0, w: 10, d: 8, color: 'rgba(254, 249, 195, 0.55)' }),
+      Object.freeze({ id: 'z_nw', name: 'Góc Sổ Tay', x: -16.5, z: -8.5, w: 13, d: 13, color: 'rgba(219, 234, 254, 0.4)' }),
+      Object.freeze({ id: 'z_ne', name: 'Kệ Đĩa Than', x: 15.5, z: -8.5, w: 15, d: 13, color: 'rgba(243, 232, 255, 0.4)' }),
+      Object.freeze({ id: 'z_w', name: 'Văn Phòng Phẩm', x: -16.5, z: 7.5, w: 13, d: 15, color: 'rgba(220, 252, 231, 0.38)' }),
+      Object.freeze({ id: 'z_se', name: 'Pháo Đài Hộp Diêm', x: 15.5, z: 7.5, w: 15, d: 15, color: 'rgba(254, 226, 226, 0.38)' }),
+      Object.freeze({ id: 'z_s', name: 'Hộp Sữa & Lược', x: -0.5, z: 11.0, w: 14, d: 8.5, color: 'rgba(254, 243, 199, 0.38)' }),
+    ]),
     blockers: Object.freeze([
-      // High blockers (h >= 1.0: block both movement & LOS)
-      Object.freeze({ id: 'comb', kind: 'comb', type: 'box', x: -10.5, z: -5.5, w: 7.2, d: 1.4, h: 2.3, rot: 0 }),
-      Object.freeze({ id: 'matchbox', kind: 'matchbox', type: 'box', x: 9.8, z: -6.2, w: 5.2, d: 3.0, h: 2.2, rot: 0 }),
-      Object.freeze({ id: 'notebooks', kind: 'notebooks', type: 'box', x: -11.5, z: 5.8, w: 5.6, d: 4.0, h: 2.6, rot: 0 }),
-      Object.freeze({ id: 'vinyl', kind: 'vinyl', type: 'box', x: 11.2, z: 5.4, w: 1.5, d: 6.4, h: 4.2, rot: 0 }),
-      Object.freeze({ id: 'pencup', kind: 'pencup', type: 'circle', x: 0, z: -8.6, r: 1.75, h: 3.6 }),
-      Object.freeze({ id: 'tape_roll', kind: 'tape', type: 'circle', x: -15.6, z: 0.4, r: 1.55, h: 1.8 }),
-      Object.freeze({ id: 'stapler', kind: 'stapler', type: 'box', x: 15.6, z: -0.6, w: 2.2, d: 4.8, h: 1.6, rot: 0 }),
-      Object.freeze({ id: 'milk_box', kind: 'milkbox', type: 'box', x: 0.6, z: 8.8, w: 4.4, d: 2.2, h: 2.8, rot: 0 }),
-      // Low obstacles (h < 0.6: block walking, CAN jump over with Space, do NOT block LOS)
-      Object.freeze({ id: 'eraser', kind: 'eraser', type: 'box', x: -5.0, z: 0.4, w: 1.6, d: 2.8, h: 0.42, rot: 0 }),
-      Object.freeze({ id: 'pencil_h', kind: 'pencil', type: 'box', x: 5.4, z: 1.2, w: 4.2, d: 0.55, h: 0.34, rot: 0 }),
-      Object.freeze({ id: 'ruler_flat', kind: 'ruler', type: 'box', x: 4.8, z: -3.2, w: 4.6, d: 0.9, h: 0.28, rot: 0 }),
-      Object.freeze({ id: 'crayon', kind: 'crayon', type: 'box', x: -5.4, z: 4.8, w: 3.2, d: 0.55, h: 0.32, rot: 0 }),
+      // 13 High blockers (h >= 1.0: block both movement & LOS)
+      Object.freeze({ id: 'comb', kind: 'comb', type: 'box', x: -7.0, z: -10.5, w: 7.6, d: 1.4, h: 2.4, rot: 0 }),
+      Object.freeze({ id: 'pencup', kind: 'pencup', type: 'circle', x: 2.2, z: -10.8, r: 1.85, h: 3.8 }),
+      Object.freeze({ id: 'notebooks_nw', kind: 'notebooks', type: 'box', x: -16.8, z: -8.2, w: 6.0, d: 4.2, h: 2.8, rot: 0 }),
+      Object.freeze({ id: 'book_divider_w', kind: 'bookwall', type: 'box', x: -11.2, z: -2.2, w: 1.8, d: 5.8, h: 2.5, rot: 0 }),
+      Object.freeze({ id: 'tape_roll', kind: 'tape', type: 'circle', x: -18.5, z: 1.6, r: 1.65, h: 1.9 }),
+      Object.freeze({ id: 'notebooks_sw', kind: 'notebooks', type: 'box', x: -13.5, z: 9.2, w: 5.8, d: 3.8, h: 2.6, rot: 0 }),
+      Object.freeze({ id: 'milk_box', kind: 'milkbox', type: 'box', x: -0.8, z: 10.6, w: 4.8, d: 2.3, h: 3.0, rot: 0 }),
+      Object.freeze({ id: 'vinyl_turntable', kind: 'turntable', type: 'box', x: 15.8, z: -8.6, w: 5.8, d: 5.4, h: 2.1, rot: 0 }),
+      Object.freeze({ id: 'vinyl', kind: 'vinyl', type: 'box', x: 9.8, z: -3.2, w: 1.5, d: 6.0, h: 4.2, rot: 0 }),
+      Object.freeze({ id: 'matchbox', kind: 'matchbox', type: 'box', x: 14.8, z: 6.8, w: 5.6, d: 3.2, h: 2.3, rot: 0 }),
+      Object.freeze({ id: 'stapler', kind: 'stapler', type: 'box', x: 19.2, z: 0.4, w: 2.2, d: 4.8, h: 1.7, rot: 0 }),
+      Object.freeze({ id: 'desk_lamp', kind: 'desklamp', type: 'circle', x: 20.2, z: 11.6, r: 1.7, h: 5.5 }),
+      Object.freeze({ id: 'ink_bottle', kind: 'inkbottle', type: 'circle', x: -19.6, z: 11.4, r: 1.45, h: 2.6 }),
+      // 6 Low obstacles / jump bridges (h < 0.6: block walking, CAN jump onto & over, do NOT block LOS)
+      Object.freeze({ id: 'eraser', kind: 'eraser', type: 'box', x: -6.2, z: 0.6, w: 1.8, d: 3.0, h: 0.42, rot: 0 }),
+      Object.freeze({ id: 'ruler_bridge_w', kind: 'ruler', type: 'box', x: -6.4, z: 5.4, w: 5.2, d: 1.0, h: 0.32, rot: 0 }),
+      Object.freeze({ id: 'pencil_h', kind: 'pencil', type: 'box', x: 5.8, z: 2.6, w: 4.6, d: 0.65, h: 0.34, rot: 0 }),
+      Object.freeze({ id: 'ruler_flat', kind: 'ruler', type: 'box', x: 4.8, z: -5.4, w: 4.8, d: 1.0, h: 0.28, rot: 0 }),
+      Object.freeze({ id: 'crayon', kind: 'crayon', type: 'box', x: 6.2, z: 8.8, w: 3.6, d: 0.65, h: 0.34, rot: 0 }),
+      Object.freeze({ id: 'eraser_nw', kind: 'eraser', type: 'box', x: -14.8, z: -2.4, w: 2.2, d: 1.4, h: 0.40, rot: 0 }),
     ]),
-    // Hiding spots with no LOS from plate center (0,0)
+    // 10 Hiding spots occluded from plate center (0,0)
     hidingSpots: Object.freeze([
-      Object.freeze({ id: 'behind_comb', x: -10.5, z: -8.6 }),
-      Object.freeze({ id: 'behind_matchbox', x: 12.2, z: -9.8 }),
-      Object.freeze({ id: 'behind_notebooks', x: -14.2, z: 9.6 }),
-      Object.freeze({ id: 'behind_vinyl', x: 14.5, z: 6.2 }),
-      Object.freeze({ id: 'behind_pencup', x: 0, z: -11.4 }),
-      Object.freeze({ id: 'behind_milkbox', x: 0.6, z: 11.4 }),
-      Object.freeze({ id: 'behind_tape', x: -18.2, z: 0.4 }),
-      Object.freeze({ id: 'behind_stapler', x: 18.2, z: -0.6 }),
+      Object.freeze({ id: 'behind_comb', x: -7.0, z: -13.0 }),
+      Object.freeze({ id: 'behind_pencup', x: 2.6, z: -13.8 }),
+      Object.freeze({ id: 'behind_notebooks_nw', x: -21.2, z: -10.5 }),
+      Object.freeze({ id: 'behind_book_w', x: -14.5, z: -4.6 }),
+      Object.freeze({ id: 'behind_turntable', x: 20.6, z: -11.2 }),
+      Object.freeze({ id: 'behind_vinyl', x: 13.2, z: -3.2 }),
+      Object.freeze({ id: 'behind_stapler', x: 21.8, z: 0.4 }),
+      Object.freeze({ id: 'behind_matchbox', x: 19.6, z: 8.2 }),
+      Object.freeze({ id: 'behind_milkbox', x: -0.8, z: 13.6 }),
+      Object.freeze({ id: 'behind_notebooks_sw', x: -16.2, z: 12.6 }),
     ]),
+    // 12 Task stations covering fetch, hold, trace & spin
     stations: Object.freeze([
-      Object.freeze({ id: 'st_button', label: 'Khay cúc áo', x: -14.6, z: -9.4, group: 'fetch_src' }),
-      Object.freeze({ id: 'st_matches', label: 'Hộp diêm', x: 6.4, z: -9.2, group: 'fetch_dst' }),
-      Object.freeze({ id: 'st_comb', label: 'Đuôi lược', x: -6.0, z: -5.4, group: 'hold' }),
-      Object.freeze({ id: 'st_vinyl', label: 'Bàn đĩa than', x: 13.8, z: 5.8, group: 'hold' }),
-      Object.freeze({ id: 'st_notes', label: 'Bìa sổ tay', x: -11.2, z: 9.5, group: 'trace' }),
-      Object.freeze({ id: 'st_cup', label: 'Chân cốc bút', x: -3.2, z: -9.0, group: 'trace' }),
-      Object.freeze({ id: 'st_box', label: 'Cạnh hộp sữa', x: 4.2, z: 9.0, group: 'fetch_src' }),
-      Object.freeze({ id: 'st_stapler', label: 'Đầu dập ghim', x: 15.2, z: -4.2, group: 'fetch_dst' }),
-      Object.freeze({ id: 'st_corner_sw', label: 'Góc bút màu', x: -16.2, z: 6.8, group: 'hold' }),
-      Object.freeze({ id: 'st_corner_se', label: 'Góc giấy nhớ', x: 16.4, z: 9.6, group: 'trace' }),
+      Object.freeze({ id: 'st_button', label: 'Khay cúc áo', x: -20.8, z: -12.2, group: 'fetch_src', carryKind: 'button' }),
+      Object.freeze({ id: 'st_matches', label: 'Hộp diêm', x: 14.8, z: 10.2, group: 'fetch_dst' }),
+      Object.freeze({ id: 'st_comb', label: 'Sau cái lược', x: -7.0, z: -13.2, group: 'hold' }),
+      Object.freeze({ id: 'st_vinyl', label: 'Máy đĩa than', x: 15.8, z: -4.2, group: 'spin', spinLabel: 'Xoay đĩa than' }),
+      Object.freeze({ id: 'st_notes', label: 'Góc sổ tay', x: -16.8, z: -12.2, group: 'trace' }),
+      Object.freeze({ id: 'st_cup', label: 'Chân cốc bút', x: 2.2, z: -13.8, group: 'trace' }),
+      Object.freeze({ id: 'st_box', label: 'Cạnh hộp sữa', x: -0.8, z: 13.4, group: 'fetch_src', carryKind: 'clip' }),
+      Object.freeze({ id: 'st_stapler', label: 'Đầu dập ghim', x: 16.4, z: 0.4, group: 'fetch_dst' }),
+      Object.freeze({ id: 'st_corner_sw', label: 'Lọ mực xanh', x: -16.6, z: 12.2, group: 'hold' }),
+      Object.freeze({ id: 'st_corner_se', label: 'Góc giấy nhớ', x: 9.8, z: 12.4, group: 'trace' }),
+      Object.freeze({ id: 'st_sharpener', label: 'Bàn gọt bút chì', x: -19.8, z: 5.4, group: 'spin', spinLabel: 'Gọt bút chì' }),
+      Object.freeze({ id: 'st_sketchpad', label: 'Trang giấy phác', x: -8.2, z: -6.8, group: 'hold' }),
+    ]),
+    // 6 Item spawn spots
+    itemSpots: Object.freeze([
+      Object.freeze({ id: 'it_nw', x: -12.6, z: -12.6 }),
+      Object.freeze({ id: 'it_ne', x: 10.8, z: -12.2 }),
+      Object.freeze({ id: 'it_e', x: 14.2, z: 2.2 }),
+      Object.freeze({ id: 'it_se', x: 10.6, z: 10.6 }),
+      Object.freeze({ id: 'it_sw', x: -9.2, z: 11.4 }),
+      Object.freeze({ id: 'it_w', x: -15.2, z: 4.6 }),
     ]),
     bombSites: Object.freeze([
-      Object.freeze({ id: 'bomb_north', label: 'Cốc bút phía Bắc', x: 3.4, z: -9.6 }),
-      Object.freeze({ id: 'bomb_south', label: 'Hộp sữa phía Nam', x: -3.8, z: 9.2 }),
+      Object.freeze({ id: 'bomb_north', label: 'khu Bắc (gần Cốc bút)', x: 6.2, z: -11.2 }),
+      Object.freeze({ id: 'bomb_south', label: 'khu Nam (gần Hộp sữa)', x: -6.2, z: 11.2 }),
     ]),
   });
 
@@ -719,17 +808,24 @@
 
   const PROP_LABELS = Object.freeze({
     comb: 'Cái lược',
-    matchbox: 'Hộp diêm',
-    notebooks: 'Chồng sổ tay',
-    vinyl: 'Đĩa than',
     pencup: 'Cốc bút',
+    notebooks_nw: 'Chồng sổ tay',
+    book_divider_w: 'Vách sách',
     tape_roll: 'Cuộn băng dính',
-    stapler: 'Dập ghim',
+    notebooks_sw: 'Sổ tay góc Nam',
     milk_box: 'Hộp sữa',
+    vinyl_turntable: 'Máy đĩa than',
+    vinyl: 'Đĩa than',
+    matchbox: 'Hộp diêm',
+    stapler: 'Dập ghim',
+    desk_lamp: 'Đèn bàn',
+    ink_bottle: 'Lọ mực xanh',
     eraser: 'Cục tẩy',
+    ruler_bridge_w: 'Cầu thước kẻ',
     pencil_h: 'Bút chì',
     ruler_flat: 'Thước kẻ',
     crayon: 'Bút sáp',
+    eraser_nw: 'Tẩy nhỏ',
   });
 
   function describeBombZone(x, z, map) {
@@ -809,6 +905,7 @@
     EMOTES,
     BOT_NAMES,
     BOT_CHAT_LINES,
+    SW_ITEMS,
     DEFAULT_CONFIG,
     TRACE_TEMPLATES,
     SW_MAP_DESK,

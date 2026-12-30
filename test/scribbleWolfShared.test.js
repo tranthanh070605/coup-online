@@ -138,16 +138,19 @@ test('resolveMove prevents tunneling through blockers over 1000 random steps and
 });
 
 test('light jump clears low obstacles (h < 0.6), can stand on them & drop off, but cannot jump tall blockers', () => {
-  // Eraser is low box at (-5.0, 0.4), w=1.6, d=2.8, h=0.42
-  let pos = { x: -3.6, y: 0, vy: 0, z: 0.4, face: -1, jumpCooldownUntil: 0 };
+  const eraser = Shared.SW_MAP_DESK.blockers.find((b) => b.id === 'eraser');
+  const comb = Shared.SW_MAP_DESK.blockers.find((b) => b.id === 'comb');
+  assert.ok(eraser && comb);
+
+  // Start just right of eraser and jump onto center
+  let pos = { x: eraser.x + eraser.w * 0.5 + 0.6, y: 0, vy: 0, z: eraser.z, face: -1, jumpCooldownUntil: 0 };
   let landedOnTop = false;
   let now = 0;
   for (let i = 0; i < 20; i += 1) {
     now += 40;
-    // Jump onto eraser then stop horizontal move once over center (-5.0)
-    const mx = pos.x > -4.95 ? -1 : 0;
+    const mx = pos.x > eraser.x + 0.05 ? -1 : 0;
     pos = Shared.resolveMove(pos, { mx, mz: 0, jump: i === 0 }, 0.04, Shared.SW_MAP_DESK, { now });
-    if (Math.abs(pos.y - 0.42) < 0.01 && !pos.jumping) {
+    if (Math.abs(pos.y - eraser.h) < 0.01 && !pos.jumping) {
       landedOnTop = true;
     }
   }
@@ -166,36 +169,43 @@ test('light jump clears low obstacles (h < 0.6), can stand on them & drop off, b
     'Landing must never leave player stuck inside a blocker',
   );
 
-  // High comb blocker at (-10.5, -5.5), h=2.3 cannot be jumped onto or over
-  let hp = { x: -10.5, y: 0, vy: 0, z: -4.2, face: 1, jumpCooldownUntil: 0 };
+  // High comb blocker cannot be jumped onto or over
+  let hp = { x: comb.x, y: 0, vy: 0, z: comb.z + comb.d * 0.5 + 0.6, face: 1, jumpCooldownUntil: 0 };
   for (let i = 0; i < 20; i += 1) {
     hp = Shared.resolveMove(hp, { mx: 0, mz: -1, jump: i === 0 }, 0.04, Shared.SW_MAP_DESK, { now: i * 40 });
   }
-  assert.ok(hp.z >= -4.8 + Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, 'Player must not jump over tall comb blocker');
+  assert.ok(hp.z >= comb.z + comb.d * 0.5 + Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, 'Player must not jump over tall comb blocker');
 });
 
 test('hasLineOfSight respects tall blockers and ignores low obstacles', () => {
-  // Comb sits between (-10.5, -2.0) and (-10.5, -8.5)
-  assert.equal(Shared.hasLineOfSight({ x: -10.5, z: -2.0 }, { x: -10.5, z: -8.5 }, Shared.SW_MAP_DESK), false);
-  // Low eraser at (-5.0, 0.4) must NOT block LOS
-  assert.equal(Shared.hasLineOfSight({ x: -2.5, z: 0.4 }, { x: -7.5, z: 0.4 }, Shared.SW_MAP_DESK), true);
+  const comb = Shared.SW_MAP_DESK.blockers.find((b) => b.id === 'comb');
+  const eraser = Shared.SW_MAP_DESK.blockers.find((b) => b.id === 'eraser');
+  const pencup = Shared.SW_MAP_DESK.blockers.find((b) => b.id === 'pencup');
+  // Comb blocks LOS across it
+  assert.equal(Shared.hasLineOfSight({ x: comb.x, z: comb.z + 3.0 }, { x: comb.x, z: comb.z - 2.5 }, Shared.SW_MAP_DESK), false);
+  // Low eraser must NOT block LOS
+  assert.equal(Shared.hasLineOfSight({ x: eraser.x + 2.5, z: eraser.z }, { x: eraser.x - 2.5, z: eraser.z }, Shared.SW_MAP_DESK), true);
   // Open path around plate center
   assert.equal(Shared.hasLineOfSight({ x: 0, z: 0 }, { x: 0, z: -4.0 }, Shared.SW_MAP_DESK), true);
-  // Pen cup circle at (0, -8.6, r=1.75, h=3.6) blocks LOS
-  assert.equal(Shared.hasLineOfSight({ x: 0, z: -4.0 }, { x: 0, z: -11.5 }, Shared.SW_MAP_DESK), false);
+  // Pen cup circle blocks LOS
+  assert.equal(Shared.hasLineOfSight({ x: pencup.x, z: pencup.z + 4.0 }, { x: pencup.x, z: pencup.z - 3.2 }, Shared.SW_MAP_DESK), false);
 });
 
-test('Phase 5: desk map BFS connectivity (0.5m grid), clear spawns/stations & >= 6 hiding spots', () => {
+test('Phase 5: desk map v2 BFS connectivity (0.5m grid), clear spawns/stations/items/lampSwitch & >= 8 hiding spots', () => {
   const map = Shared.SW_MAP_DESK;
   const r = Shared.SW_LIMITS.PLAYER_RADIUS;
 
-  // All spawns, stations, bombSites must be outside blockers
+  // All spawns, stations, itemSpots, lampSwitch, bombSites must be outside blockers
   for (const sp of Shared.getSpawnPositions(10, map)) {
     assert.equal(Shared.isPointInsideAnyBlocker(sp.x, sp.z, r, map), false, `Spawn inside blocker: ${sp.x},${sp.z}`);
   }
   for (const st of map.stations) {
     assert.equal(Shared.isPointInsideAnyBlocker(st.x, st.z, r, map), false, `Station ${st.id} inside blocker`);
   }
+  for (const it of map.itemSpots) {
+    assert.equal(Shared.isPointInsideAnyBlocker(it.x, it.z, r, map), false, `ItemSpot ${it.id} inside blocker`);
+  }
+  assert.equal(Shared.isPointInsideAnyBlocker(map.lampSwitch.x, map.lampSwitch.z, r, map), false, 'lampSwitch inside blocker');
   for (const bs of map.bombSites) {
     assert.equal(Shared.isPointInsideAnyBlocker(bs.x, bs.z, r, map), false, `BombSite ${bs.id} inside blocker`);
   }
@@ -245,6 +255,10 @@ test('Phase 5: desk map BFS connectivity (0.5m grid), clear spawns/stations & >=
   for (const st of map.stations) {
     assert.equal(isReachable(st), true, `Station ${st.id} unreachable from plate`);
   }
+  for (const it of map.itemSpots) {
+    assert.equal(isReachable(it), true, `ItemSpot ${it.id} unreachable from plate`);
+  }
+  assert.equal(isReachable(map.lampSwitch), true, 'lampSwitch unreachable from plate');
   for (const bs of map.bombSites) {
     assert.equal(isReachable(bs), true, `BombSite ${bs.id} unreachable from plate`);
   }
@@ -252,9 +266,9 @@ test('Phase 5: desk map BFS connectivity (0.5m grid), clear spawns/stations & >=
     assert.equal(isReachable(sp), true, `Spawn ${sp.x},${sp.z} unreachable from plate`);
   }
 
-  // At least 6 hiding spots have NO line of sight from plateZone center (0,0)
+  // At least 8 hiding spots have NO line of sight from plateZone center (0,0)
   const hidden = map.hidingSpots.filter((h) => !Shared.hasLineOfSight({ x: 0, z: 0 }, h, map));
-  assert.ok(hidden.length >= 6, `Expected >= 6 hiding spots occluded from plate, got ${hidden.length}`);
+  assert.ok(hidden.length >= 8, `Expected >= 8 hiding spots occluded from plate, got ${hidden.length}`);
 });
 
 test('pickRandomBombSpot places bombs across all quadrants, outside all props & reachable by BFS', () => {
