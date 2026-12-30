@@ -11,7 +11,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 - **Chống treo test (bắt buộc):** Khi chạy test kiểm tra mà phát hiện test bị treo hoặc chạy vô hạn thời gian (hết timeout, timer/socket chưa dọn, vòng lặp vô hạn), **tuyệt đối không chờ mãi bên trong** — dừng ngay tiến trình test và **thông báo ngay cho người dùng** (nêu rõ file/tên test) hoặc **xóa bỏ test bị treo đó** để không chặn quy trình.
 
 ## 2. Hạ tầng dùng chung & Thêm game mới
-- `server.js`: Static (`public/`), `GET /health`, Socket.IO (`cors: '*'`), tự bind `engine.getRegisteredEvents()` + `game:event` (`{ event, payload }`).
+- `server.js`: Static (`public/`), `GET /health`, Socket.IO (`cors: '*'`), tự bind `engine.getRegisteredEvents()` + `game:event` (`{ event, payload }`, bỏ qua broadcast nếu kết quả có `skipBroadcast: true`).
 - `game/baseGame.js`, `game/registry.js`, `game/roomManager.js`, `game/serverGuard.js`, `game/fxQueue.js`: `BaseGame`, `createGameRegistry`, phòng tối đa `ROOM_MAX_PLAYERS = 12`, ủy quyền qua `registry.get(room.gameType)`.
 - `game/firstPlayerChallenge.js` + `public/games/firstPlayerUi.js`: Đấu trí chọn số `0–9` (8 câu, ưu tiên bấm nhanh) cho Coup (120s), Secret Hitler (15s), Love Letter, Mèo Nổ & King of Tokyo (90s).
 - `public/games/roundTable.js`, `tableFx.js`, `tableBase.css`: Bàn tròn & `BaseTableFX`.
@@ -22,7 +22,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 2. **Frontend:** Tạo `public/games/<game>.js` gọi `window.GameRegistry.register({ id, name, icon, minPlayers, maxPlayers, viewId, lobbyContainerId, renderLobby, getStartStatus, renderGame, updateTimers, getNoteRoles })` (`ctx.emitGameEvent(event, payload)`).
 3. **HTML:** Thêm view/config container và `<script src="/games/<game>.js"></script>` vào `public/index.html`.
 
-## 3. 13 Board Games (Đọc theo nhu cầu)
+## 3. 15 Board Games (Đọc theo nhu cầu)
 > Chỉ đọc `docs/games/<game>.md` tương ứng khi cần sửa, debug hoặc tra cứu logic/event/gotchas.
 
 | Game | Sĩ số | Code (`game/` & `public/games/`) | Test | Tài liệu |
@@ -41,6 +41,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 | Pigeon Agents 3D (`pigeon-agents`) | 2–10 | `games/pigeonAgents.js`, `pigeonAgents/`, `pigeonAgents*.{js,css}` | `pigeonAgents.test.js` | [pigeon-agents.md](docs/games/pigeon-agents.md) |
 | Đoán Con Vật (`animal-guess`) | 2–12 | `games/animalGuess.js`, `animalGuess/`, `animalGuess*.{js,css}` | `animalGuess.test.js` | [animal-guess.md](docs/games/animal-guess.md) |
 | We Gotta Go 3D (`we-gotta-go`) | 1–8 | `games/weGottaGo.js`, `weGottaGo/`, `weGottaGo*.{js,css}` | `weGottaGo.test.js`, `weGottaGoMapGen.test.js` | [we-gotta-go.md](docs/games/we-gotta-go.md) |
+| Sói Vẽ Bậy (`scribble-wolf`) | 1–10 | `games/scribbleWolf.js`, `scribbleWolf/`, `scribbleWolf*.{js,css}` | `scribbleWolf.test.js`, `scribbleWolfShared.test.js` | [scribble-wolf.md](docs/games/scribble-wolf.md) |
 
 ## 4. Socket.IO chung (`server.js` ↔ `public/client.js`)
 - **Client → Server** (ack `{ ok, error? }`): `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).

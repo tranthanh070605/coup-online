@@ -317,10 +317,12 @@ test('Phase 2: snapshot culls by radius/LOS, hides playerIds, bots patrol safely
     if (!p.isBot) continue;
     if (Math.hypot(p.x - botStart[id].x, p.z - botStart[id].z) > 0.2) anyMoved = true;
     const Shared = require('../public/games/scribbleWolfShared.js');
+    // Check bot never overlaps any blocker taller than its current jump height
+    const minH = p.y > 0.05 ? p.y + 0.03 : 0;
     assert.equal(
-      Shared.isPointInsideAnyBlocker(p.x, p.z, Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, Shared.SW_MAP_DESK),
+      Shared.isPointInsideAnyBlocker(p.x, p.z, Shared.SW_LIMITS.PLAYER_RADIUS - 0.02, Shared.SW_MAP_DESK, minH),
       false,
-      `Bot ${id} inside blocker`,
+      `Bot ${id} inside blocker at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}, y=${p.y.toFixed(2)})`,
     );
   }
   assert.equal(anyMoved, true, 'Bots should patrol and move after 30 ticks');
@@ -649,4 +651,119 @@ test('Phase 4: tasks, trace scoring, bomb sabotage/defuse, meetings, handwritten
   assert.equal(pr.phase, SW_PHASES.LOBBY);
   assert.equal(Object.keys(pr.sw.players).some((k) => k.startsWith('bot_')), false);
   game.destroyRoom(pr);
+});
+
+test('Phase 6: fuzz 200 malformed payloads, 10-player snapshot < 1.5KB, and 50 random games end at GAME_OVER', () => {
+  const game = new ScribbleWolfGame(() => {}, {
+    tickMs: 60000,
+    drawMs: 60000,
+    roleRevealMs: 60000,
+    discussMs: 60000,
+    voteMs: 60000,
+    meetingResultMs: 60000,
+    bombCooldownInitMs: 0,
+    bombDurationMs: 500,
+    botDecalDelayMs: 50,
+  });
+  const eng = game.getEngine();
+
+  // 1) Fuzz 200 random malformed payloads across all sw:* events & realtime input
+  const fuzzRoom = makeRoom(4);
+  game.initRoom(fuzzRoom);
+  game.startGame(fuzzRoom, 'p1');
+  for (let i = 1; i <= 4; i += 1) {
+    game.handleEvent(fuzzRoom, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 160 + i) });
+  }
+  eng.enterPlayingPhase(fuzzRoom);
+
+  const events = [
+    'sw:submitDrawing', 'sw:keepAvatar', 'sw:fetchImages', 'sw:startSkinDraw',
+    'sw:cancelSkinDraw', 'sw:toggleDisguise', 'sw:kill', 'sw:report',
+    'sw:emergency', 'sw:sabotage', 'sw:taskAction', 'sw:submitTrace',
+    'sw:chat', 'sw:emote', 'sw:vote', 'sw:hostHideImage', 'sw:endPractice', 'sw:unknown',
+  ];
+  const badValues = [
+    null, undefined, 0, -1, NaN, Infinity, '', 'x'.repeat(100), {}, [], [1, 2],
+    { kind: 'avatar', png: 'bad' }, { refs: Array(20).fill('i:000000000000') },
+    { points: 'not-array', durationMs: -50 }, { text: 12345 }, { target: null },
+  ];
+  for (let i = 0; i < 200; i += 1) {
+    const ev = events[i % events.length];
+    const pid = i % 5 === 0 ? 'ghost_id' : `p${(i % 4) + 1}`;
+    const payload = badValues[i % badValues.length];
+    assert.doesNotThrow(() => game.handleEvent(fuzzRoom, pid, ev, payload));
+    assert.doesNotThrow(() => game.handleRealtimeInput(fuzzRoom, pid, payload));
+  }
+  game.destroyRoom(fuzzRoom);
+
+  // 2) 10-player snapshot size < 1536 bytes even when all 9 others stand visible
+  const bigRoom = makeRoom(10);
+  game.initRoom(bigRoom);
+  game.startGame(bigRoom, 'p1');
+  for (let i = 1; i <= 10; i += 1) {
+    game.handleEvent(bigRoom, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 170 + i) });
+  }
+  eng.enterPlayingPhase(bigRoom);
+  for (let i = 1; i <= 10; i += 1) {
+    bigRoom.sw.players[`p${i}`].x = (i % 5) * 0.6;
+    bigRoom.sw.players[`p${i}`].z = Math.floor(i / 5) * 0.6;
+  }
+  const snap10 = eng.buildSnapshot(bigRoom, 'p1', Date.now());
+  const bytes = JSON.stringify(snap10).length;
+  assert.ok(bytes < 1536, `10-player snapshot too large: ${bytes} bytes`);
+  game.destroyRoom(bigRoom);
+
+  // 3) 50 randomized games (mix of 1-player practiceMode and 4-10 player rooms) all reach GAME_OVER with zero soft-locks
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let g = 0; g < 50; g += 1) {
+    const count = g % 5 === 0 ? 1 : 4 + Math.floor(rand() * 7);
+    const r = makeRoom(count);
+    game.initRoom(r);
+    if (count === 1) {
+      game.updateConfig(r, 'p1', { practiceRole: g % 2 === 0 ? 'wolf' : 'good' });
+    }
+    assert.equal(game.startGame(r, 'p1').ok, true);
+    for (let i = 1; i <= count; i += 1) {
+      game.handleEvent(r, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 190 + i) });
+    }
+    eng.enterPlayingPhase(r);
+
+    let now = Date.now();
+    let steps = 0;
+    while (r.phase !== SW_PHASES.GAME_OVER && steps < 120) {
+      steps += 1;
+      now += 100;
+      const aliveWolves = Object.values(r.sw.players).filter((p) => p.role === 'wolf' && p.alive && !p.ghost);
+      const aliveGoods = Object.values(r.sw.players).filter((p) => p.role === 'good' && p.alive && !p.ghost);
+      if (r.phase === SW_PHASES.PLAYING) {
+        if (rand() < 0.4 && aliveWolves.length > 0 && aliveGoods.length > 0) {
+          const w = aliveWolves[0];
+          const v = aliveGoods[0];
+          w.killCooldownUntil = 0;
+          w.x = 0; w.z = 0; v.x = 0.8; v.z = 0;
+          game.handleEvent(r, w.id, 'sw:kill', {});
+          if (v.deathDrawUntil) v.deathDrawUntil = now - 1;
+        } else if (aliveGoods.length > 0 && rand() < 0.35) {
+          const g0 = aliveGoods[0];
+          const undone = g0.tasks.find((t) => !t.done);
+          if (undone) undone.done = true;
+        } else if (aliveWolves.length > 0 && rand() < 0.25 && !r.sw.bomb) {
+          aliveWolves[0].sabotageCooldownUntil = 0;
+          game.handleEvent(r, aliveWolves[0].id, 'sw:sabotage', {});
+          if (r.sw.bomb) now = r.sw.bomb.endsAt + 10;
+        }
+        eng.stepSimulation(r, 0.067, now);
+      } else {
+        eng.startMeetingVote(r);
+        eng.finalizeMeetingVotes(r);
+        eng.resumePlayingAfterMeeting(r);
+      }
+    }
+    assert.equal(r.phase, SW_PHASES.GAME_OVER, `Game ${g} (count=${count}) soft-locked in phase ${r.phase}`);
+    game.destroyRoom(r);
+  }
 });
