@@ -1020,6 +1020,7 @@
   window.ScribbleWolf3D = {
     mount,
     unmount,
+    handleResize: resizeRenderer,
     isMounted: () => Boolean(renderer),
     onRealtimeFrame,
     triggerShake: (amt = 0.6) => { shakeIntensity = Math.max(shakeIntensity, amt); },

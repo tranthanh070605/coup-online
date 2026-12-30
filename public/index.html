@@ -1832,6 +1832,7 @@
       <div class="sw-topbar-right">
         <button type="button" id="sw-btn-mute" class="sw-pill-btn" title="Bật/tắt âm thanh">🔊</button>
         <button type="button" id="sw-btn-mosaic-all" class="sw-pill-btn">🔲 Mosaic</button>
+        <button type="button" id="sw-btn-fullscreen" class="sw-pill-btn" title="Toàn màn hình / xoay ngang">⛶</button>
         <button type="button" id="sw-btn-end-practice" class="sw-pill-btn sw-danger hidden">🚪 Kết thúc luyện tập</button>
       </div>
     </div>
@@ -1857,10 +1858,13 @@
     </div>
 
     <div id="sw-playing-hud" class="sw-playing-hud hidden">
-      <div class="sw-task-panel">
-        <div class="sw-task-bar-wrap">
-          <div id="sw-task-bar-fill" class="sw-task-bar-fill" style="width:0%"></div>
-          <span id="sw-task-bar-label" class="sw-task-bar-label">Nhiệm vụ: 0%</span>
+      <div id="sw-task-panel" class="sw-task-panel">
+        <div class="sw-task-head">
+          <div class="sw-task-bar-wrap">
+            <div id="sw-task-bar-fill" class="sw-task-bar-fill" style="width:0%"></div>
+            <span id="sw-task-bar-label" class="sw-task-bar-label">Nhiệm vụ: 0%</span>
+          </div>
+          <button type="button" id="sw-task-toggle" class="sw-task-toggle" title="Thu gọn/mở nhiệm vụ">▾</button>
         </div>
         <ul id="sw-task-list" class="sw-task-list"></ul>
       </div>
@@ -1872,6 +1876,21 @@
         <div class="sw-hold-track"><div id="sw-hold-fill" class="sw-hold-fill"></div></div>
       </div>
 
+      <!-- Bottom-Left: Always-visible MOBA Virtual Joystick + Jump -->
+      <div id="sw-move-cluster" class="sw-move-cluster">
+        <div id="sw-joystick" class="sw-joystick" aria-label="Cần điều khiển di chuyển">
+          <span class="sw-joy-dir up">▲</span>
+          <span class="sw-joy-dir down">▼</span>
+          <span class="sw-joy-dir left">◄</span>
+          <span class="sw-joy-dir right">►</span>
+          <div id="sw-joystick-knob" class="sw-joystick-knob"></div>
+        </div>
+        <div id="sw-move-actions" class="sw-move-actions">
+          <button type="button" id="sw-act-jump" class="sw-mini-circle-btn" title="Nhảy (Space)">⬆</button>
+        </div>
+      </div>
+
+      <!-- Bottom-Center: Emote Bar (clear of left joystick) -->
       <div class="sw-emote-strip">
         <button type="button" class="sw-mini-btn" data-sw-emote="wave" title="Chào">👋</button>
         <button type="button" class="sw-mini-btn" data-sw-emote="sus" title="Khả nghi">🧐</button>
@@ -1880,25 +1899,58 @@
         <button type="button" class="sw-mini-btn" data-sw-emote="laugh" title="Cười">😂</button>
       </div>
 
-      <div class="sw-action-bar">
-        <button type="button" id="sw-act-jump" class="sw-act-btn sw-mobile-only">⬆️ Nhảy</button>
-        <button type="button" id="sw-act-hold" class="sw-act-btn sw-mobile-only">⚡ Giữ E</button>
-        <button type="button" id="sw-act-task" class="sw-act-btn hidden">🛠️ Làm nhiệm vụ</button>
-        <button type="button" id="sw-act-report" class="sw-act-btn sw-act-report" disabled>📣 Báo cáo</button>
-        <button type="button" id="sw-act-emergency" class="sw-act-btn" disabled>🔔 Họp khẩn</button>
+      <!-- Bottom-Right: Always-visible MOBA Radial Skill Cluster -->
+      <div id="sw-skill-cluster" class="sw-skill-cluster">
+        <button type="button" id="sw-act-hold" class="sw-skill-btn sw-skill-main sw-btn-use" title="Dùng / Giữ E (E)">
+          <span class="sw-ico">⚡</span>
+          <small>Dùng</small>
+          <span class="sw-skill-cd"></span>
+        </button>
+        <button type="button" id="sw-act-task" class="sw-skill-btn sw-skill-arc sw-arc-task hidden" title="Làm nhiệm vụ">
+          <span class="sw-ico">🛠️</span>
+          <small>Làm</small>
+        </button>
+        <button type="button" id="sw-act-report" class="sw-skill-btn sw-skill-arc sw-arc-report sw-act-report" disabled title="Báo cáo xác">
+          <span class="sw-ico">📣</span>
+          <small>Báo</small>
+        </button>
+        <button type="button" id="sw-act-emergency" class="sw-skill-btn sw-skill-arc sw-arc-emergency" disabled title="Họp khẩn cấp">
+          <span class="sw-ico">🔔</span>
+          <small>Họp</small>
+        </button>
         <span id="sw-wolf-actions" class="sw-wolf-actions hidden">
-          <button type="button" id="sw-act-kill" class="sw-act-btn sw-act-kill">🔪 Chém</button>
-          <button type="button" id="sw-act-skin-open" class="sw-act-btn">🖍️ Vẽ da</button>
-          <button type="button" id="sw-act-disguise" class="sw-act-btn">🎭 Lột da</button>
-          <button type="button" id="sw-act-sabotage" class="sw-act-btn sw-act-sab">💣 Đặt bom</button>
+          <button type="button" id="sw-act-kill" class="sw-skill-btn sw-skill-main sw-act-kill" title="Chém">
+            <span class="sw-ico">🔪</span>
+            <small>Chém</small>
+            <span class="sw-skill-cd"></span>
+          </button>
+          <button type="button" id="sw-act-disguise" class="sw-skill-btn sw-skill-arc sw-arc-disguise" title="Lột / mặc da giả">
+            <span class="sw-ico">🎭</span>
+            <small>Lột</small>
+          </button>
+          <button type="button" id="sw-act-skin-open" class="sw-skill-btn sw-skill-arc sw-arc-skin" title="Vẽ da giả">
+            <span class="sw-ico">🖍️</span>
+            <small>Vẽ da</small>
+            <span class="sw-skill-cd"></span>
+          </button>
+          <button type="button" id="sw-act-sabotage" class="sw-skill-btn sw-skill-arc sw-arc-sab sw-act-sab" title="Đặt bom hẹn giờ">
+            <span class="sw-ico">💣</span>
+            <small>Bom</small>
+            <span class="sw-skill-cd"></span>
+          </button>
         </span>
       </div>
-      <div id="sw-joystick" class="sw-joystick sw-mobile-only" aria-label="Di chuyển">
-        <div id="sw-joystick-knob" class="sw-joystick-knob"></div>
-      </div>
     </div>
-    <div id="sw-rotate-hint" class="sw-rotate-hint hidden">
-      <div>📱 Hãy xoay ngang điện thoại để chơi Sói Vẽ Bậy mượt hơn!</div>
+
+    <!-- Mobile Portrait Rotate Prompt (like Pigeon Agents) -->
+    <div id="sw-rotate-overlay" class="sw-rotate-overlay hidden">
+      <div class="sw-rotate-card">
+        <div class="sw-rotate-ico">📱↻</div>
+        <h3>Xoay ngang điện thoại</h3>
+        <p>Sói Vẽ Bậy chơi mượt, dễ vẽ và rộng góc nhìn nhất ở màn hình ngang.</p>
+        <button type="button" id="sw-btn-enter-landscape" class="btn btn-primary btn-block">⛶ Chuyển sang màn hình ngang</button>
+        <button type="button" id="sw-btn-dismiss-rotate" class="btn btn-secondary btn-xs">Tiếp tục màn hình dọc</button>
+      </div>
     </div>
 
     <div id="sw-trace-overlay" class="sw-overlay hidden">

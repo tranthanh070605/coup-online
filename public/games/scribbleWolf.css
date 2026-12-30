@@ -4,7 +4,11 @@
   position: relative;
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   background: radial-gradient(circle at 50% 35%, #f5ebd6 0%, #d8c39e 70%, #b59a6e 100%);
   color: #1b1b1f;
   font-family: system-ui, -apple-system, sans-serif;
@@ -750,65 +754,458 @@
   font-size: 0.86rem;
 }
 
-/* Mobile controls */
-.sw-mobile-only {
+.sw-task-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sw-task-head .sw-task-bar-wrap {
+  flex: 1;
+}
+
+.sw-task-toggle {
+  width: 24px;
+  height: 22px;
+  border: 2px solid #1b1b1f;
+  border-radius: 7px;
+  background: #fde68a;
+  color: #1b1b1f;
+  font-size: 0.72rem;
+  font-weight: 900;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sw-task-panel.is-collapsed .sw-task-list {
   display: none;
 }
 
-@media (hover: none) and (pointer: coarse), (max-width: 900px) {
-  .sw-mobile-only {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .sw-emote-strip {
-    bottom: 138px;
-  }
-  .sw-drawpad-canvas-wrap {
-    width: min(260px, 68vw);
-  }
+/* Bottom-Left: Always-visible MOBA Joystick + Jump */
+.sw-move-cluster {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 18;
+  pointer-events: none;
+  touch-action: none;
 }
 
 .sw-joystick {
-  position: fixed;
-  left: 20px;
-  bottom: 22px;
-  width: 108px;
-  height: 108px;
+  position: relative;
+  width: 118px;
+  height: 118px;
   border-radius: 50%;
   background: rgba(255, 250, 238, 0.45);
   border: 3px solid #1b1b1f;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
   pointer-events: auto;
   touch-action: none;
-  z-index: 16;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
 }
 
+.sw-joy-dir {
+  position: absolute;
+  font-size: 10px;
+  color: rgba(27, 27, 31, 0.52);
+  pointer-events: none;
+}
+.sw-joy-dir.up { top: 6px; left: 50%; transform: translateX(-50%); }
+.sw-joy-dir.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.sw-joy-dir.left { left: 7px; top: 50%; transform: translateY(-50%); }
+.sw-joy-dir.right { right: 7px; top: 50%; transform: translateY(-50%); }
+
 .sw-joystick-knob {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  background: #fde047;
-  border: 2.5px solid #1b1b1f;
-  box-shadow: 1px 2px 0 #1b1b1f;
+  background: radial-gradient(circle at 35% 30%, #fef08a, #f59e0b);
+  border: 3px solid #1b1b1f;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
   transform: translate(0, 0);
   pointer-events: none;
 }
 
-.sw-rotate-hint {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(27, 27, 31, 0.92);
-  color: #fef3c7;
+.sw-move-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sw-mini-circle-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 3px solid #1b1b1f;
+  background: rgba(255, 250, 238, 0.92);
+  color: #1b1b1f;
+  font-size: 20px;
+  font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
-  text-align: center;
-  padding: 24px;
-  font-weight: 800;
-  font-size: 1.15rem;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 2px 3px 0 #1b1b1f;
 }
 
-.sw-rotate-hint.hidden {
+.sw-mini-circle-btn:active {
+  transform: scale(0.92);
+  background: #fde047;
+}
+
+/* Bottom-Center: Emote Bar (never overlaps joystick) */
+.sw-emote-strip {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  pointer-events: auto;
+  z-index: 17;
+}
+
+/* Bottom-Right: Always-visible MOBA Radial Skill Cluster */
+.sw-skill-cluster {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 212px;
+  height: 196px;
+  z-index: 18;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.sw-wolf-actions {
+  display: contents;
+}
+
+.sw-wolf-actions.hidden {
   display: none !important;
+}
+
+.sw-skill-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid #1b1b1f;
+  background: rgba(255, 250, 238, 0.94);
+  color: #1b1b1f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-weight: 900;
+  line-height: 1.05;
+  cursor: pointer;
+  box-shadow: 2px 4px 0 #1b1b1f, 0 6px 14px rgba(0, 0, 0, 0.28);
+  pointer-events: auto;
+  touch-action: none;
+  overflow: hidden;
+  padding: 2px;
+  transition: transform 0.08s ease;
+}
+
+.sw-skill-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.sw-skill-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.sw-skill-btn .sw-ico {
+  font-size: 20px;
+}
+
+.sw-skill-btn small {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.sw-skill-main {
+  width: 82px;
+  height: 82px;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(145deg, #fde047, #f59e0b);
+}
+
+.sw-skill-main .sw-ico {
+  font-size: 26px;
+}
+
+.sw-skill-arc {
+  width: 58px;
+  height: 58px;
+}
+
+.sw-skill-cd {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(27, 27, 31, 0.78);
+  color: #fde047;
+  font-size: 14px;
+  font-weight: 900;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.sw-skill-btn.on-cd .sw-skill-cd {
+  display: flex;
+}
+
+/* Good-role arc placement around main Use/E button */
+.sw-arc-report { right: 94px; bottom: 8px; background: #fef3c7; }
+.sw-arc-emergency { right: 86px; bottom: 76px; background: #e0f2fe; }
+.sw-arc-task { right: 12px; bottom: 96px; background: #bbf7d0; }
+
+/* Wolf-role layout: Kill becomes main, Use shrinks cleanly to left arc */
+.sw-skill-cluster.sw-is-wolf .sw-btn-use {
+  width: 56px;
+  height: 56px;
+  right: 148px;
+  bottom: 2px;
+  background: #fde68a;
+}
+.sw-skill-cluster.sw-is-wolf .sw-btn-use .sw-ico {
+  font-size: 19px;
+}
+.sw-skill-cluster.sw-is-wolf .sw-act-kill {
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(145deg, #ef4444, #b91c1c);
+  color: #fff;
+}
+.sw-skill-cluster.sw-is-wolf .sw-act-kill.is-ready {
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.85), 2px 4px 0 #1b1b1f;
+  animation: swBtnPulse 0.6s infinite alternate;
+}
+.sw-skill-cluster.sw-is-wolf .sw-arc-disguise { right: 92px; bottom: 8px; background: #ede9fe; }
+.sw-skill-cluster.sw-is-wolf .sw-arc-skin { right: 82px; bottom: 74px; background: #fce7f3; }
+.sw-skill-cluster.sw-is-wolf .sw-arc-sab { right: 14px; bottom: 94px; background: #fed7aa; }
+.sw-skill-cluster.sw-is-wolf .sw-arc-report { right: 146px; bottom: 68px; }
+.sw-skill-cluster.sw-is-wolf .sw-arc-emergency { right: 138px; bottom: 132px; }
+.sw-skill-cluster.sw-is-wolf .sw-arc-task { right: 72px; bottom: 138px; }
+
+.sw-skill-btn.sw-act-report.is-ready {
+  background: #f59e0b;
+  color: #1b1b1f;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.8), 2px 4px 0 #1b1b1f;
+  animation: swBtnPulse 0.65s infinite alternate;
+}
+
+@keyframes swBtnPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+/* Mobile Portrait Rotate Overlay (like Pigeon Agents) */
+.sw-rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(27, 27, 31, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.sw-rotate-overlay.hidden {
+  display: none !important;
+}
+
+.sw-rotate-card {
+  width: min(340px, 92vw);
+  background: #fffdf7;
+  color: #1b1b1f;
+  border: 3px solid #1b1b1f;
+  border-radius: 18px;
+  box-shadow: 5px 6px 0 #1b1b1f;
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sw-rotate-ico {
+  font-size: 40px;
+}
+
+.sw-rotate-card h3 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.sw-rotate-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #4b5563;
+}
+
+/* Mobile & Landscape tightening */
+@media (max-width: 900px), (max-height: 500px) {
+  .sw-topbar {
+    top: 6px;
+    left: 8px;
+    right: 8px;
+    gap: 5px;
+  }
+  .sw-pill, .sw-pill-btn {
+    font-size: 0.72rem;
+    padding: 4px 8px;
+    border-width: 2px;
+  }
+  .sw-task-panel {
+    top: 42px;
+    left: 8px;
+    width: min(210px, 44vw);
+    padding: 5px 6px;
+  }
+  .sw-task-list {
+    font-size: 0.68rem;
+  }
+  .sw-move-cluster {
+    left: 10px;
+    bottom: 10px;
+    gap: 8px;
+  }
+  .sw-joystick {
+    width: 100px;
+    height: 100px;
+  }
+  .sw-joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+  .sw-mini-circle-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+  }
+  .sw-skill-cluster {
+    right: 10px;
+    bottom: 10px;
+    width: 178px;
+    height: 164px;
+  }
+  .sw-skill-main {
+    width: 68px;
+    height: 68px;
+  }
+  .sw-skill-main .sw-ico {
+    font-size: 22px;
+  }
+  .sw-skill-arc {
+    width: 48px;
+    height: 48px;
+  }
+  .sw-skill-btn .sw-ico {
+    font-size: 16px;
+  }
+  .sw-skill-btn small {
+    font-size: 9px;
+  }
+  .sw-arc-report { right: 78px; bottom: 6px; }
+  .sw-arc-emergency { right: 72px; bottom: 62px; }
+  .sw-arc-task { right: 10px; bottom: 78px; }
+  .sw-skill-cluster.sw-is-wolf .sw-btn-use {
+    width: 46px;
+    height: 46px;
+    right: 126px;
+    bottom: 2px;
+  }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-disguise { right: 76px; bottom: 6px; }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-skin { right: 68px; bottom: 60px; }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-sab { right: 10px; bottom: 76px; }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-report { right: 122px; bottom: 56px; }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-emergency { right: 116px; bottom: 110px; }
+  .sw-skill-cluster.sw-is-wolf .sw-arc-task { right: 62px; bottom: 114px; }
+  .sw-emote-strip {
+    bottom: 8px;
+    gap: 3px;
+  }
+  .sw-emote-strip .sw-mini-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 0.78rem;
+  }
+  .sw-hold-wrap {
+    bottom: 50px;
+    width: 190px;
+  }
+  .sw-meeting-card {
+    max-height: 94dvh;
+    padding: 10px;
+  }
+  .sw-meeting-messages {
+    height: 150px;
+  }
+}
+
+/* Compact horizontal DrawPad for landscape phones */
+@media (max-height: 500px) and (orientation: landscape) {
+  .sw-overlay {
+    padding: 44px 10px 8px;
+    justify-content: flex-start;
+  }
+  .sw-card {
+    padding: 10px 12px;
+  }
+  .sw-card h2 {
+    font-size: 1.02rem;
+    margin-bottom: 4px;
+  }
+  .sw-sub {
+    font-size: 0.76rem;
+    margin-bottom: 6px;
+  }
+  .sw-drawpad {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 6px 12px;
+  }
+  .sw-drawpad-stage-row {
+    grid-row: 1 / span 4;
+    width: auto;
+  }
+  .sw-drawpad-canvas-wrap {
+    width: min(210px, 56dvh);
+  }
+  .sw-drawpad--chat .sw-drawpad-canvas-wrap {
+    width: min(250px, 50vw);
+  }
+  .sw-drawpad-palette {
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+  .sw-dp-color {
+    width: 20px;
+    height: 20px;
+  }
+  .sw-drawpad-toolbar, .sw-drawpad-actions {
+    justify-content: flex-start;
+  }
+  .sw-meeting-body {
+    grid-template-columns: 0.9fr 1.4fr;
+    gap: 10px;
+  }
 }

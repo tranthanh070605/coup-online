@@ -14,6 +14,7 @@
   let keyListenersBound = false;
   const mobileInput = { mx: 0, mz: 0, jump: false, interact: false };
   let prevPhaseSeen = null;
+  let portraitDismissed = false;
 
   function playSfx(name) {
     if (window.ScribbleWolfAudio && typeof window.ScribbleWolfAudio.play === 'function') {
@@ -21,27 +22,62 @@
     }
   }
 
-  function updateRotateHint() {
-    const hint = qs('sw-rotate-hint');
-    if (!hint || typeof window === 'undefined') return;
-    const isTouch = 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
-    const portrait = window.innerHeight > window.innerWidth;
-    const active = latestState && latestState.gameType === 'scribble-wolf' && latestState.phase === SW_PHASES.PLAYING;
-    hint.classList.toggle('hidden', !(isTouch && portrait && active));
+  function isMobileDevice() {
+    if (typeof window === 'undefined') return false;
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const touch = 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    return Boolean(coarse || (touch && Math.min(window.innerWidth, window.innerHeight) <= 900));
   }
 
-  function tryLockLandscape() {
+  function updateRotateHint() {
+    const overlay = qs('sw-rotate-overlay');
+    if (!overlay || typeof window === 'undefined') return;
+    const inGameView = Boolean(
+      latestState &&
+      latestState.gameType === 'scribble-wolf' &&
+      latestState.phase !== SW_PHASES.LOBBY,
+    );
+    const portrait = window.innerHeight > window.innerWidth;
+    const shouldShow = inGameView && isMobileDevice() && portrait && !portraitDismissed;
+    overlay.classList.toggle('hidden', !shouldShow);
+    if (!portrait && window.ScribbleWolf3D && typeof window.ScribbleWolf3D.handleResize === 'function') {
+      window.ScribbleWolf3D.handleResize();
+    }
+  }
+
+  async function tryLockLandscape() {
     if (typeof window === 'undefined') return;
-    const isTouch = 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
-    if (!isTouch) return;
-    const view = qs('view-scribble-wolf');
-    if (view && view.requestFullscreen) {
-      view.requestFullscreen().catch(() => {});
+    try {
+      const view = qs('view-scribble-wolf');
+      if (view && !document.fullscreenElement && typeof view.requestFullscreen === 'function') {
+        await view.requestFullscreen();
+      }
+    } catch {}
+    try {
+      if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('landscape');
+      }
+    } catch {}
+    setTimeout(() => {
+      if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.handleResize === 'function') {
+        window.ScribbleWolf3D.handleResize();
+      }
+      updateRotateHint();
+    }, 120);
+  }
+
+  function setSkillCooldown(btn, cdSec, smallText) {
+    if (!btn) return;
+    const sec = Math.max(0, Math.floor(Number(cdSec) || 0));
+    const cdEl = btn.querySelector ? btn.querySelector('.sw-skill-cd') : null;
+    if (cdEl) {
+      cdEl.textContent = sec > 0 ? `${sec}s` : '';
     }
-    if (typeof screen !== 'undefined' && screen.orientation && screen.orientation.lock) {
-      screen.orientation.lock('landscape').catch(() => {});
+    btn.classList.toggle('on-cd', sec > 0);
+    if (smallText !== undefined && btn.querySelector) {
+      const sm = btn.querySelector('small');
+      if (sm) sm.textContent = smallText;
     }
-    updateRotateHint();
   }
 
   function onKeyDown(e) {
@@ -392,10 +428,77 @@
     const holdBtn = qs('sw-act-hold');
     if (holdBtn && !holdBtn.dataset.swBound) {
       holdBtn.dataset.swBound = '1';
-      holdBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); mobileInput.interact = true; });
-      const rel = () => { mobileInput.interact = false; };
+      let holdDownAt = 0;
+      holdBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        holdDownAt = Date.now();
+        mobileInput.interact = true;
+      });
+      const rel = async () => {
+        const heldMs = holdDownAt ? Date.now() - holdDownAt : 0;
+        holdDownAt = 0;
+        mobileInput.interact = false;
+        // Quick tap triggers fetch/trace taskAction when standing near a station
+        if (heldMs < 320 && ctx && lastNearTaskId) {
+          const res = await ctx.emitGameEvent('sw:taskAction', { taskId: lastNearTaskId });
+          if (res && res.ok && res.openTrace) openTraceModal(res.taskId, res.templateId);
+        }
+      };
       holdBtn.addEventListener('pointerup', rel);
       holdBtn.addEventListener('pointercancel', rel);
+    }
+
+    const taskToggle = qs('sw-task-toggle');
+    if (taskToggle && !taskToggle.dataset.swBound) {
+      taskToggle.dataset.swBound = '1';
+      taskToggle.addEventListener('click', () => {
+        const panel = qs('sw-task-panel');
+        if (!panel) return;
+        const collapsed = panel.classList.toggle('is-collapsed');
+        taskToggle.textContent = collapsed ? '▸' : '▾';
+      });
+    }
+
+    const fsBtn = qs('sw-btn-fullscreen');
+    if (fsBtn && !fsBtn.dataset.swBound) {
+      fsBtn.dataset.swBound = '1';
+      fsBtn.addEventListener('click', async () => {
+        try {
+          if (typeof document !== 'undefined' && !document.fullscreenElement) {
+            await tryLockLandscape();
+          } else if (typeof document !== 'undefined' && document.exitFullscreen) {
+            await document.exitFullscreen();
+          }
+        } catch {}
+      });
+    }
+
+    const enterLsBtn = qs('sw-btn-enter-landscape');
+    if (enterLsBtn && !enterLsBtn.dataset.swBound) {
+      enterLsBtn.dataset.swBound = '1';
+      enterLsBtn.addEventListener('click', async () => {
+        await tryLockLandscape();
+        updateRotateHint();
+      });
+    }
+
+    const dismissRotBtn = qs('sw-btn-dismiss-rotate');
+    if (dismissRotBtn && !dismissRotBtn.dataset.swBound) {
+      dismissRotBtn.dataset.swBound = '1';
+      dismissRotBtn.addEventListener('click', () => {
+        portraitDismissed = true;
+        updateRotateHint();
+      });
+    }
+
+    const viewEl = qs('view-scribble-wolf');
+    if (viewEl && !viewEl.dataset.swTouchFsBound) {
+      viewEl.dataset.swTouchFsBound = '1';
+      viewEl.addEventListener('pointerdown', () => {
+        if (isMobileDevice() && !portraitDismissed && typeof document !== 'undefined' && !document.fullscreenElement) {
+          tryLockLandscape();
+        }
+      }, { once: true });
     }
 
     const bindClick = (id, fn) => {
@@ -909,6 +1012,8 @@
     const isWolf = me.role === 'wolf' && me.alive && !me.ghost;
     const wolfBar = qs('sw-wolf-actions');
     if (wolfBar) wolfBar.classList.toggle('hidden', !isWolf);
+    const skillCluster = qs('sw-skill-cluster');
+    if (skillCluster) skillCluster.classList.toggle('sw-is-wolf', isWolf);
 
     if (isWolf) {
       const killBtn = qs('sw-act-kill');
@@ -916,18 +1021,18 @@
         const kcd = Math.max(0, Math.ceil(((me.killCooldownUntil || 0) - now) / 1000));
         killBtn.disabled = !me.canKillNow;
         killBtn.classList.toggle('is-ready', Boolean(me.canKillNow));
-        killBtn.textContent = kcd > 0 ? `🔪 Chém (${kcd}s)` : '🔪 Chém';
+        setSkillCooldown(killBtn, kcd, 'Chém');
       }
       const skinBtn = qs('sw-act-skin-open');
       if (skinBtn) {
         const scd = Math.max(0, Math.ceil(((me.skinCooldownUntil || 0) - now) / 1000));
         skinBtn.disabled = Boolean(me.disguised) || scd > 0;
-        skinBtn.textContent = scd > 0 ? `🖍️ Vẽ da (${scd}s)` : '🖍️ Vẽ da';
+        setSkillCooldown(skinBtn, scd, 'Vẽ da');
       }
       const disBtn = qs('sw-act-disguise');
       if (disBtn) {
         disBtn.disabled = !me.skinRef;
-        disBtn.textContent = me.disguised ? '🎭 Lột da (Về gốc)' : '🎭 Mặc da giả';
+        setSkillCooldown(disBtn, 0, me.disguised ? 'Về gốc' : 'Mặc da');
       }
     }
 
@@ -958,7 +1063,7 @@
     if (sabBtn && isWolf) {
       const scd = Math.max(0, Math.ceil(((me.sabotageCooldownUntil || 0) - now) / 1000));
       sabBtn.disabled = !sw.config.bombEnabled || Boolean(sw.bomb) || scd > 0;
-      sabBtn.textContent = scd > 0 ? `💣 Bom (${scd}s)` : '💣 Đặt bom';
+      setSkillCooldown(sabBtn, scd, 'Bom');
     }
 
     renderTaskPanel(state);
@@ -1299,7 +1404,15 @@
       if (killBtn && me.cds) {
         killBtn.disabled = !me.canKill;
         killBtn.classList.toggle('is-ready', Boolean(me.canKill));
-        killBtn.textContent = me.cds.kill > 0 ? `🔪 Chém (${me.cds.kill}s)` : '🔪 Chém';
+        setSkillCooldown(killBtn, me.cds.kill, 'Chém');
+      }
+      const skinBtn = qs('sw-act-skin-open');
+      if (skinBtn && me.cds) {
+        setSkillCooldown(skinBtn, me.cds.skin, 'Vẽ da');
+      }
+      const sabBtn = qs('sw-act-sabotage');
+      if (sabBtn && me.cds) {
+        setSkillCooldown(sabBtn, me.cds.sab, 'Bom');
       }
 
       const holdWrap = qs('sw-hold-wrap');
