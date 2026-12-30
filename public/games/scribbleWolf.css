@@ -749,3 +749,66 @@
   padding: 6px 10px;
   font-size: 0.86rem;
 }
+
+/* Mobile controls */
+.sw-mobile-only {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .sw-mobile-only {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sw-emote-strip {
+    bottom: 138px;
+  }
+  .sw-drawpad-canvas-wrap {
+    width: min(260px, 68vw);
+  }
+}
+
+.sw-joystick {
+  position: fixed;
+  left: 20px;
+  bottom: 22px;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: rgba(255, 250, 238, 0.45);
+  border: 3px solid #1b1b1f;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 16;
+}
+
+.sw-joystick-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fde047;
+  border: 2.5px solid #1b1b1f;
+  box-shadow: 1px 2px 0 #1b1b1f;
+  transform: translate(0, 0);
+  pointer-events: none;
+}
+
+.sw-rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(27, 27, 31, 0.92);
+  color: #fef3c7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  font-weight: 800;
+  font-size: 1.15rem;
+}
+
+.sw-rotate-hint.hidden {
+  display: none !important;
+}

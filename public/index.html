@@ -1830,6 +1830,7 @@
         <span id="sw-hud-timer" class="sw-pill"></span>
       </div>
       <div class="sw-topbar-right">
+        <button type="button" id="sw-btn-mute" class="sw-pill-btn" title="Bật/tắt âm thanh">🔊</button>
         <button type="button" id="sw-btn-mosaic-all" class="sw-pill-btn">🔲 Mosaic</button>
         <button type="button" id="sw-btn-end-practice" class="sw-pill-btn sw-danger hidden">🚪 Kết thúc luyện tập</button>
       </div>
@@ -1880,6 +1881,8 @@
       </div>
 
       <div class="sw-action-bar">
+        <button type="button" id="sw-act-jump" class="sw-act-btn sw-mobile-only">⬆️ Nhảy</button>
+        <button type="button" id="sw-act-hold" class="sw-act-btn sw-mobile-only">⚡ Giữ E</button>
         <button type="button" id="sw-act-task" class="sw-act-btn hidden">🛠️ Làm nhiệm vụ</button>
         <button type="button" id="sw-act-report" class="sw-act-btn sw-act-report" disabled>📣 Báo cáo</button>
         <button type="button" id="sw-act-emergency" class="sw-act-btn" disabled>🔔 Họp khẩn</button>
@@ -1890,6 +1893,12 @@
           <button type="button" id="sw-act-sabotage" class="sw-act-btn sw-act-sab">💣 Đặt bom</button>
         </span>
       </div>
+      <div id="sw-joystick" class="sw-joystick sw-mobile-only" aria-label="Di chuyển">
+        <div id="sw-joystick-knob" class="sw-joystick-knob"></div>
+      </div>
+    </div>
+    <div id="sw-rotate-hint" class="sw-rotate-hint hidden">
+      <div>📱 Hãy xoay ngang điện thoại để chơi Sói Vẽ Bậy mượt hơn!</div>
     </div>
 
     <div id="sw-trace-overlay" class="sw-overlay hidden">

@@ -47,6 +47,8 @@
   const bodyMeshes = new Map();
   const decalMeshes = new Map();
   const activeVfx = [];
+  const taskMarkerMeshes = [];
+  let bombMarker = null;
   let placeholderTex = null;
 
   function makePlaceholderTex() {
@@ -139,35 +141,314 @@
     });
   }
 
+  function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    drawFn(ctx, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    if (repeatX !== 1 || repeatY !== 1) {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeatX, repeatY);
+    }
+    return t;
+  }
+
+  function addDeskProp(b) {
+    const g = new THREE.Group();
+    g.position.set(b.x, 0, b.z);
+
+    if (b.kind === 'comb') {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 });
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h * 0.45, b.d * 0.42), mat);
+      spine.position.set(0, b.h * 0.77, -b.d * 0.25);
+      spine.castShadow = true;
+      spine.receiveShadow = true;
+      g.add(spine);
+      // Teeth via InstancedMesh
+      const teethCount = 18;
+      const toothGeo = new THREE.BoxGeometry(0.18, b.h * 0.65, b.d * 0.78);
+      const teeth = new THREE.InstancedMesh(toothGeo, mat, teethCount);
+      teeth.castShadow = true;
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < teethCount; i += 1) {
+        const tx = -b.w * 0.46 + (i / (teethCount - 1)) * (b.w * 0.92);
+        dummy.position.set(tx, b.h * 0.32, 0.05);
+        dummy.updateMatrix();
+        teeth.setMatrixAt(i, dummy.matrix);
+      }
+      teeth.instanceMatrix.needsUpdate = true;
+      g.add(teeth);
+    } else if (b.kind === 'matchbox') {
+      const labelTex = makeCanvasTex(256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#991b1b';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DIÊM THỐNG NHẤT', w / 2, h / 2 + 10);
+      });
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      const topMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.7 });
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d),
+        [sideMat, sideMat, topMat, sideMat, sideMat, sideMat],
+      );
+      box.position.y = b.h * 0.5;
+      box.castShadow = true;
+      box.receiveShadow = true;
+      g.add(box);
+    } else if (b.kind === 'notebooks') {
+      const colors = [0x1e40af, 0x059669, 0xe11d48];
+      const sh = b.h / 3;
+      colors.forEach((col, i) => {
+        const nb = new THREE.Mesh(
+          new THREE.BoxGeometry(b.w - i * 0.25, sh, b.d - i * 0.2),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 }),
+        );
+        nb.position.set(i * 0.08, sh * 0.5 + i * sh, 0);
+        nb.rotation.y = (i - 1) * 0.04;
+        nb.castShadow = true;
+        nb.receiveShadow = true;
+        g.add(nb);
+      });
+    } else if (b.kind === 'vinyl') {
+      const sleeve = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w * 0.65, b.h, b.d),
+        new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 }),
+      );
+      sleeve.position.set(-0.2, b.h * 0.5, 0);
+      sleeve.castShadow = true;
+      sleeve.receiveShadow = true;
+      g.add(sleeve);
+      const discTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        for (let r = 46; r < 120; r += 8) {
+          ctx.beginPath();
+          ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 34, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.d * 0.45, b.d * 0.45, 0.14, 32),
+        new THREE.MeshStandardMaterial({ map: discTex, roughness: 0.35 }),
+      );
+      disc.rotation.z = Math.PI * 0.5;
+      disc.position.set(0.35, b.h * 0.52, 0);
+      disc.castShadow = true;
+      g.add(disc);
+    } else if (b.kind === 'pencup') {
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.r, b.r * 0.9, b.h, 24),
+        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.5 }),
+      );
+      cup.position.y = b.h * 0.5;
+      cup.castShadow = true;
+      cup.receiveShadow = true;
+      g.add(cup);
+      [0xfacc15, 0xef4444, 0x22c55e].forEach((col, i) => {
+        const pen = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.18, b.h + 1.8, 10),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }),
+        );
+        pen.position.set((i - 1) * 0.55, b.h * 0.72, (i === 1 ? 0.35 : -0.2));
+        pen.rotation.z = (i - 1) * 0.16;
+        pen.castShadow = true;
+        g.add(pen);
+      });
+    } else if (b.kind === 'tape') {
+      const roll = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.r, b.r, b.h, 24),
+        new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.45 }),
+      );
+      roll.position.y = b.h * 0.5;
+      roll.castShadow = true;
+      roll.receiveShadow = true;
+      g.add(roll);
+      const hole = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.r * 0.55, b.r * 0.55, b.h + 0.04, 18),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9 }),
+      );
+      hole.position.y = b.h * 0.5;
+      g.add(hole);
+    } else if (b.kind === 'stapler') {
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h * 0.45, b.d),
+        new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.4 }),
+      );
+      base.position.y = b.h * 0.22;
+      base.castShadow = true;
+      g.add(base);
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w * 0.92, b.h * 0.5, b.d * 0.88),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 }),
+      );
+      top.position.set(0, b.h * 0.72, 0.1);
+      top.rotation.x = 0.09;
+      top.castShadow = true;
+      g.add(top);
+    } else if (b.kind === 'milkbox') {
+      const tex = makeCanvasTex(128, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#eff6ff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(0, h * 0.58, w, h * 0.42);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('SỮA', w / 2, 46);
+      });
+      const milk = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }),
+      );
+      milk.position.y = b.h * 0.5;
+      milk.castShadow = true;
+      milk.receiveShadow = true;
+      g.add(milk);
+    } else if (b.kind === 'eraser') {
+      const pink = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d * 0.62),
+        new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.85 }),
+      );
+      pink.position.set(0, b.h * 0.5, -b.d * 0.19);
+      g.add(pink);
+      const blue = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d * 0.38),
+        new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.85 }),
+      );
+      blue.position.set(0, b.h * 0.5, b.d * 0.31);
+      g.add(blue);
+    } else if (b.kind === 'pencil') {
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w * 0.82, b.h, b.d),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 }),
+      );
+      body.position.set(-b.w * 0.09, b.h * 0.5, 0);
+      g.add(body);
+      const tip = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w * 0.18, b.h * 0.85, b.d * 0.72),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.8 }),
+      );
+      tip.position.set(b.w * 0.41, b.h * 0.42, 0);
+      g.add(tip);
+    } else if (b.kind === 'ruler') {
+      const rTex = makeCanvasTex(256, 48, (ctx, w, h) => {
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        for (let x = 8; x < w; x += 12) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, x % 36 === 8 ? 22 : 12);
+          ctx.stroke();
+        }
+      });
+      const ruler = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d),
+        new THREE.MeshStandardMaterial({ map: rTex, roughness: 0.5 }),
+      );
+      ruler.position.y = b.h * 0.5;
+      g.add(ruler);
+    } else if (b.kind === 'crayon') {
+      const crayon = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.65 }),
+      );
+      crayon.position.y = b.h * 0.5;
+      g.add(crayon);
+    } else {
+      const mat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72 });
+      const geo = b.type === 'circle'
+        ? new THREE.CylinderGeometry(b.r, b.r, b.h, 24)
+        : new THREE.BoxGeometry(b.w, b.h, b.d);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = b.h * 0.5;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+    }
+
+    worldGroup.add(g);
+  }
+
   function buildGreyboxDesk() {
     if (worldGroup) {
       disposeGroup(worldGroup);
       scene.remove(worldGroup);
     }
     worldGroup = new THREE.Group();
+    taskMarkerMeshes.length = 0;
+
+    // Wood grain desk texture
+    const woodTex = makeCanvasTex(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#d9b98b';
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 6) {
+        ctx.fillStyle = y % 18 === 0 ? 'rgba(139, 94, 52, 0.16)' : 'rgba(180, 134, 84, 0.08)';
+        ctx.fillRect(0, y, w, 3 + (y % 4));
+      }
+      ctx.strokeStyle = 'rgba(105, 65, 30, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.5);
+      ctx.lineTo(w, h * 0.5);
+      ctx.stroke();
+    }, 3, 2);
 
     const floorGeo = new THREE.PlaneGeometry(SW_MAP_DESK.width + 8, SW_MAP_DESK.depth + 8);
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0xe6d3b3, roughness: 0.88, metalness: 0.02 });
+    const floorMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85, metalness: 0.02 });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI * 0.5;
     floor.receiveShadow = true;
     worldGroup.add(floor);
 
-    const plateGeo = new THREE.CylinderGeometry(SW_MAP_DESK.plateZone.r, SW_MAP_DESK.plateZone.r + 0.15, 0.08, 32);
-    const plateMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.35 });
+    // Center ceramic plate (meeting point)
+    const plateTex = makeCanvasTex(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#fefce8';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, w * 0.44, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, w * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    const plateGeo = new THREE.CylinderGeometry(SW_MAP_DESK.plateZone.r, SW_MAP_DESK.plateZone.r + 0.15, 0.08, 36);
+    const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.32 });
     const plate = new THREE.Mesh(plateGeo, plateMat);
     plate.position.set(SW_MAP_DESK.plateZone.x, 0.04, SW_MAP_DESK.plateZone.z);
     plate.receiveShadow = true;
     worldGroup.add(plate);
 
-    const borderMat = new THREE.MeshStandardMaterial({ color: 0x8d6e4c, roughness: 0.9 });
+    const borderMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
     const hw = SW_MAP_DESK.halfW;
     const hd = SW_MAP_DESK.halfD;
     [
-      [0, -hd - 0.5, SW_MAP_DESK.width + 2, 1, 1],
-      [0, hd + 0.5, SW_MAP_DESK.width + 2, 1, 1],
-      [-hw - 0.5, 0, 1, SW_MAP_DESK.depth, 1],
-      [hw + 0.5, 0, 1, SW_MAP_DESK.depth, 1],
+      [0, -hd - 0.5, SW_MAP_DESK.width + 2, 1, 1.1],
+      [0, hd + 0.5, SW_MAP_DESK.width + 2, 1, 1.1],
+      [-hw - 0.5, 0, 1, SW_MAP_DESK.depth, 1.1],
+      [hw + 0.5, 0, 1, SW_MAP_DESK.depth, 1.1],
     ].forEach(([x, z, w, d, h]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), borderMat);
       m.position.set(x, h * 0.5, z);
@@ -175,21 +456,29 @@
       worldGroup.add(m);
     });
 
-    SW_MAP_DESK.blockers.forEach((b) => {
-      const isLow = b.h < SW_LIMITS.LOW_OBSTACLE_MAX_H;
-      const mat = new THREE.MeshStandardMaterial({
-        color: isLow ? 0x93c5fd : 0xcbd5e1,
-        roughness: 0.72,
-      });
-      const geo = b.type === 'circle'
-        ? new THREE.CylinderGeometry(b.r, b.r, b.h, 24)
-        : new THREE.BoxGeometry(b.w, b.h, b.d);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(b.x, b.h * 0.5, b.z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      worldGroup.add(mesh);
+    SW_MAP_DESK.blockers.forEach(addDeskProp);
+
+    // Subtle yellow task station rings (shown only for own active tasks)
+    SW_MAP_DESK.stations.forEach((st) => {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 0.92, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI * 0.5;
+      ring.position.set(st.x, 0.05, st.z);
+      ring.visible = false;
+      ring.userData.stationId = st.id;
+      worldGroup.add(ring);
+      taskMarkerMeshes.push(ring);
     });
+
+    // Pulsing red bomb marker
+    bombMarker = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.52, 0.95, 16),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.8 }),
+    );
+    bombMarker.visible = false;
+    worldGroup.add(bombMarker);
 
     fogCanvas = document.createElement('canvas');
     fogCanvas.width = 512;
@@ -583,6 +872,32 @@
       camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 7);
       camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 7);
       camera.lookAt(localPos.x, 0.5, localPos.z - 0.4);
+    }
+
+    // Highlight player's own active task stations & pulsing bomb
+    const activeTaskStations = new Set();
+    if (st.sw && st.sw.me && Array.isArray(st.sw.me.tasks)) {
+      st.sw.me.tasks.forEach((t) => {
+        if (t.done) return;
+        activeTaskStations.add(t.type === 'fetch' && t.step === 1 ? t.dropStationId : t.stationId);
+      });
+    }
+    taskMarkerMeshes.forEach((m) => {
+      const show = activeTaskStations.has(m.userData.stationId);
+      m.visible = show;
+      if (show) {
+        const pulse = 1 + Math.sin(timeSec * 5) * 0.1;
+        m.scale.set(pulse, pulse, 1);
+      }
+    });
+    if (bombMarker) {
+      if (st.sw && st.sw.bomb) {
+        bombMarker.visible = true;
+        bombMarker.position.set(st.sw.bomb.x, 0.5 + Math.abs(Math.sin(timeSec * 8)) * 0.15, st.sw.bomb.z);
+        bombMarker.material.emissiveIntensity = 0.5 + Math.abs(Math.sin(timeSec * 12)) * 0.9;
+      } else {
+        bombMarker.visible = false;
+      }
     }
 
     const vr = st.sw && st.sw.me && st.sw.me.role === 'wolf'

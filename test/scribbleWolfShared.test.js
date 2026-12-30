@@ -173,3 +173,75 @@ test('hasLineOfSight respects tall blockers and ignores low obstacles', () => {
   // Pen cup circle at (0, -8.6, r=1.75, h=3.6) blocks LOS
   assert.equal(Shared.hasLineOfSight({ x: 0, z: -4.0 }, { x: 0, z: -11.5 }, Shared.SW_MAP_DESK), false);
 });
+
+test('Phase 5: desk map BFS connectivity (0.5m grid), clear spawns/stations & >= 6 hiding spots', () => {
+  const map = Shared.SW_MAP_DESK;
+  const r = Shared.SW_LIMITS.PLAYER_RADIUS;
+
+  // All spawns, stations, bombSites must be outside blockers
+  for (const sp of Shared.getSpawnPositions(10, map)) {
+    assert.equal(Shared.isPointInsideAnyBlocker(sp.x, sp.z, r, map), false, `Spawn inside blocker: ${sp.x},${sp.z}`);
+  }
+  for (const st of map.stations) {
+    assert.equal(Shared.isPointInsideAnyBlocker(st.x, st.z, r, map), false, `Station ${st.id} inside blocker`);
+  }
+  for (const bs of map.bombSites) {
+    assert.equal(Shared.isPointInsideAnyBlocker(bs.x, bs.z, r, map), false, `BombSite ${bs.id} inside blocker`);
+  }
+
+  // BFS on 0.5m grid starting from center plate (0,0)
+  const step = 0.5;
+  const cols = Math.floor(map.width / step);
+  const rows = Math.floor(map.depth / step);
+  const toGrid = (x, z) => [
+    Math.max(0, Math.min(cols - 1, Math.round((x + map.halfW) / step))),
+    Math.max(0, Math.min(rows - 1, Math.round((z + map.halfD) / step))),
+  ];
+  const toWorld = (gx, gz) => [gx * step - map.halfW, gz * step - map.halfD];
+
+  const visited = new Uint8Array(cols * rows);
+  const [sx, sz] = toGrid(0, 0);
+  const q = [[sx, sz]];
+  visited[sz * cols + sx] = 1;
+  while (q.length > 0) {
+    const [cx, cz] = q.shift();
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [dx, dz] of dirs) {
+      const nx = cx + dx;
+      const nz = cz + dz;
+      if (nx < 0 || nz < 0 || nx >= cols || nz >= rows) continue;
+      const idx = nz * cols + nx;
+      if (visited[idx]) continue;
+      const [wx, wz] = toWorld(nx, nz);
+      if (Shared.isPointInsideAnyBlocker(wx, wz, r, map)) continue;
+      visited[idx] = 1;
+      q.push([nx, nz]);
+    }
+  }
+
+  const isReachable = (pt) => {
+    const [gx, gz] = toGrid(pt.x, pt.z);
+    for (let ox = -1; ox <= 1; ox += 1) {
+      for (let oz = -1; oz <= 1; oz += 1) {
+        const nx = gx + ox;
+        const nz = gz + oz;
+        if (nx >= 0 && nz >= 0 && nx < cols && nz < rows && visited[nz * cols + nx]) return true;
+      }
+    }
+    return false;
+  };
+
+  for (const st of map.stations) {
+    assert.equal(isReachable(st), true, `Station ${st.id} unreachable from plate`);
+  }
+  for (const bs of map.bombSites) {
+    assert.equal(isReachable(bs), true, `BombSite ${bs.id} unreachable from plate`);
+  }
+  for (const sp of Shared.getSpawnPositions(10, map)) {
+    assert.equal(isReachable(sp), true, `Spawn ${sp.x},${sp.z} unreachable from plate`);
+  }
+
+  // At least 6 hiding spots have NO line of sight from plateZone center (0,0)
+  const hidden = map.hidingSpots.filter((h) => !Shared.hasLineOfSight({ x: 0, z: 0 }, h, map));
+  assert.ok(hidden.length >= 6, `Expected >= 6 hiding spots occluded from plate, got ${hidden.length}`);
+});

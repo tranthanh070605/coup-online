@@ -12,12 +12,46 @@
 
   const pressedKeys = new Set();
   let keyListenersBound = false;
+  const mobileInput = { mx: 0, mz: 0, jump: false, interact: false };
+  let prevPhaseSeen = null;
+
+  function playSfx(name) {
+    if (window.ScribbleWolfAudio && typeof window.ScribbleWolfAudio.play === 'function') {
+      window.ScribbleWolfAudio.play(name);
+    }
+  }
+
+  function updateRotateHint() {
+    const hint = qs('sw-rotate-hint');
+    if (!hint || typeof window === 'undefined') return;
+    const isTouch = 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    const portrait = window.innerHeight > window.innerWidth;
+    const active = latestState && latestState.gameType === 'scribble-wolf' && latestState.phase === SW_PHASES.PLAYING;
+    hint.classList.toggle('hidden', !(isTouch && portrait && active));
+  }
+
+  function tryLockLandscape() {
+    if (typeof window === 'undefined') return;
+    const isTouch = 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    if (!isTouch) return;
+    const view = qs('view-scribble-wolf');
+    if (view && view.requestFullscreen) {
+      view.requestFullscreen().catch(() => {});
+    }
+    if (typeof screen !== 'undefined' && screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+    updateRotateHint();
+  }
 
   function onKeyDown(e) {
     const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
     if (tag === 'input' || tag === 'textarea') return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
       e.preventDefault();
+    }
+    if (e.code === 'Space' && !pressedKeys.has('Space')) {
+      playSfx('jump');
     }
     pressedKeys.add(e.code);
   }
@@ -31,27 +65,35 @@
     if (active && !keyListenersBound) {
       window.addEventListener('keydown', onKeyDown);
       window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('resize', updateRotateHint);
       keyListenersBound = true;
     } else if (!active && keyListenersBound) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('resize', updateRotateHint);
       pressedKeys.clear();
+      mobileInput.mx = 0;
+      mobileInput.mz = 0;
+      mobileInput.jump = false;
+      mobileInput.interact = false;
       keyListenersBound = false;
     }
   }
 
   function getKeyboardInput() {
-    let mx = 0;
-    let mz = 0;
+    let mx = mobileInput.mx;
+    let mz = mobileInput.mz;
     if (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft')) mx -= 1;
     if (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight')) mx += 1;
     if (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp')) mz -= 1;
     if (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown')) mz += 1;
+    const clampedX = Math.max(-1, Math.min(1, mx));
+    const clampedZ = Math.max(-1, Math.min(1, mz));
     return {
-      mx,
-      mz,
-      jump: pressedKeys.has('Space'),
-      interact: pressedKeys.has('KeyE'),
+      mx: clampedX,
+      mz: clampedZ,
+      jump: pressedKeys.has('Space') || mobileInput.jump,
+      interact: pressedKeys.has('KeyE') || mobileInput.interact,
     };
   }
 
@@ -274,6 +316,86 @@
       endPracticeBtn.addEventListener('click', () => {
         if (ctx) ctx.emitGameEvent('sw:endPractice', {});
       });
+    }
+
+    const muteBtn = qs('sw-btn-mute');
+    if (muteBtn && !muteBtn.dataset.swBound) {
+      muteBtn.dataset.swBound = '1';
+      const syncMute = () => {
+        const muted = window.ScribbleWolfAudio && window.ScribbleWolfAudio.isMuted();
+        muteBtn.textContent = muted ? '🔇' : '🔊';
+      };
+      syncMute();
+      muteBtn.addEventListener('click', () => {
+        if (window.ScribbleWolfAudio) window.ScribbleWolfAudio.toggleMute();
+        syncMute();
+      });
+    }
+
+    // Mobile virtual joystick
+    const joy = qs('sw-joystick');
+    const knob = qs('sw-joystick-knob');
+    if (joy && knob && !joy.dataset.swBound) {
+      joy.dataset.swBound = '1';
+      let joyId = null;
+      const updateJoy = (ev) => {
+        const rect = joy.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = Math.max(18, rect.width * 0.36);
+        let dx = ev.clientX - cx;
+        let dy = ev.clientY - cy;
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) {
+          dx = (dx / d) * maxR;
+          dy = (dy / d) * maxR;
+        }
+        mobileInput.mx = dx / maxR;
+        mobileInput.mz = dy / maxR;
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      };
+      joy.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        joyId = e.pointerId;
+        if (joy.setPointerCapture) { try { joy.setPointerCapture(e.pointerId); } catch {} }
+        updateJoy(e);
+      });
+      joy.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== joyId) return;
+        e.preventDefault();
+        updateJoy(e);
+      });
+      const resetJoy = (e) => {
+        if (e.pointerId !== joyId) return;
+        joyId = null;
+        mobileInput.mx = 0;
+        mobileInput.mz = 0;
+        knob.style.transform = 'translate(0px, 0px)';
+      };
+      joy.addEventListener('pointerup', resetJoy);
+      joy.addEventListener('pointercancel', resetJoy);
+    }
+
+    const jumpBtn = qs('sw-act-jump');
+    if (jumpBtn && !jumpBtn.dataset.swBound) {
+      jumpBtn.dataset.swBound = '1';
+      jumpBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        mobileInput.jump = true;
+        playSfx('jump');
+      });
+      const rel = () => { mobileInput.jump = false; };
+      jumpBtn.addEventListener('pointerup', rel);
+      jumpBtn.addEventListener('pointercancel', rel);
+    }
+
+    const holdBtn = qs('sw-act-hold');
+    if (holdBtn && !holdBtn.dataset.swBound) {
+      holdBtn.dataset.swBound = '1';
+      holdBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); mobileInput.interact = true; });
+      const rel = () => { mobileInput.interact = false; };
+      holdBtn.addEventListener('pointerup', rel);
+      holdBtn.addEventListener('pointercancel', rel);
     }
 
     const bindClick = (id, fn) => {
@@ -987,6 +1109,19 @@
       endPracticeBtn.classList.toggle('hidden', !(isHost && sw.practiceMode));
     }
     updateMosaicButtonUI();
+
+    if (prevPhaseSeen !== state.phase) {
+      if (state.phase === SW_PHASES.MEETING_DISCUSS) playSfx('bell');
+      else if (state.phase === SW_PHASES.GAME_OVER) {
+        const winTeam = sw.winner && sw.winner.team;
+        const myRole = sw.me && sw.me.role;
+        playSfx(winTeam === myRole ? 'win' : 'lose');
+      } else if (state.phase === SW_PHASES.PLAYING) {
+        tryLockLandscape();
+      }
+      prevPhaseSeen = state.phase;
+    }
+    updateRotateHint();
 
     const hideOverlays = (except) => {
       ['sw-phase-draw', 'sw-phase-preview', 'sw-playing-hud', 'sw-skin-draw-overlay', 'sw-decal-draw-overlay', 'sw-trace-overlay', 'sw-meeting-overlay', 'sw-gameover-overlay'].forEach((id) => {
