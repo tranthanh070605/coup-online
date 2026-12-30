@@ -717,6 +717,86 @@
     return dist2D(pos.x, pos.z, p.x, p.z) <= p.r;
   }
 
+  const PROP_LABELS = Object.freeze({
+    comb: 'Cái lược',
+    matchbox: 'Hộp diêm',
+    notebooks: 'Chồng sổ tay',
+    vinyl: 'Đĩa than',
+    pencup: 'Cốc bút',
+    tape_roll: 'Cuộn băng dính',
+    stapler: 'Dập ghim',
+    milk_box: 'Hộp sữa',
+    eraser: 'Cục tẩy',
+    pencil_h: 'Bút chì',
+    ruler_flat: 'Thước kẻ',
+    crayon: 'Bút sáp',
+  });
+
+  function describeBombZone(x, z, map) {
+    let dir = '';
+    if (z < -3.5) dir += 'Bắc';
+    else if (z > 3.5) dir += 'Nam';
+    if (x < -5.5) dir = dir ? `${dir} Tây` : 'Tây';
+    else if (x > 5.5) dir = dir ? `${dir} Đông` : 'Đông';
+    // Use natural Vietnamese ordering: Tây Bắc, Đông Bắc, Tây Nam, Đông Nam
+    if (dir === 'Bắc Tây') dir = 'Tây Bắc';
+    else if (dir === 'Bắc Đông') dir = 'Đông Bắc';
+    else if (dir === 'Nam Tây') dir = 'Tây Nam';
+    else if (dir === 'Nam Đông') dir = 'Đông Nam';
+    const zoneText = dir ? `khu ${dir}` : 'Giữa bàn';
+
+    let nearest = null;
+    let bestD = Infinity;
+    for (let i = 0; i < map.blockers.length; i += 1) {
+      const b = map.blockers[i];
+      const d = dist2D(x, z, b.x, b.z);
+      if (d < bestD) {
+        bestD = d;
+        nearest = b;
+      }
+    }
+    const propName = nearest ? PROP_LABELS[nearest.id] : '';
+    return propName ? `${zoneText} (gần ${propName})` : zoneText;
+  }
+
+  function pickRandomBombSpot(mapArg, rng) {
+    const map = getMap(mapArg);
+    const rand = typeof rng === 'function' ? rng : Math.random;
+    const edgeMargin = 1.4;
+    const minX = -map.halfW + edgeMargin;
+    const maxX = map.halfW - edgeMargin;
+    const minZ = -map.halfD + edgeMargin;
+    const maxZ = map.halfD - edgeMargin;
+    const plate = map.plateZone;
+    const clearance = 0.95;
+
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const x = minX + rand() * (maxX - minX);
+      const z = minZ + rand() * (maxZ - minZ);
+      if (isPointInsideAnyBlocker(x, z, clearance, map, 0)) continue;
+      if (plate && dist2D(x, z, plate.x, plate.z) < plate.r + 0.6) continue;
+      const rx = Math.round(x * 100) / 100;
+      const rz = Math.round(z * 100) / 100;
+      return {
+        id: 'bomb_rand',
+        label: describeBombZone(rx, rz, map),
+        x: rx,
+        z: rz,
+      };
+    }
+
+    if (Array.isArray(map.bombSites) && map.bombSites.length > 0) {
+      const fb = map.bombSites[Math.floor(rand() * map.bombSites.length)];
+      return {
+        id: fb.id,
+        label: fb.label,
+        x: fb.x,
+        z: fb.z,
+      };
+    }
+    return { id: 'bomb_rand', label: 'khu Bắc (gần Cốc bút)', x: 3.4, z: -9.6 };
+  }
+
   return {
     SW_PHASES,
     SW_LIMITS,
@@ -745,5 +825,6 @@
     raycastVision,
     getSpawnPositions,
     isInPlateZone,
+    pickRandomBombSpot,
   };
 });

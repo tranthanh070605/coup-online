@@ -6,7 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const { SW_PHASES, SW_LIMITS } = require('../game/scribbleWolf/rules');
+const {
+  SW_PHASES,
+  SW_LIMITS,
+  SW_MAP_DESK,
+  isPointInsideAnyBlocker,
+} = require('../game/scribbleWolf/rules');
 const { validatePng, storeImage, fetchImages } = require('../game/scribbleWolf/images');
 const { ScribbleWolfGame } = require('../game/games/scribbleWolf');
 const { createGameRegistry } = require('../game/registry');
@@ -536,8 +541,21 @@ test('Phase 4: tasks, trace scoring, bomb sabotage/defuse, meetings, handwritten
   // Chat outside meeting blocked
   assert.equal(game.handleEvent(room, g0.id, 'sw:chat', { png: makeSyntheticPng(256, 96, 300) }).ok, false);
 
-  // Test bomb sabotage + emergency blocked during bomb + E-hold defuse
-  assert.equal(game.handleEvent(room, wolf.id, 'sw:sabotage', {}).ok, true);
+  // Test bomb sabotage + emergency blocked during bomb + E-hold defuse + random non-overlapping placement
+  const bombCoords = new Set();
+  for (let i = 0; i < 12; i += 1) {
+    wolf.sabotageCooldownUntil = 0;
+    assert.equal(game.handleEvent(room, wolf.id, 'sw:sabotage', {}).ok, true);
+    assert.ok(room.sw.bomb);
+    assert.equal(
+      isPointInsideAnyBlocker(room.sw.bomb.x, room.sw.bomb.z, 0.9, SW_MAP_DESK, 0),
+      false,
+      `Bomb overlapped prop at ${room.sw.bomb.x},${room.sw.bomb.z}`,
+    );
+    bombCoords.add(`${room.sw.bomb.x},${room.sw.bomb.z}`);
+    if (i < 11) room.sw.bomb = null;
+  }
+  assert.ok(bombCoords.size > 3, `Expected random bomb coordinates across map, got ${bombCoords.size}`);
   assert.ok(room.sw.bomb);
   g0.x = 0; g0.z = 0;
   assert.equal(game.handleEvent(room, g0.id, 'sw:emergency', {}).ok, false, 'Emergency blocked during active bomb');

@@ -18,7 +18,7 @@
 - **Tự vẽ Avatar:** Canvas `256×256` trong suốt (bút, tẩy, flood-fill scanline `Uint32Array`, 4 cỡ nét, Undo/Redo 20 bước, 20 màu). Hết giờ nhận avatar mẫu `p:1..8`; ván sau được giữ hình cũ.
 - **Họa Bì (Sói):** Chọn 1 người còn sống vẽ nhái (ảnh gốc hiện **bên cạnh**, không tô đè; 45s đứng im; hồi 30s). Bật/tắt hóa trang khi **không người sống ngoài Sói có LOS** (1.5s đứng im, **đổi `eid` mới** sau khi biến hình). Tự gỡ khi vào họp.
 - **Lời trăn trối (Decal):** Nạn nhân bị chém mở bảng vẽ mực đỏ `15s` (Bot tự dán `d:1..3` sau `1.5s`), dán xuống mặt bàn đúng tọa độ tử vong (`PlaneGeometry(2.2,2.2)` với `polygonOffset`). Sau đó thành hồn ma.
-- **Nhiệm vụ & Bom hẹn giờ:** 3 loại (`fetch`, `hold` giữ E 3s, `trace` tô nét chấm ≥ 70% trong ≥ 2.5s). Tiến độ chung loại bỏ nhiệm vụ chưa làm của Người tốt đã chết/rời phòng. Sói có Bom hẹn giờ (`40s`, giữ E 3s gỡ; ai sống cũng gỡ được).
+- **Nhiệm vụ & Bom hẹn giờ:** 3 loại (`fetch`, `hold` giữ E 3s, `trace` tô nét chấm ≥ 70% trong ≥ 2.5s). Tiến độ chung loại bỏ nhiệm vụ chưa làm của Người tốt đã chết/rời phòng. Sói có Bom hẹn giờ (`40s`, rơi ngẫu nhiên khắp mặt bàn trừ mọi đồ vật & đĩa trung tâm, giữ E 3s gỡ; ai sống cũng gỡ được).
 - **Họp & Chat viết/vẽ tay:** Mặc định `chatMode: 'handwriting'` (PNG `256×96`/`128×48` ≤ 16 KB); host bật được `'both'` (gõ chữ ≤ 60 ký tự + câu nhanh). Tin hồn ma không lộ cho người sống.
 - **Góc nhìn & Di chuyển:** Góc nhìn thứ 3 nghiêng ~55° chuẩn bản gốc Steam (không FPS), **nhảy nhẹ** `Space` vượt vật thấp (`h < 0.6`), sương mù 180 tia, **nút Mosaic cục bộ** (`mosaicRefs` + `mosaicAll`) cho từng người chơi.
 

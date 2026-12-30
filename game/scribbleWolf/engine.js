@@ -17,6 +17,7 @@ const {
   hasLineOfSight,
   getSpawnPositions,
   isInPlateZone,
+  pickRandomBombSpot,
 } = require('./rules');
 const {
   validatePng,
@@ -951,7 +952,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     if (sw.bomb) return { ok: false, error: 'Đang có một quả bom kích hoạt.' };
     if (now < p.sabotageCooldownUntil) return { ok: false, error: 'Chiêu đặt bom đang hồi.' };
 
-    const site = SW_MAP_DESK.bombSites[randomInt(SW_MAP_DESK.bombSites.length)];
+    const site = pickRandomBombSpot(SW_MAP_DESK, () => randomInt(1000000) / 1000000);
     sw.bomb = {
       siteId: site.id,
       label: site.label,

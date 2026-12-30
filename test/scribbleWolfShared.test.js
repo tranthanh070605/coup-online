@@ -256,3 +256,73 @@ test('Phase 5: desk map BFS connectivity (0.5m grid), clear spawns/stations & >=
   const hidden = map.hidingSpots.filter((h) => !Shared.hasLineOfSight({ x: 0, z: 0 }, h, map));
   assert.ok(hidden.length >= 6, `Expected >= 6 hiding spots occluded from plate, got ${hidden.length}`);
 });
+
+test('pickRandomBombSpot places bombs across all quadrants, outside all props & reachable by BFS', () => {
+  const map = Shared.SW_MAP_DESK;
+  const r = Shared.SW_LIMITS.PLAYER_RADIUS;
+  const edgeMargin = 1.4;
+
+  // Build BFS reachability grid from plate center (0,0)
+  const step = 0.5;
+  const cols = Math.floor(map.width / step);
+  const rows = Math.floor(map.depth / step);
+  const toGrid = (x, z) => [
+    Math.max(0, Math.min(cols - 1, Math.round((x + map.halfW) / step))),
+    Math.max(0, Math.min(rows - 1, Math.round((z + map.halfD) / step))),
+  ];
+  const toWorld = (gx, gz) => [gx * step - map.halfW, gz * step - map.halfD];
+
+  const visited = new Uint8Array(cols * rows);
+  const [sx, sz] = toGrid(0, 0);
+  const q = [[sx, sz]];
+  visited[sz * cols + sx] = 1;
+  while (q.length > 0) {
+    const [cx, cz] = q.shift();
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx;
+      const nz = cz + dz;
+      if (nx < 0 || nz < 0 || nx >= cols || nz >= rows) continue;
+      const idx = nz * cols + nx;
+      if (visited[idx]) continue;
+      const [wx, wz] = toWorld(nx, nz);
+      if (Shared.isPointInsideAnyBlocker(wx, wz, r, map)) continue;
+      visited[idx] = 1;
+      q.push([nx, nz]);
+    }
+  }
+
+  const isReachable = (pt) => {
+    const [gx, gz] = toGrid(pt.x, pt.z);
+    for (let ox = -1; ox <= 1; ox += 1) {
+      for (let oz = -1; oz <= 1; oz += 1) {
+        const nx = gx + ox;
+        const nz = gz + oz;
+        if (nx >= 0 && nz >= 0 && nx < cols && nz < rows && visited[nz * cols + nx]) return true;
+      }
+    }
+    return false;
+  };
+
+  const quadrants = new Set();
+  const uniqueSpots = new Set();
+  for (let i = 0; i < 500; i += 1) {
+    const pt = Shared.pickRandomBombSpot(map);
+    assert.ok(pt && typeof pt.label === 'string' && pt.label.length > 0);
+    assert.ok(Math.abs(pt.x) <= map.halfW - edgeMargin + 1e-6, `x out of bounds: ${pt.x}`);
+    assert.ok(Math.abs(pt.z) <= map.halfD - edgeMargin + 1e-6, `z out of bounds: ${pt.z}`);
+    assert.equal(
+      Shared.isPointInsideAnyBlocker(pt.x, pt.z, 0.9, map, 0),
+      false,
+      `Bomb spot overlaps blocker: ${pt.x},${pt.z} (${pt.label})`,
+    );
+    assert.ok(
+      Shared.dist2D(pt.x, pt.z, map.plateZone.x, map.plateZone.z) >= map.plateZone.r + 0.5,
+      `Bomb spot too close to center plate: ${pt.x},${pt.z}`,
+    );
+    assert.equal(isReachable(pt), true, `Bomb spot unreachable by BFS: ${pt.x},${pt.z}`);
+    quadrants.add(`${pt.x >= 0 ? 'E' : 'W'}${pt.z >= 0 ? 'S' : 'N'}`);
+    uniqueSpots.add(`${pt.x},${pt.z}`);
+  }
+  assert.equal(quadrants.size, 4, 'Bomb spots should cover all 4 quadrants');
+  assert.ok(uniqueSpots.size > 100, `Expected many random spots, got ${uniqueSpots.size}`);
+});
