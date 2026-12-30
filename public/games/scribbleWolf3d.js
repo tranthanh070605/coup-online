@@ -46,6 +46,7 @@
   const loadingTex = new Set();
   const bodyMeshes = new Map();
   const decalMeshes = new Map();
+  const activeVfx = [];
   let placeholderTex = null;
 
   function makePlaceholderTex() {
@@ -345,6 +346,127 @@
         ent.fadeOutAt = now;
       }
     }
+
+    // Bodies
+    const seenBodies = new Set();
+    const bList = Array.isArray(frame.b) ? frame.b : [];
+    for (let i = 0; i < bList.length; i += 1) {
+      const [bid, bx, bz, bRef] = bList[i];
+      seenBodies.add(bid);
+      let bm = bodyMeshes.get(bid);
+      if (!bm && THREE && dynamicGroup) {
+        const g = new THREE.Group();
+        const puddle = new THREE.Mesh(
+          new THREE.CircleGeometry(0.95, 20),
+          new THREE.MeshBasicMaterial({ color: 0x7a0010, transparent: true, opacity: 0.45, depthWrite: false }),
+        );
+        puddle.rotation.x = -Math.PI * 0.5;
+        puddle.position.y = 0.032;
+        g.add(puddle);
+        const bodyPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.15, 1.35),
+          new THREE.MeshBasicMaterial({ map: getSpriteTexture(bRef), transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }),
+        );
+        bodyPlane.rotation.x = -Math.PI * 0.5;
+        bodyPlane.rotation.z = 0.6;
+        bodyPlane.position.y = 0.06;
+        g.add(bodyPlane);
+        g.position.set(bx, 0, bz);
+        dynamicGroup.add(g);
+        bm = { group: g, bodyPlane, ref: bRef };
+        bodyMeshes.set(bid, bm);
+      } else if (bm) {
+        bm.bodyPlane.material.map = getSpriteTexture(bRef);
+      }
+    }
+    for (const [bid, bm] of bodyMeshes.entries()) {
+      if (!seenBodies.has(bid)) {
+        if (dynamicGroup) dynamicGroup.remove(bm.group);
+        disposeGroup(bm.group);
+        bodyMeshes.delete(bid);
+      }
+    }
+
+    // Decals (combine visible non-public from snapshot + public decals from game state)
+    const stNow = callbacks.getState ? callbacks.getState() : null;
+    const allDecals = [];
+    if (Array.isArray(frame.d)) {
+      for (const row of frame.d) allDecals.push({ id: row[0], x: row[1], z: row[2], ref: row[3], rot: row[4] });
+    }
+    if (stNow && stNow.sw && Array.isArray(stNow.sw.publicDecals)) {
+      for (const pd of stNow.sw.publicDecals) allDecals.push(pd);
+    }
+    const seenDecals = new Set();
+    for (const d of allDecals) {
+      seenDecals.add(d.id);
+      let dm = decalMeshes.get(d.id);
+      if (!dm && THREE && dynamicGroup) {
+        const geo = new THREE.PlaneGeometry(2.2, 2.2);
+        const mat = new THREE.MeshBasicMaterial({
+          map: getSpriteTexture(d.ref),
+          transparent: true,
+          alphaTest: 0.05,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -2,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI * 0.5;
+        mesh.rotation.z = d.rot || 0;
+        mesh.position.set(d.x, 0.04, d.z);
+        dynamicGroup.add(mesh);
+        dm = { mesh, ref: d.ref };
+        decalMeshes.set(d.id, dm);
+      } else if (dm) {
+        dm.mesh.material.map = getSpriteTexture(d.ref);
+      }
+    }
+    for (const [did, dm] of decalMeshes.entries()) {
+      if (!seenDecals.has(did)) {
+        if (dynamicGroup) dynamicGroup.remove(dm.mesh);
+        dm.mesh.geometry.dispose();
+        dm.mesh.material.dispose();
+        decalMeshes.delete(did);
+      }
+    }
+
+    // FX events
+    if (Array.isArray(frame.fx) && THREE && dynamicGroup) {
+      for (const [type, fx, fz] of frame.fx) {
+        spawnVfx(type, fx, fz, now);
+      }
+    }
+  }
+
+  function spawnVfx(type, x, z, nowMs) {
+    if (!THREE || !dynamicGroup) return;
+    if (type === 'slash') {
+      const geo = new THREE.PlaneGeometry(2.0, 0.28);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xe0102f, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, 0.9, z);
+      mesh.rotation.z = -0.65;
+      dynamicGroup.add(mesh);
+      activeVfx.push({ mesh, startedAt: nowMs, duration: 360, type });
+      shakeIntensity = Math.max(shakeIntensity, 0.35);
+    } else if (type === 'morph') {
+      const geo = new THREE.RingGeometry(0.35, 0.95, 16);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI * 0.5;
+      mesh.position.set(x, 0.2, z);
+      dynamicGroup.add(mesh);
+      activeVfx.push({ mesh, startedAt: nowMs, duration: 550, type });
+    } else if (type === 'ink') {
+      const geo = new THREE.CircleGeometry(1.1, 18);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xb3001b, transparent: true, opacity: 0.65, depthWrite: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI * 0.5;
+      mesh.position.set(x, 0.05, z);
+      dynamicGroup.add(mesh);
+      activeVfx.push({ mesh, startedAt: nowMs, duration: 500, type });
+    }
   }
 
   function resizeRenderer() {
@@ -394,12 +516,30 @@
 
     if (localMesh) {
       const sw = st.sw || {};
-      const ref = (sw.me && sw.me.avatarRef) || localAvatarRef;
+      const ref = (sw.me && sw.me.disguised && sw.me.skinRef)
+        ? sw.me.skinRef
+        : ((sw.me && sw.me.avatarRef) || localAvatarRef);
       localAvatarRef = ref;
       localMesh.spriteMat.map = getSpriteTexture(ref);
       localMesh.spriteMat.opacity = localGhost ? 0.52 : 1;
       localMesh.group.position.set(localPos.x, 0, localPos.z);
       applyWobbleAndJump(localMesh, localPos.moving, localPos.y, localPos.face, timeSec, nowMs < localLandBounceUntil);
+    }
+
+    // Animate & clean transient VFX
+    for (let i = activeVfx.length - 1; i >= 0; i -= 1) {
+      const v = activeVfx[i];
+      const p = (nowMs - v.startedAt) / v.duration;
+      if (p >= 1) {
+        if (dynamicGroup) dynamicGroup.remove(v.mesh);
+        v.mesh.geometry.dispose();
+        v.mesh.material.dispose();
+        activeVfx.splice(i, 1);
+      } else {
+        v.mesh.material.opacity = 1 - p;
+        const s = 1 + p * (v.type === 'morph' ? 1.4 : 0.6);
+        v.mesh.scale.set(s, s, 1);
+      }
     }
 
     const lerpAmt = Math.min(1, dt * 10);
@@ -530,6 +670,7 @@
     remoteMap.clear();
     bodyMeshes.clear();
     decalMeshes.clear();
+    activeVfx.length = 0;
     inputHistory.length = 0;
     if (scene) {
       disposeGroup(scene);

@@ -2,9 +2,10 @@
 
 const {
   SW_MAP_DESK,
-  dist2D,
-  isPointInsideAnyBlocker,
   SW_LIMITS,
+  dist2D,
+  hasLineOfSight,
+  isPointInsideAnyBlocker,
 } = require('./rules');
 
 function pickWaypoint(rng = Math.random) {
@@ -97,7 +98,54 @@ function stepBotsMove(room, _dt, now, rng = Math.random) {
   }
 }
 
+/**
+ * Step bot wolf kill attempts in practiceMode when player chose role='good'.
+ * Prefers killing other bots first; kills player only when isolated (no witness).
+ */
+function stepBotsKill(room, now, actions) {
+  const sw = room.sw;
+  if (!sw || !sw.practiceMode || !actions || typeof actions.kill !== 'function') return;
+
+  for (const p of Object.values(sw.players)) {
+    if (!p.isBot || p.role !== 'wolf' || !p.alive || p.left || p.ghost) continue;
+    if (now < p.killCooldownUntil || now < p.morphUntil || now < p.drawingSkinUntil) continue;
+
+    let chosen = null;
+    let bestBotDist = SW_LIMITS.KILL_RANGE;
+    let humanCandidate = null;
+
+    for (const t of Object.values(sw.players)) {
+      if (t.id === p.id || !t.alive || t.left || t.ghost || t.role === 'wolf') continue;
+      if (!t.isBot && t.disconnectedAt > 0) continue;
+      const d = dist2D(p.x, p.z, t.x, t.z);
+      if (d > SW_LIMITS.KILL_RANGE) continue;
+      if (!hasLineOfSight(p, t, SW_MAP_DESK)) continue;
+      if (t.isBot && d <= bestBotDist) {
+        bestBotDist = d;
+        chosen = t;
+      } else if (!t.isBot) {
+        humanCandidate = t;
+      }
+    }
+
+    if (!chosen && humanCandidate) {
+      // Only attack human when no other living good bot has LOS within vision radius
+      const witnessed = Object.values(sw.players).some((w) => {
+        if (w.id === p.id || w.id === humanCandidate.id || !w.alive || w.left || w.ghost) return false;
+        const d = dist2D(w.x, w.z, p.x, p.z);
+        return d <= SW_LIMITS.VISION_RADIUS_GOOD && hasLineOfSight(w, p, SW_MAP_DESK);
+      });
+      if (!witnessed) chosen = humanCandidate;
+    }
+
+    if (chosen) {
+      actions.kill(p.id, now);
+    }
+  }
+}
+
 module.exports = {
   pickWaypoint,
   stepBotsMove,
+  stepBotsKill,
 };

@@ -371,3 +371,65 @@
   height: 100%;
   z-index: 1;
 }
+
+.sw-playing-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.sw-playing-hud.hidden {
+  display: none !important;
+}
+
+.sw-ghost-pill {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(233, 213, 255, 0.94);
+  color: #5b21b6;
+}
+
+.sw-action-bar {
+  position: fixed;
+  right: 16px;
+  bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  max-width: 60vw;
+}
+
+.sw-action-bar.hidden {
+  display: none !important;
+}
+
+.sw-act-btn {
+  cursor: pointer;
+  border: 2.5px solid #1b1b1f;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-weight: 800;
+  font-size: 0.88rem;
+  background: #fffaf0;
+  color: #1b1b1f;
+  box-shadow: 2px 3px 0 #1b1b1f;
+}
+
+.sw-act-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sw-act-btn.sw-act-kill.is-ready {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.sw-skin-pick-btn {
+  cursor: pointer;
+}

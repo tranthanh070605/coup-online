@@ -275,6 +275,161 @@
         if (ctx) ctx.emitGameEvent('sw:endPractice', {});
       });
     }
+
+    const bindClick = (id, fn) => {
+      const el = qs(id);
+      if (el && !el.dataset.swBound) {
+        el.dataset.swBound = '1';
+        el.addEventListener('click', fn);
+      }
+    };
+
+    bindClick('sw-act-kill', () => ctx && ctx.emitGameEvent('sw:kill', {}));
+    bindClick('sw-act-disguise', () => ctx && ctx.emitGameEvent('sw:toggleDisguise', {}));
+    bindClick('sw-act-skin-open', () => openSkinPicker());
+    bindClick('sw-skin-picker-close', () => {
+      const m = qs('sw-skin-picker');
+      if (m) m.classList.add('hidden');
+    });
+  }
+
+  function openSkinPicker() {
+    if (!latestState || !latestState.sw) return;
+    const modal = qs('sw-skin-picker');
+    const grid = qs('sw-skin-picker-grid');
+    if (!modal || !grid) return;
+    grid.innerHTML = '';
+    const targets = latestState.sw.skinTargets || [];
+    targets.forEach((t) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sw-avatar-card sw-skin-pick-btn';
+      const img = document.createElement('img');
+      img.alt = t.name;
+      applyImageElement(img, t.avatarRef);
+      img.style.width = '76px';
+      img.style.height = '76px';
+      img.style.objectFit = 'contain';
+      const nm = document.createElement('div');
+      nm.className = 'sw-avatar-name';
+      nm.textContent = t.name;
+      btn.appendChild(img);
+      btn.appendChild(nm);
+      btn.addEventListener('click', async () => {
+        modal.classList.add('hidden');
+        await ctx.emitGameEvent('sw:startSkinDraw', { targetPid: t.id });
+      });
+      grid.appendChild(btn);
+    });
+    modal.classList.remove('hidden');
+  }
+
+  function renderSkinDrawOverlay(state) {
+    const sw = state.sw || {};
+    const me = sw.me || {};
+    const host = qs('sw-skin-draw-overlay');
+    const padHost = qs('sw-skin-draw-host');
+    if (!host || !padHost) return;
+    const active = state.phase === SW_PHASES.PLAYING && me.drawingSkinUntil > (state.serverNow || Date.now());
+    if (!active) {
+      host.classList.add('hidden');
+      if (drawPadMode === 'skin') destroyDrawPad();
+      return;
+    }
+    host.classList.remove('hidden');
+    if (!activeDrawPad || drawPadMode !== 'skin') {
+      destroyDrawPad();
+      if (window.ScribbleWolfDrawPad) {
+        activeDrawPad = window.ScribbleWolfDrawPad.create(padHost, {
+          mode: 'skin',
+          size: SW_LIMITS.CANVAS_SIZE,
+          referenceUrl: resolveImageUrl(me.skinTargetRef),
+          referenceLabel: `Mẫu: ${me.skinTargetName || 'Nạn nhân'}`,
+          doneLabel: 'Lưu Da Giả ✓',
+          cancelLabel: 'Hủy',
+          onCancel: () => ctx && ctx.emitGameEvent('sw:cancelSkinDraw', {}),
+          onDone: async (blob) => {
+            const buf = await blob.arrayBuffer();
+            const res = await ctx.emitGameEvent('sw:submitDrawing', { kind: 'skin', png: buf });
+            if (!res || !res.ok) throw new Error((res && res.error) || 'Lưu da giả thất bại');
+            if (res.ref) await cacheLocalBlob(res.ref, blob);
+          },
+        });
+        drawPadMode = 'skin';
+      }
+    }
+  }
+
+  function renderDeathDecalOverlay(state) {
+    const sw = state.sw || {};
+    const me = sw.me || {};
+    const host = qs('sw-decal-draw-overlay');
+    const padHost = qs('sw-decal-draw-host');
+    if (!host || !padHost) return;
+    const active = state.phase === SW_PHASES.PLAYING && !me.alive && !me.ghost && me.deathDrawUntil > 0;
+    if (!active) {
+      host.classList.add('hidden');
+      if (drawPadMode === 'decal') destroyDrawPad();
+      return;
+    }
+    host.classList.remove('hidden');
+    if (!activeDrawPad || drawPadMode !== 'decal') {
+      destroyDrawPad();
+      if (window.ScribbleWolfDrawPad) {
+        activeDrawPad = window.ScribbleWolfDrawPad.create(padHost, {
+          mode: 'decal',
+          size: SW_LIMITS.CANVAS_SIZE,
+          doneLabel: 'Để lại lời trăn trối!',
+          onDone: async (blob) => {
+            const buf = await blob.arrayBuffer();
+            const res = await ctx.emitGameEvent('sw:submitDrawing', { kind: 'decal', png: buf });
+            if (!res || !res.ok) throw new Error((res && res.error) || 'Gửi lời trăn trối thất bại');
+            if (res.ref) await cacheLocalBlob(res.ref, blob);
+          },
+        });
+        drawPadMode = 'decal';
+      }
+    }
+  }
+
+  function renderPlayingHud(state) {
+    const sw = state.sw || {};
+    const me = sw.me || {};
+    const now = state.serverNow || Date.now();
+    const hud = qs('sw-playing-hud');
+    if (!hud) return;
+    hud.classList.toggle('hidden', state.phase !== SW_PHASES.PLAYING);
+
+    const isWolf = me.role === 'wolf' && me.alive && !me.ghost;
+    const wolfBar = qs('sw-wolf-actions');
+    if (wolfBar) wolfBar.classList.toggle('hidden', !isWolf);
+
+    if (isWolf) {
+      const killBtn = qs('sw-act-kill');
+      if (killBtn) {
+        const kcd = Math.max(0, Math.ceil(((me.killCooldownUntil || 0) - now) / 1000));
+        killBtn.disabled = !me.canKillNow;
+        killBtn.classList.toggle('is-ready', Boolean(me.canKillNow));
+        killBtn.textContent = kcd > 0 ? `🔪 Chém (${kcd}s)` : '🔪 Chém';
+      }
+      const skinBtn = qs('sw-act-skin-open');
+      if (skinBtn) {
+        const scd = Math.max(0, Math.ceil(((me.skinCooldownUntil || 0) - now) / 1000));
+        skinBtn.disabled = Boolean(me.disguised) || scd > 0;
+        skinBtn.textContent = scd > 0 ? `🖍️ Vẽ da (${scd}s)` : '🖍️ Vẽ da';
+      }
+      const disBtn = qs('sw-act-disguise');
+      if (disBtn) {
+        disBtn.disabled = !me.skinRef;
+        disBtn.textContent = me.disguised ? '🎭 Lột da (Về gốc)' : '🎭 Mặc da giả';
+      }
+    }
+
+    const ghostBadge = qs('sw-ghost-badge');
+    if (ghostBadge) ghostBadge.classList.toggle('hidden', !me.ghost);
+
+    renderSkinDrawOverlay(state);
+    renderDeathDecalOverlay(state);
   }
 
   function renderDrawPhase(state) {
@@ -445,7 +600,14 @@
           createMosaicCanvas,
         });
       }
+      renderPlayingHud(state);
     } else {
+      const hud = qs('sw-playing-hud');
+      if (hud) hud.classList.add('hidden');
+      const sOverlay = qs('sw-skin-draw-overlay');
+      if (sOverlay) sOverlay.classList.add('hidden');
+      const dOverlay = qs('sw-decal-draw-overlay');
+      if (dOverlay) dOverlay.classList.add('hidden');
       ensureKeyListeners(false);
       destroyDrawPad();
       if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.unmount === 'function') {

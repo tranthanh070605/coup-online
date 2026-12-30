@@ -367,3 +367,128 @@ test('Phase 2: snapshot culls by radius/LOS, hides playerIds, bots patrol safely
   assert.equal(r2.sw.tickInterval, null, 'Tick interval must be cleared on restartToLobby');
   game.destroyRoom(r2);
 });
+
+test('Phase 3: roles, server-validated kill, disguise skin eid rotation, sanitize secrecy & crime-scene decals', () => {
+  const game = new ScribbleWolfGame(() => {}, { tickMs: 5000, morphMs: 100, botDecalDelayMs: 200, deathDrawMs: 200 });
+  const eng = game.getEngine();
+
+  // 7-player game with 2 wolves: wolves know each other; good players do not see roles or skinRef
+  const room = makeRoom(7);
+  game.initRoom(room);
+  assert.equal(game.updateConfig(room, 'p1', { wolfCount: 2 }).ok, true);
+  assert.equal(game.startGame(room, 'p1').ok, true);
+  for (let i = 1; i <= 7; i += 1) {
+    game.handleEvent(room, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 150 + i) });
+  }
+  eng.enterPlayingPhase(room);
+  const wolves = Object.values(room.sw.players).filter((p) => p.role === 'wolf');
+  const goods = Object.values(room.sw.players).filter((p) => p.role === 'good');
+  assert.equal(wolves.length, 2);
+  assert.equal(goods.length, 5);
+
+  const w1 = wolves[0];
+  const w2 = wolves[1];
+  const g1 = goods[0];
+  const g2 = goods[1];
+  const w1State = game.sanitizeStateForPlayer(room, w1.id);
+  assert.equal(w1State.sw.wolfAllies.length, 1);
+  assert.equal(w1State.sw.wolfAllies[0].id, w2.id);
+
+  // Place wolf & good close together for kill tests
+  w1.x = 0; w1.z = 0;
+  w2.x = 0.5; w2.z = 0;
+  g1.x = 1.0; g1.z = 0;
+  g2.x = 12.0; g2.z = 8.0; // far away
+
+  // Good cannot kill
+  assert.equal(game.handleEvent(room, g1.id, 'sw:kill', {}).ok, false);
+  // Wolf on cooldown cannot kill
+  assert.equal(game.handleEvent(room, w1.id, 'sw:kill', {}).ok, false);
+
+  // Expire cooldown; test out of range & LOS block
+  w1.killCooldownUntil = 0;
+  g1.x = 3.0; g1.z = 0;
+  assert.equal(game.handleEvent(room, w1.id, 'sw:kill', {}).ok, false, 'Out of range kill must fail');
+  // Occluded by comb
+  w1.x = -10.5; w1.z = -4.2;
+  g1.x = -10.5; g1.z = -6.8;
+  assert.equal(game.handleEvent(room, w1.id, 'sw:kill', {}).ok, false, 'Occluded kill must fail');
+  // Cannot kill fellow wolf
+  w1.x = 0; w1.z = 0;
+  w2.x = 0.6; w2.z = 0;
+  assert.equal(game.handleEvent(room, w1.id, 'sw:kill', {}).ok, false, 'Must not kill fellow wolf');
+
+  // Disguise: draw skin & attempt toggle while witnessed vs hidden
+  assert.equal(game.handleEvent(room, w1.id, 'sw:startSkinDraw', { targetPid: g1.id }).ok, true);
+  assert.equal(game.handleEvent(room, w1.id, 'sw:kill', {}).ok, false, 'Cannot kill while drawing skin');
+  const skinPng = makeSyntheticPng(256, 256, 222);
+  const subSkin = game.handleEvent(room, w1.id, 'sw:submitDrawing', { kind: 'skin', png: skinPng });
+  assert.equal(subSkin.ok, true);
+
+  // Good player state must NOT reveal wolf skinRef or other roles
+  const g2State = game.sanitizeStateForPlayer(room, g2.id);
+  assert.equal(g2State.sw.me.skinRef, null);
+  assert.equal(g2State.sw.wolfAllies.length, 0);
+  assert.equal(g2State.sw.revealedRoles.length, 0);
+
+  // Toggle fails when witnessed
+  g1.x = 2.0; g1.z = 0;
+  assert.equal(game.handleEvent(room, w1.id, 'sw:toggleDisguise', {}).ok, false);
+
+  // Hide wolf behind comb, toggle succeeds & rotates eid
+  w1.x = -10.5; w1.z = -8.6;
+  g1.x = -10.5; g1.z = -2.0;
+  const oldEid = room.sw.eidOf[w1.id];
+  const tog = game.handleEvent(room, w1.id, 'sw:toggleDisguise', {});
+  assert.equal(tog.ok, true);
+  eng.stepSimulation(room, 0.067, Date.now() + 200);
+  assert.equal(w1.disguised, true);
+  assert.notEqual(room.sw.eidOf[w1.id], oldEid, 'Morph completion MUST rotate eid');
+
+  // Move g2 next to disguised wolf and verify snapshot shows skinRef without playerId
+  g2.x = -9.5; g2.z = -8.6;
+  const snap = eng.buildSnapshot(room, g2.id, Date.now() + 250);
+  const wRow = snap.e.find((row) => row[0] === room.sw.eidOf[w1.id]);
+  assert.ok(wRow);
+  assert.equal(wRow[6], subSkin.ref);
+  assert.equal(JSON.stringify(snap).includes(w1.id), false);
+
+  // Valid kill while disguised -> body created -> victim submits decal -> decal at body coords
+  w1.killCooldownUntil = 0;
+  const killRes = game.handleEvent(room, w1.id, 'sw:kill', {});
+  assert.equal(killRes.ok, true);
+  assert.equal(killRes.targetId, g2.id);
+  const body = room.sw.bodies.find((b) => b.pid === g2.id);
+  assert.ok(body);
+  const decalPng = makeSyntheticPng(256, 256, 260);
+  const decRes = game.handleEvent(room, g2.id, 'sw:submitDrawing', { kind: 'decal', png: decalPng });
+  assert.equal(decRes.ok, true);
+  assert.equal(g2.ghost, true);
+  assert.equal(room.sw.decals.length, 1);
+  assert.equal(room.sw.decals[0].x, body.x);
+  assert.equal(room.sw.decals[0].z, body.z);
+  assert.ok(body.reportableAt <= Date.now());
+  game.destroyRoom(room);
+
+  // Practice mode: practiceRole='good' gives player good + 1 bot wolf; killing bot auto-places d:1..3 after 1.5s
+  const pr = makeRoom(1);
+  game.initRoom(pr);
+  game.updateConfig(pr, 'p1', { practiceRole: 'good' });
+  game.startGame(pr, 'p1');
+  game.handleEvent(pr, 'p1', 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 180) });
+  eng.enterPlayingPhase(pr);
+  assert.equal(pr.sw.players.p1.role, 'good');
+  const botWolves = Object.values(pr.sw.players).filter((p) => p.isBot && p.role === 'wolf');
+  assert.equal(botWolves.length, 1);
+  const bw = botWolves[0];
+  const bv = Object.values(pr.sw.players).find((p) => p.isBot && p.role === 'good');
+  bw.killCooldownUntil = 0;
+  bw.x = 0; bw.z = 0;
+  bv.x = 0.8; bv.z = 0;
+  pr.sw.players.p1.x = 12; pr.sw.players.p1.z = 8;
+  assert.equal(game.handleEvent(pr, bw.id, 'sw:kill', {}).ok, true);
+  eng.stepSimulation(pr, 0.067, Date.now() + 300);
+  assert.equal(bv.ghost, true);
+  assert.match(pr.sw.decals[0].ref, /^d:[1-3]$/);
+  game.destroyRoom(pr);
+});

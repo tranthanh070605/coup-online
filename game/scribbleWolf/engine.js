@@ -11,6 +11,7 @@ const {
   wolfCountFor,
   resolveWolfCount,
   clamp,
+  dist2D,
   resolveMove,
   hasLineOfSight,
   getSpawnPositions,
@@ -22,7 +23,7 @@ const {
   pruneImagesOnRestart,
   replaceImageRef,
 } = require('./images');
-const { stepBotsMove } = require('./bots');
+const { stepBotsMove, stepBotsKill } = require('./bots');
 
 function randomInt(max) {
   if (max <= 1) return 0;
@@ -258,6 +259,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       avatarRef: prevAvatarRef || `p:${presetIdx}`,
       drawDone: Boolean(drawDone),
       skinRef: null,
+      skinTargetPid: null,
       disguised: false,
       morphUntil: 0,
       morphTarget: false,
@@ -411,6 +413,223 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     };
   }
 
+  function assignRoles(room) {
+    const sw = ensureSw(room);
+    const list = Object.values(sw.players);
+    for (const p of list) {
+      p.role = 'good';
+    }
+    if (sw.practiceMode) {
+      const human = list.find((p) => !p.isBot);
+      const bots = list.filter((p) => p.isBot);
+      if (sw.config.practiceRole === 'good' && bots.length > 0) {
+        if (human) human.role = 'good';
+        const wolfIdx = randomInt(bots.length);
+        bots[wolfIdx].role = 'wolf';
+      } else {
+        if (human) human.role = 'wolf';
+      }
+      return;
+    }
+
+    const total = list.length;
+    const wolvesNeeded = resolveWolfCount(total, sw.config.wolfCount);
+    // Fisher-Yates shuffle using crypto.randomInt
+    const indices = list.map((_, i) => i);
+    for (let i = indices.length - 1; i > 0; i -= 1) {
+      const j = randomInt(i + 1);
+      const tmp = indices[i];
+      indices[i] = indices[j];
+      indices[j] = tmp;
+    }
+    for (let k = 0; k < wolvesNeeded; k += 1) {
+      list[indices[k]].role = 'wolf';
+    }
+  }
+
+  function finalizeBodyDecal(room, body, ref, now = Date.now()) {
+    const sw = ensureSw(room);
+    if (!body || body.decalRef) return false;
+    const finalRef = ref || `d:${randomInt(SERVER_ONLY.DECAL_PRESET_COUNT) + 1}`;
+    body.decalRef = finalRef;
+    body.reportableAt = now;
+    const victim = sw.players[body.pid];
+    if (victim) {
+      victim.deathDrawUntil = 0;
+      victim.ghost = true;
+      victim.alive = false;
+    }
+    const rot = round2((randomInt(61) - 30) / 100); // [-0.3, +0.3]
+    sw.decals.push({
+      id: `d_${crypto.randomBytes(3).toString('hex')}`,
+      x: body.x,
+      z: body.z,
+      ref: finalRef,
+      rot,
+      public: false,
+    });
+    sw.pendingFx.push({ type: 'ink', x: body.x, z: body.z });
+    return true;
+  }
+
+  function canToggleDisguise(room, wolf) {
+    const sw = ensureSw(room);
+    for (const other of Object.values(sw.players)) {
+      if (other.id === wolf.id || other.left || !other.alive || other.ghost) continue;
+      if (other.role === 'wolf') continue;
+      const vr = visionRadiusFor(other);
+      if (dist2D(other.x, other.z, wolf.x, wolf.z) <= vr && hasLineOfSight(other, wolf, SW_MAP_DESK)) {
+        return { ok: false, error: 'Đang có người nhìn thấy bạn! Hãy nấp sau vật cản để lột da.' };
+      }
+    }
+    return { ok: true };
+  }
+
+  function executeKill(room, wolfId, now = Date.now()) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) {
+      return { ok: false, error: 'Chỉ chém được trong pha chơi.' };
+    }
+    const wolf = sw.players[wolfId];
+    if (!wolf || !wolf.alive || wolf.ghost || wolf.left) {
+      return { ok: false, error: 'Bạn không thể hành động.' };
+    }
+    if (wolf.role !== 'wolf') {
+      return { ok: false, error: 'Chỉ Sói mới được chém.' };
+    }
+    if (now < wolf.killCooldownUntil) {
+      return { ok: false, error: 'Chiêu chém đang hồi.' };
+    }
+    if (now < wolf.drawingSkinUntil) {
+      return { ok: false, error: 'Không thể chém khi đang vẽ da giả.' };
+    }
+    if (now < wolf.morphUntil) {
+      return { ok: false, error: 'Không thể chém khi đang biến hình.' };
+    }
+
+    // Server selects closest valid target within KILL_RANGE & LOS
+    let target = null;
+    let bestDist = Infinity;
+    for (const p of Object.values(sw.players)) {
+      if (p.id === wolfId || !p.alive || p.ghost || p.left) continue;
+      if (p.role === 'wolf') continue;
+      if (isPlayerFadedDisconnect(p, now)) continue;
+      const d = dist2D(wolf.x, wolf.z, p.x, p.z);
+      if (d > SW_LIMITS.KILL_RANGE) continue;
+      if (!hasLineOfSight(wolf, p, SW_MAP_DESK)) continue;
+      if (d < bestDist) {
+        bestDist = d;
+        target = p;
+      }
+    }
+
+    if (!target) {
+      return { ok: false, error: 'Không có mục tiêu hợp lệ trong tầm chém.' };
+    }
+
+    // Execute kill
+    target.alive = false;
+    target.ghost = false; // becomes ghost after decal is placed
+    target.carrying = null;
+    target.holdStartedAt = 0;
+    target.input.mx = 0;
+    target.input.mz = 0;
+    target.input.jump = false;
+    target.deathDrawUntil = target.isBot ? now + timers.botDecalDelayMs : now + timers.deathDrawMs;
+
+    const body = {
+      id: `b_${crypto.randomBytes(3).toString('hex')}`,
+      pid: target.id,
+      x: round2(target.x),
+      z: round2(target.z),
+      skinRef: target.disguised && target.skinRef ? target.skinRef : target.avatarRef,
+      decalRef: null,
+      reportableAt: Infinity,
+      isBot: target.isBot,
+    };
+    sw.bodies.push(body);
+
+    const cdMs = sw.config.killCooldownSec * 1000;
+    for (const w of Object.values(sw.players)) {
+      if (w.role === 'wolf') {
+        w.killCooldownUntil = now + cdMs;
+      }
+    }
+    wolf.slashAnimUntil = now + 400;
+    sw.pendingFx.push({ type: 'slash', x: round2(target.x), z: round2(target.z) });
+
+    return { ok: true, targetId: target.id, bodyId: body.id };
+  }
+
+  function handleStartSkinDraw(room, playerId, payload = {}) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) {
+      return { ok: false, error: 'Chỉ vẽ da giả trong pha chơi.' };
+    }
+    const wolf = sw.players[playerId];
+    const now = Date.now();
+    if (!wolf || wolf.role !== 'wolf' || !wolf.alive || wolf.ghost) {
+      return { ok: false, error: 'Chỉ Sói còn sống mới vẽ được da giả.' };
+    }
+    if (wolf.disguised) {
+      return { ok: false, error: 'Hãy lột da về dạng gốc trước khi vẽ lại.' };
+    }
+    if (now < wolf.skinCooldownUntil) {
+      return { ok: false, error: 'Đang hồi chiêu vẽ da giả.' };
+    }
+    const targetPid = payload && typeof payload.targetPid === 'string' ? payload.targetPid : '';
+    const target = sw.players[targetPid];
+    if (!target || target.id === playerId || !target.alive || target.left) {
+      return { ok: false, error: 'Mục tiêu vẽ nhái không hợp lệ.' };
+    }
+    wolf.drawingSkinUntil = now + timers.skinDrawMs;
+    wolf.skinTargetPid = targetPid;
+    wolf.input.mx = 0;
+    wolf.input.mz = 0;
+    wolf.input.jump = false;
+    return { ok: true, endsAt: wolf.drawingSkinUntil, targetRef: target.avatarRef };
+  }
+
+  function handleCancelSkinDraw(room, playerId) {
+    const sw = ensureSw(room);
+    const wolf = sw.players[playerId];
+    if (!wolf) return { ok: false, error: 'Người chơi không hợp lệ.' };
+    wolf.drawingSkinUntil = 0;
+    wolf.skinTargetPid = null;
+    return { ok: true };
+  }
+
+  function handleToggleDisguise(room, playerId) {
+    const sw = ensureSw(room);
+    if (room.phase !== SW_PHASES.PLAYING) {
+      return { ok: false, error: 'Chỉ lột da được trong pha chơi.' };
+    }
+    const wolf = sw.players[playerId];
+    const now = Date.now();
+    if (!wolf || wolf.role !== 'wolf' || !wolf.alive || wolf.ghost) {
+      return { ok: false, error: 'Chỉ Sói còn sống mới lột da được.' };
+    }
+    if (!wolf.skinRef) {
+      return { ok: false, error: 'Bạn chưa vẽ Da giả nào.' };
+    }
+    if (now < wolf.drawingSkinUntil) {
+      return { ok: false, error: 'Đang vẽ da giả.' };
+    }
+    if (now < wolf.morphUntil) {
+      return { ok: false, error: 'Đang biến hình.' };
+    }
+    const check = canToggleDisguise(room, wolf);
+    if (!check.ok) return check;
+
+    wolf.morphTarget = !wolf.disguised;
+    wolf.morphUntil = now + timers.morphMs;
+    wolf.input.mx = 0;
+    wolf.input.mz = 0;
+    wolf.input.jump = false;
+    sw.pendingFx.push({ type: 'morph', x: round2(wolf.x), z: round2(wolf.z) });
+    return { ok: true, morphUntil: wolf.morphUntil, targetDisguised: wolf.morphTarget };
+  }
+
   function stepSimulation(room, dtSec = 1 / SW_LIMITS.TICK_HZ, now = Date.now()) {
     const sw = ensureSw(room);
     if (room.phase !== SW_PHASES.PLAYING) return;
@@ -418,6 +637,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     const dt = clamp(dtSec, 0.001, 0.15);
     let stateChanged = false;
 
+    // 1. Track disconnects for human players
     for (const hp of room.players || []) {
       const p = sw.players[hp.id];
       if (!p || p.isBot || p.left) continue;
@@ -437,10 +657,46 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       }
     }
 
-    if (sw.practiceMode) {
-      stepBotsMove(room, dt, now);
+    // 2. Finish morph transitions (rotate eid every time!) and skin draw timeouts
+    for (const p of Object.values(sw.players)) {
+      if (p.morphUntil > 0 && now >= p.morphUntil) {
+        p.morphUntil = 0;
+        p.disguised = Boolean(p.morphTarget);
+        assignNewEid(sw, p.id);
+        sw.pendingFx.push({ type: 'morph', x: round2(p.x), z: round2(p.z) });
+        stateChanged = true;
+      }
+      if (p.drawingSkinUntil > 0 && now >= p.drawingSkinUntil) {
+        p.drawingSkinUntil = 0;
+        p.skinTargetPid = null;
+        stateChanged = true;
+      }
+      // Expired death-draw (human or bot 1.5s auto decal)
+      if (p.deathDrawUntil > 0 && now >= p.deathDrawUntil) {
+        const body = sw.bodies.find((b) => b.pid === p.id && !b.decalRef);
+        if (body) {
+          finalizeBodyDecal(room, body, null, now);
+        } else {
+          p.deathDrawUntil = 0;
+          p.ghost = true;
+        }
+        stateChanged = true;
+      }
     }
 
+    // 3. Bots move & bot wolf kill check
+    if (sw.practiceMode) {
+      stepBotsMove(room, dt, now);
+      stepBotsKill(room, now, {
+        kill: (wid, t) => {
+          const r = executeKill(room, wid, t);
+          if (r.ok) stateChanged = true;
+          return r;
+        },
+      });
+    }
+
+    // 4. Authoritative movement & light jump
     for (const p of Object.values(sw.players)) {
       if (p.left) continue;
       const stale = !p.isBot && now - p.lastInputAt > SW_LIMITS.INPUT_STALE_MS;
@@ -448,7 +704,8 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         now < p.drawingSkinUntil ||
         now < p.morphUntil ||
         p.disconnectedAt > 0 ||
-        p.holdStartedAt > 0,
+        p.holdStartedAt > 0 ||
+        (!p.alive && !p.ghost),
       );
       const mx = stale || locked ? 0 : p.input.mx;
       const mz = stale || locked ? 0 : p.input.mz;
@@ -518,6 +775,12 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         p.avatarRef = p.prevAvatarRef || `p:${randomInt(SERVER_ONLY.PRESET_COUNT) + 1}`;
         p.drawDone = true;
       }
+    }
+
+    assignRoles(room);
+    const killInitAt = Date.now() + (sw.practiceMode ? 3000 : sw.config.killCooldownSec * 1000);
+    for (const p of Object.values(sw.players)) {
+      if (p.role === 'wolf') p.killCooldownUntil = killInitAt;
     }
 
     room.phase = SW_PHASES.ROLE_REVEAL;
@@ -719,7 +982,49 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       return { ok: true, ref: stored.ref };
     }
 
-    return { ok: false, error: 'Chế độ vẽ này chưa mở trong pha hiện tại.' };
+    if (kind === 'skin') {
+      if (room.phase !== SW_PHASES.PLAYING) {
+        return { ok: false, error: 'Chỉ vẽ da giả trong pha chơi.' };
+      }
+      if (player.role !== 'wolf' || !player.alive || player.ghost) {
+        return { ok: false, error: 'Chỉ Sói còn sống mới vẽ được da giả.' };
+      }
+      if (Date.now() > player.drawingSkinUntil) {
+        return { ok: false, error: 'Chưa mở bảng vẽ da giả hoặc đã hết giờ.' };
+      }
+      const validated = validatePng(payload.png, 'skin');
+      if (!validated.ok) return validated;
+      const stored = storeImage(sw, validated);
+      if (!stored.ok) return stored;
+      player.skinRef = stored.ref;
+      player.drawingSkinUntil = 0;
+      player.skinTargetPid = null;
+      player.skinCooldownUntil = Date.now() + timers.skinCooldownMs;
+      return { ok: true, ref: stored.ref };
+    }
+
+    if (kind === 'decal') {
+      const body = sw.bodies.find((b) => b.pid === playerId && !b.decalRef);
+      if (!body) {
+        return { ok: false, error: 'Không có hiện trường cần vẽ.' };
+      }
+      const now = Date.now();
+      const inGrace = sw.meeting && now <= (sw.meeting.graceUntil || 0);
+      if (room.phase === SW_PHASES.PLAYING && now > player.deathDrawUntil) {
+        return { ok: false, error: 'Đã hết thời gian vẽ lời trăn trối.' };
+      }
+      if (room.phase !== SW_PHASES.PLAYING && !inGrace) {
+        return { ok: false, error: 'Không thể gửi lời trăn trối lúc này.' };
+      }
+      const validated = validatePng(payload.png, 'decal');
+      if (!validated.ok) return validated;
+      const stored = storeImage(sw, validated);
+      if (!stored.ok) return stored;
+      finalizeBodyDecal(room, body, stored.ref, now);
+      return { ok: true, ref: stored.ref };
+    }
+
+    return { ok: false, error: 'Loại bản vẽ không hợp lệ.' };
   }
 
   function handleKeepAvatar(room, playerId) {
@@ -768,6 +1073,14 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         return handleKeepAvatar(room, playerId);
       case 'sw:fetchImages':
         return handleFetchImages(room, playerId, payload);
+      case 'sw:startSkinDraw':
+        return handleStartSkinDraw(room, playerId, payload);
+      case 'sw:cancelSkinDraw':
+        return handleCancelSkinDraw(room, playerId);
+      case 'sw:toggleDisguise':
+        return handleToggleDisguise(room, playerId);
+      case 'sw:kill':
+        return executeKill(room, playerId, Date.now());
       case 'sw:hostHideImage':
         return handleHostHideImage(room, playerId, payload);
       case 'sw:endPractice':
@@ -835,6 +1148,38 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
       return base;
     });
 
+    const viewerIsWolf = Boolean(me && me.role === 'wolf');
+    const viewerIsGhost = Boolean(me && me.ghost);
+    const showAllRoles = room.phase === SW_PHASES.GAME_OVER || viewerIsGhost;
+
+    const wolfAllies = viewerIsWolf || showAllRoles
+      ? allSwPlayers.filter((p) => p.role === 'wolf' && p.id !== viewerPlayerId).map((p) => ({ id: p.id, name: p.name }))
+      : [];
+
+    const skinTargets = viewerIsWolf && room.phase === SW_PHASES.PLAYING
+      ? allSwPlayers.filter((p) => p.id !== viewerPlayerId && p.alive && !p.left).map((p) => ({
+          id: p.id,
+          name: p.name,
+          avatarRef: p.avatarRef,
+        }))
+      : [];
+
+    const canKillNow = Boolean(
+      viewerIsWolf && me.alive && !me.ghost && room.phase === SW_PHASES.PLAYING &&
+      now >= me.killCooldownUntil && now >= me.morphUntil && now >= me.drawingSkinUntil &&
+      allSwPlayers.some((t) =>
+        t.id !== viewerPlayerId && t.alive && !t.ghost && !t.left && t.role !== 'wolf' &&
+        !isPlayerFadedDisconnect(t, now) &&
+        dist2D(me.x, me.z, t.x, t.z) <= SW_LIMITS.KILL_RANGE &&
+        hasLineOfSight(me, t, SW_MAP_DESK),
+      ),
+    );
+
+    const skinTargetPlayer = me && me.skinTargetPid ? sw.players[me.skinTargetPid] : null;
+    const publicDecals = sw.decals.filter((d) => d.public || viewerIsGhost).map((d) => ({
+      id: d.id, x: d.x, z: d.z, ref: d.ref, rot: d.rot,
+    }));
+
     return {
       gameType: 'scribble-wolf',
       code: room.code,
@@ -851,12 +1196,25 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         drawDoneCount,
         drawTotalCount: drawList.length,
         drawPlayers: drawList,
+        wolfAllies,
+        skinTargets,
+        publicDecals,
         me: me
           ? {
               id: me.id,
               role: room.phase === SW_PHASES.PLAYING || room.phase === SW_PHASES.ROLE_REVEAL || room.phase === SW_PHASES.GAME_OVER ? me.role : null,
               avatarRef: me.avatarRef,
               prevAvatarRef: me.prevAvatarRef,
+              skinRef: viewerIsWolf ? me.skinRef : null,
+              disguised: viewerIsWolf ? me.disguised : false,
+              morphUntil: viewerIsWolf ? me.morphUntil : 0,
+              drawingSkinUntil: viewerIsWolf ? me.drawingSkinUntil : 0,
+              skinTargetRef: skinTargetPlayer ? skinTargetPlayer.avatarRef : null,
+              skinTargetName: skinTargetPlayer ? skinTargetPlayer.name : null,
+              killCooldownUntil: viewerIsWolf ? me.killCooldownUntil : 0,
+              skinCooldownUntil: viewerIsWolf ? me.skinCooldownUntil : 0,
+              canKillNow,
+              deathDrawUntil: me.deathDrawUntil || 0,
               drawDone: me.drawDone,
               alive: me.alive,
               ghost: me.ghost,
@@ -868,6 +1226,9 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         effectiveWolfCount: sw.practiceMode
           ? 1
           : resolveWolfCount((room.players || []).length, sw.config.wolfCount),
+        revealedRoles: showAllRoles
+          ? allSwPlayers.map((p) => ({ id: p.id, name: p.name, role: p.role, alive: p.alive }))
+          : [],
       },
     };
   }

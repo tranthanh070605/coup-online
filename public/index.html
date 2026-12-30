@@ -1854,6 +1854,41 @@
         <div id="sw-preview-grid" class="sw-avatar-grid"></div>
       </div>
     </div>
+
+    <div id="sw-playing-hud" class="sw-playing-hud hidden">
+      <div id="sw-ghost-badge" class="sw-pill sw-ghost-pill hidden">👻 HỒN MA — Quan sát tự do</div>
+      <div id="sw-wolf-actions" class="sw-action-bar hidden">
+        <button type="button" id="sw-act-kill" class="sw-act-btn sw-act-kill">🔪 Chém</button>
+        <button type="button" id="sw-act-skin-open" class="sw-act-btn">🖍️ Vẽ da</button>
+        <button type="button" id="sw-act-disguise" class="sw-act-btn">🎭 Lột da</button>
+      </div>
+    </div>
+
+    <div id="sw-skin-picker" class="sw-overlay hidden">
+      <div class="sw-card">
+        <h2>🎭 Chọn người để vẽ nhái da giả</h2>
+        <p class="sw-sub">Ảnh gốc sẽ hiện bên cạnh để nhìn mẫu — không tô đè lên được!</p>
+        <div id="sw-skin-picker-grid" class="sw-avatar-grid"></div>
+        <div class="sw-drawpad-actions" style="margin-top:12px;">
+          <button type="button" id="sw-skin-picker-close" class="btn btn-ghost">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sw-skin-draw-overlay" class="sw-overlay hidden">
+      <div class="sw-card">
+        <h2>🖍️ Họa Bì — Vẽ nhái da giả (45s)</h2>
+        <div id="sw-skin-draw-host"></div>
+      </div>
+    </div>
+
+    <div id="sw-decal-draw-overlay" class="sw-overlay hidden">
+      <div class="sw-card">
+        <h2 style="color:#b3001b;">🩸 Bạn đã bị hạ gục! Vẽ lời trăn trối (15s)</h2>
+        <p class="sw-sub">Bức vẽ mực đỏ sẽ dán thẳng xuống mặt bàn tại vị trí của bạn.</p>
+        <div id="sw-decal-draw-host"></div>
+      </div>
+    </div>
   </main>
 
   <main id="view-we-gotta-go" class="view" aria-label="We Gotta Go 3D">
