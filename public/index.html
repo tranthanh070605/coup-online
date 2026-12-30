@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="/games/pigeonAgents.css" />
   <link rel="stylesheet" href="/games/animalGuess.css" />
   <link rel="stylesheet" href="/games/weGottaGo.css" />
+  <link rel="stylesheet" href="/games/scribbleWolf.css" />
   <link rel="stylesheet" href="/games/lobby3d.css" />
 </head>
 <body>
@@ -115,6 +116,7 @@
               <button type="button" class="seg-btn" data-gametype="secret-hitler">🦅 Secret Hitler (5–10 người)</button>
               <button type="button" class="seg-btn" data-gametype="love-letter">💌 Love Letter (2–8 người)</button>
               <button type="button" class="seg-btn" data-gametype="we-gotta-go">🚽 We Gotta Go 3D (1–8 người)</button>
+              <button type="button" class="seg-btn" data-gametype="scribble-wolf">🖍️ Sói Vẽ Bậy — Scribble Wolf (1–10 người)</button>
             </div>
           </div>
 
@@ -705,6 +707,53 @@
           </div>
         </div>
         <div id="lobby-config-animal-guess" class="hidden"></div>
+        <div id="lobby-config-scribble-wolf" class="hidden">
+          <div class="config-block" id="sw-practice-role-block">
+            <div class="config-label"><span>🎯 Vai Luyện tập đơn (1 người + 5 Bot)</span></div>
+            <div class="seg-group" id="sw-cfg-practice-role">
+              <button type="button" class="seg-btn active" data-practice-role="wolf">🐺 Thử làm Sói (Vẽ da, chém Bot)</button>
+              <button type="button" class="seg-btn" data-practice-role="good">🧑‍🎨 Thử làm Người tốt (Nhiệm vụ, bom)</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>⏱️ Thời gian vẽ avatar đầu trận</span></div>
+            <div class="seg-group" id="sw-cfg-draw">
+              <button type="button" class="seg-btn active" data-draw-seconds="90">90 giây</button>
+              <button type="button" class="seg-btn" data-draw-seconds="120">120 giây</button>
+            </div>
+          </div>
+          <div class="config-block" id="sw-wolf-count-block">
+            <div class="config-label"><span>🐺 Số Sói</span></div>
+            <div class="seg-group" id="sw-cfg-wolves">
+              <button type="button" class="seg-btn active" data-wolf-count="auto">Tự động</button>
+              <button type="button" class="seg-btn" data-wolf-count="1">1 Sói</button>
+              <button type="button" class="seg-btn" data-wolf-count="2">2 Sói</button>
+              <button type="button" class="seg-btn" data-wolf-count="3">3 Sói</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>✍️ Kiểu trò chuyện khi họp</span></div>
+            <div class="seg-group" id="sw-cfg-chat">
+              <button type="button" class="seg-btn active" data-chat-mode="handwriting">Chỉ viết/vẽ tay (Chuẩn gốc)</button>
+              <button type="button" class="seg-btn" data-chat-mode="both">Viết tay + Gõ chữ</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>💣 Bom hẹn giờ phá hoại</span></div>
+            <div class="seg-group" id="sw-cfg-bomb">
+              <button type="button" class="seg-btn active" data-bomb-enabled="true">Bật</button>
+              <button type="button" class="seg-btn" data-bomb-enabled="false">Tắt</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>🪪 Lộ vai khi bị bỏ phiếu loại</span></div>
+            <div class="seg-group" id="sw-cfg-confirm">
+              <button type="button" class="seg-btn active" data-confirm-ejects="false">Không lộ</button>
+              <button type="button" class="seg-btn" data-confirm-ejects="true">Có lộ vai</button>
+            </div>
+          </div>
+        </div>
+
         <div id="lobby-config-we-gotta-go" class="hidden">
           <div class="config-block">
             <div class="config-label"><span>Chế độ chơi</span></div>
@@ -1771,6 +1820,42 @@
     </div>
   </main>
 
+  <!-- SCRIBBLE WOLF VIEW -->
+  <main id="view-scribble-wolf" class="view" aria-label="Sói Vẽ Bậy — Scribble Wolf">
+    <div id="sw-stage-3d" class="sw-stage-3d"></div>
+
+    <div class="sw-topbar">
+      <div class="sw-topbar-left">
+        <span class="sw-pill">🖍️ Sói Vẽ Bậy</span>
+        <span id="sw-hud-timer" class="sw-pill"></span>
+      </div>
+      <div class="sw-topbar-right">
+        <button type="button" id="sw-btn-mosaic-all" class="sw-pill-btn">🔲 Mosaic</button>
+        <button type="button" id="sw-btn-end-practice" class="sw-pill-btn sw-danger hidden">🚪 Kết thúc luyện tập</button>
+      </div>
+    </div>
+
+    <div id="sw-phase-draw" class="sw-overlay hidden">
+      <div class="sw-card">
+        <h2>🎨 Tự vẽ nhân vật của bạn</h2>
+        <p class="sw-sub">Vẽ nét càng độc càng dễ nhận ra — cẩn thận kẻo Sói vẽ nhái! <strong id="sw-draw-progress"></strong></p>
+        <div id="sw-draw-pad-host"></div>
+        <div id="sw-draw-wait" class="hidden">
+          <p class="sw-sub">✅ Bạn đã vẽ xong! Chờ mọi người cùng vào bàn…</p>
+          <div id="sw-draw-wait-grid" class="sw-avatar-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sw-phase-preview" class="sw-overlay hidden">
+      <div class="sw-card">
+        <div id="sw-role-banner" class="sw-role-banner"></div>
+        <h2>👀 Dàn nhân vật ván này</h2>
+        <div id="sw-preview-grid" class="sw-avatar-grid"></div>
+      </div>
+    </div>
+  </main>
+
   <main id="view-we-gotta-go" class="view" aria-label="We Gotta Go 3D">
     <div id="wgg-canvas-wrap"></div>
     <div id="wgg-aim-zone" aria-label="Kéo để xoay góc nhìn"></div>
@@ -2303,6 +2388,19 @@
         </ul>
       </div>
 
+      <div id="rules-content-scribble-wolf" class="rules-content hidden">
+        <section class="rules-section">
+          <h3>🖍️ Sói Vẽ Bậy — Scribble Wolf (1–10 người)</h3>
+          <p>Game suy luận xã hội 2.5D trên mặt bàn thu nhỏ: tự vẽ nhân vật phẳng chạy giữa lược, hộp diêm, sổ tay, đĩa than khổng lồ!</p>
+          <ul>
+            <li><b>Tự vẽ Avatar:</b> Đầu trận mọi người có 90/120s tự vẽ nhân vật (bút, tẩy, đổ màu, 20 màu). Chơi 1 mình sẽ tự bật <b>Luyện tập đơn (+ 5 Bot)</b>.</li>
+            <li><b>Họa Bì (Sói):</b> Chọn 1 nạn nhân để tự tay vẽ nhái (chỉ nhìn mẫu bên cạnh, không tô đè). Nấp sau vật cản không ai thấy để lột da/hóa trang!</li>
+            <li><b>Lời trăn trối:</b> Bị chém sẽ mở bảng vẽ mực đỏ 15s, dán thẳng xuống mặt bàn ngay vị trí tử vong.</li>
+            <li><b>Họp &amp; Chat viết tay:</b> Báo cáo xác hoặc nhấn nút ở đĩa ăn giữa bàn. Mặc định trò chuyện bằng <b>viết/vẽ tay</b>; có thể nhấn nút <b>🔲 Mosaic</b> để làm mờ tranh trên màn hình bạn.</li>
+            <li><b>Điều khiển:</b> <code>WASD</code>/mũi tên di chuyển · <code>Space</code> nhảy nhẹ vượt bút chì/cục tẩy · <code>E</code> tương tác/giữ gỡ bom.</li>
+          </ul>
+        </section>
+      </div>
       <div id="rules-content-we-gotta-go" class="rules-content hidden">
         <section class="rules-section">
           <h3>🚽 We Gotta Go 3D (1–8 người)</h3>
@@ -2800,6 +2898,11 @@
   <script src="/games/weGottaGoAudio.js"></script>
   <script src="/games/weGottaGo3d.js"></script>
   <script src="/games/weGottaGo.js"></script>
+  <script src="/games/scribbleWolfShared.js"></script>
+  <script src="/games/scribbleWolfDrawPad.js"></script>
+  <script src="/games/scribbleWolfAudio.js"></script>
+  <script src="/games/scribbleWolf3d.js"></script>
+  <script src="/games/scribbleWolf.js"></script>
   <script src="/games/room3dCatalog.js"></script>
   <script src="/games/room3dCharacters.js"></script>
   <script src="/games/room3dScene.js"></script>

@@ -320,3 +320,45 @@ test('6. /assets serves 7-day cache header while /client.js stays uncached (max-
   assert.ok(jsCache.includes('max-age=0'), `Unexpected /client.js cache-control: ${jsCache}`);
   await jsRes.text();
 });
+
+test('7. runRoomAction honors skipBroadcast: true without emitting extra game:state', async (t) => {
+  const ctx = await startTestServer(t);
+  const c1 = await connectSocketIo(ctx);
+  const c2 = await connectSocketIo(ctx);
+
+  let c1States = 0;
+  let c2States = 0;
+  const countStates = (ws, cb) => {
+    ws.addEventListener('message', (ev) => {
+      const msg = String(ev.data || '');
+      if (msg.startsWith('42["game:state"')) cb();
+    });
+  };
+  countStates(c1.ws, () => { c1States += 1; });
+  countStates(c2.ws, () => { c2States += 1; });
+
+  const created = await c1.emitAck('room:create', { name: 'Host' });
+  assert.equal(created.ok, true);
+  const joined = await c2.emitAck('room:join', { roomCode: created.roomCode, name: 'Guest' });
+  assert.equal(joined.ok, true);
+
+  const sel = await c1.emitAck('lobby:selectGame', { gameType: 'scribble-wolf' });
+  assert.equal(sel.ok, true);
+  await new Promise((r) => setTimeout(r, 50));
+
+  const beforeC1 = c1States;
+  const beforeC2 = c2States;
+  assert.ok(beforeC1 >= 1 && beforeC2 >= 1, 'Expected initial game:state broadcasts');
+
+  const fetchRes = await c1.emitAck('game:event', { event: 'sw:fetchImages', payload: { refs: ['i:deadbeef0000'] } });
+  assert.equal(fetchRes.ok, true);
+  assert.equal(fetchRes.skipBroadcast, true);
+  assert.deepEqual(fetchRes.images, {});
+  await new Promise((r) => setTimeout(r, 80));
+
+  assert.equal(c1States, beforeC1, 'skipBroadcast must not broadcast game:state to caller');
+  assert.equal(c2States, beforeC2, 'skipBroadcast must not broadcast game:state to other clients');
+
+  await c1.close();
+  await c2.close();
+});

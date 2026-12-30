@@ -1,0 +1,373 @@
+/* Sói Vẽ Bậy — Scribble Wolf */
+
+#view-scribble-wolf {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #f5ebd6 0%, #d8c39e 70%, #b59a6e 100%);
+  color: #1b1b1f;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.sw-topbar {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.sw-topbar > * {
+  pointer-events: auto;
+}
+
+.sw-pill {
+  background: rgba(255, 250, 238, 0.92);
+  border: 2.5px solid #1b1b1f;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  box-shadow: 2px 3px 0 #1b1b1f;
+  color: #1b1b1f;
+}
+
+.sw-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sw-pill-btn {
+  cursor: pointer;
+  background: #fffaf0;
+  border: 2.5px solid #1b1b1f;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  box-shadow: 2px 3px 0 #1b1b1f;
+  color: #1b1b1f;
+}
+
+.sw-pill-btn.active {
+  background: #facc15;
+}
+
+.sw-pill-btn.sw-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sw-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 14px 16px;
+  z-index: 20;
+  overflow-y: auto;
+  background: rgba(245, 235, 214, 0.92);
+}
+
+.sw-overlay.hidden {
+  display: none !important;
+}
+
+.sw-card {
+  width: min(760px, 100%);
+  background: #fffdf7;
+  border: 3px solid #1b1b1f;
+  border-radius: 18px;
+  box-shadow: 5px 6px 0 #1b1b1f;
+  padding: 16px;
+}
+
+.sw-card h2 {
+  margin: 0 0 6px;
+  font-size: 1.3rem;
+}
+
+.sw-sub {
+  margin: 0 0 12px;
+  color: #4b5563;
+  font-size: 0.92rem;
+}
+
+/* DrawPad */
+.sw-drawpad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.sw-drawpad-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.sw-drawpad-ref {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  background: #f3f4f6;
+  border: 2px dashed #6b7280;
+  border-radius: 12px;
+}
+
+.sw-drawpad-ref-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #4b5563;
+}
+
+.sw-drawpad-ref img {
+  width: 156px;
+  height: 156px;
+  object-fit: contain;
+  opacity: 0.85;
+}
+
+.sw-drawpad-canvas-wrap {
+  width: min(300px, 78vw);
+  border: 3px solid #1b1b1f;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 3px 4px 0 #1b1b1f;
+  background-image:
+    linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
+    linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e5e7eb 75%),
+    linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-color: #ffffff;
+}
+
+.sw-drawpad--chat .sw-drawpad-canvas-wrap {
+  width: min(340px, 90vw);
+}
+
+.sw-drawpad-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sw-drawpad-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+
+.sw-dp-btn {
+  border: 2px solid #1b1b1f;
+  background: #ffffff;
+  color: #1b1b1f;
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.sw-dp-btn.active {
+  background: #fde047;
+  box-shadow: 1px 2px 0 #1b1b1f;
+}
+
+.sw-dp-btn.sw-dp-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sw-drawpad-sizes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sw-dp-size {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #1b1b1f;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+
+.sw-dp-size span {
+  display: block;
+  border-radius: 50%;
+  background: #1b1b1f;
+}
+
+.sw-dp-size.active {
+  background: #bae6fd;
+}
+
+.sw-drawpad-palette {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  max-width: 420px;
+}
+
+.sw-dp-color {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 2px solid #1b1b1f;
+  cursor: pointer;
+}
+
+.sw-dp-color.active {
+  transform: scale(1.18);
+  outline: 2.5px solid #2563eb;
+}
+
+.sw-drawpad-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.sw-drawpad-status {
+  min-height: 18px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #374151;
+}
+
+.sw-drawpad-status.is-error {
+  color: #dc2626;
+}
+
+/* Avatar Grid */
+.sw-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.sw-avatar-card {
+  border: 2.5px solid #1b1b1f;
+  border-radius: 14px;
+  padding: 8px;
+  background: #ffffff;
+  text-align: center;
+  box-shadow: 2px 3px 0 #1b1b1f;
+}
+
+.sw-avatar-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #f9fafb;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px dashed #d1d5db;
+}
+
+.sw-avatar-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sw-mosaiced {
+  filter: blur(9px) contrast(1.4) !important;
+  image-rendering: pixelated;
+}
+
+.sw-avatar-tools {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 3px;
+}
+
+.sw-mini-btn {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid #1b1b1f;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  font-size: 0.72rem;
+  padding: 0;
+  line-height: 1;
+}
+
+.sw-mini-danger {
+  background: #fee2e2;
+}
+
+.sw-avatar-name {
+  margin-top: 5px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-avatar-badge {
+  font-size: 0.72rem;
+  color: #6b7280;
+  font-weight: 700;
+}
+
+.sw-avatar-badge.is-done {
+  color: #16a34a;
+}
+
+.sw-role-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 2.5px solid #1b1b1f;
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.sw-role-banner.is-wolf {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sw-stage-3d {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}

@@ -157,7 +157,7 @@ function createAppServer(options = {}) {
       return;
     }
     const result = fn(ctx.room, ctx.playerId);
-    if (result && result.ok) {
+    if (result && result.ok && !result.skipBroadcast) {
       broadcastRoom(ctx.room);
     }
     safeAck(cb, result || { ok: true });
