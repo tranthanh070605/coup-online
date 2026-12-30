@@ -1328,7 +1328,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     assignTasksToPlayers(sw, sw.config.tasksPerPlayer);
     const now = Date.now();
     const killInitAt = now + (sw.practiceMode ? 3000 : sw.config.killCooldownSec * 1000);
-    const sabInitAt = now + timers.bombCooldownInitMs;
+    const sabInitAt = now + (sw.practiceMode ? Math.min(timers.bombCooldownInitMs, 3000) : timers.bombCooldownInitMs);
     for (const p of Object.values(sw.players)) {
       if (p.role === 'wolf') {
         p.killCooldownUntil = killInitAt;

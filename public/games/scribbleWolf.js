@@ -1039,16 +1039,8 @@
     const ghostBadge = qs('sw-ghost-badge');
     if (ghostBadge) ghostBadge.classList.toggle('hidden', !me.ghost);
 
-    const bombBanner = qs('sw-bomb-banner');
-    if (bombBanner) {
-      if (sw.bomb) {
-        const leftSec = Math.max(0, Math.ceil((sw.bomb.endsAt - now) / 1000));
-        bombBanner.textContent = `💣 BOM tại ${sw.bomb.label}! (${leftSec}s) — Giữ E để gỡ!`;
-        bombBanner.classList.remove('hidden');
-      } else {
-        bombBanner.classList.add('hidden');
-      }
-    }
+    updateBombBanner(state, 0);
+    drawMinimap(performance.now());
 
     const repBtn = qs('sw-act-report');
     if (repBtn) {
@@ -1206,6 +1198,194 @@
     renderAvatarGrid(qs('sw-preview-grid'), sw.drawPlayers || [], state.hostId === state.myPlayerId);
   }
 
+  let minimapBaseCanvas = null;
+  let lastBombTickSec = -1;
+  let latestServerOffsetMs = 0;
+
+  function ensureMinimapBase(w, h) {
+    if (minimapBaseCanvas && minimapBaseCanvas.width === w && minimapBaseCanvas.height === h) {
+      return minimapBaseCanvas;
+    }
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const bctx = c.getContext('2d');
+    if (!bctx) return null;
+    const map = Shared.SW_MAP_DESK;
+    const toX = (wx) => ((wx + map.halfW) / map.width) * w;
+    const toY = (wz) => ((wz + map.halfD) / map.depth) * h;
+
+    // Warm tabletop base
+    bctx.fillStyle = '#e6d3b3';
+    bctx.fillRect(0, 0, w, h);
+    bctx.strokeStyle = '#6b4423';
+    bctx.lineWidth = 3;
+    bctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+
+    // Center plate (meeting zone)
+    bctx.fillStyle = '#fefce8';
+    bctx.strokeStyle = '#3b82f6';
+    bctx.lineWidth = 1.5;
+    bctx.beginPath();
+    bctx.arc(toX(map.plateZone.x), toY(map.plateZone.z), (map.plateZone.r / map.width) * w, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.stroke();
+
+    // Blockers: tall brown, low light-blue
+    map.blockers.forEach((b) => {
+      const isLow = b.h < SW_LIMITS.LOW_OBSTACLE_MAX_H;
+      bctx.fillStyle = isLow ? '#93c5fd' : '#785a3c';
+      if (b.type === 'circle') {
+        bctx.beginPath();
+        bctx.arc(toX(b.x), toY(b.z), Math.max(2, (b.r / map.width) * w), 0, Math.PI * 2);
+        bctx.fill();
+      } else {
+        const bw = (b.w / map.width) * w;
+        const bh = (b.d / map.depth) * h;
+        bctx.fillRect(toX(b.x) - bw * 0.5, toY(b.z) - bh * 0.5, bw, bh);
+      }
+    });
+
+    minimapBaseCanvas = c;
+    return c;
+  }
+
+  /**
+   * Draw self-only minimap: ONLY local player dot (NO other players/bots),
+   * own unfinished tasks, and active bomb marker + center countdown.
+   */
+  function drawMinimap(nowMs) {
+    const canvas = qs('sw-minimap');
+    if (!canvas || typeof canvas.getContext !== 'function') return;
+    if (!latestState || latestState.phase !== SW_PHASES.PLAYING) return;
+    const mctx = canvas.getContext('2d');
+    if (!mctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const base = ensureMinimapBase(w, h);
+    mctx.clearRect(0, 0, w, h);
+    if (base) mctx.drawImage(base, 0, 0);
+
+    const map = Shared.SW_MAP_DESK;
+    const toX = (wx) => ((wx + map.halfW) / map.width) * w;
+    const toY = (wz) => ((wz + map.halfD) / map.depth) * h;
+    const tSec = (nowMs || 0) / 1000;
+    const sw = latestState.sw || {};
+    const me = sw.me || {};
+
+    // Local player position (smooth from 3D predictor if mounted)
+    const lp = window.ScribbleWolf3D && typeof window.ScribbleWolf3D.getLocalPos === 'function'
+      ? window.ScribbleWolf3D.getLocalPos()
+      : { x: me.x || 0, z: me.z || 0 };
+    const px = toX(lp.x);
+    const py = toY(lp.z);
+
+    // 1. Own unfinished tasks (yellow = pick/hold/trace, green = fetch drop-off)
+    const tasks = Array.isArray(me.tasks) ? me.tasks : [];
+    tasks.forEach((t) => {
+      if (t.done) return;
+      const isDrop = t.type === 'fetch' && t.step === 1;
+      const stId = isDrop ? t.dropStationId : t.stationId;
+      const st = map.stations.find((s) => s.id === stId);
+      if (!st) return;
+      const tx = toX(st.x);
+      const ty = toY(st.z);
+      const pulse = 4.2 + Math.sin(tSec * 5) * 1.4;
+      mctx.strokeStyle = isDrop ? '#16a34a' : '#ca8a04';
+      mctx.lineWidth = 1.5;
+      mctx.beginPath();
+      mctx.arc(tx, ty, pulse, 0, Math.PI * 2);
+      mctx.stroke();
+
+      mctx.fillStyle = isDrop ? '#22c55e' : '#facc15';
+      mctx.strokeStyle = '#1b1b1f';
+      mctx.lineWidth = 1.2;
+      mctx.beginPath();
+      mctx.arc(tx, ty, 3.3, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.stroke();
+    });
+
+    // 2. Active bomb marker + dashed guide line + center countdown inside minimap
+    if (sw.bomb) {
+      const bx = toX(sw.bomb.x);
+      const by = toY(sw.bomb.z);
+      mctx.save();
+      mctx.strokeStyle = 'rgba(220, 38, 38, 0.85)';
+      mctx.lineWidth = 1.5;
+      mctx.setLineDash([4, 3]);
+      mctx.beginPath();
+      mctx.moveTo(px, py);
+      mctx.lineTo(bx, by);
+      mctx.stroke();
+      mctx.restore();
+
+      const wave = 5 + ((tSec * 14) % 9);
+      mctx.strokeStyle = 'rgba(220, 38, 38, 0.75)';
+      mctx.lineWidth = 1.8;
+      mctx.beginPath();
+      mctx.arc(bx, by, wave, 0, Math.PI * 2);
+      mctx.stroke();
+
+      mctx.fillStyle = '#dc2626';
+      mctx.strokeStyle = '#ffffff';
+      mctx.lineWidth = 1.6;
+      mctx.beginPath();
+      mctx.arc(bx, by, 4.4, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.stroke();
+
+      const leftSec = Math.max(0, Math.ceil((sw.bomb.endsAt - (Date.now() + latestServerOffsetMs)) / 1000));
+      mctx.save();
+      mctx.font = '900 18px system-ui, sans-serif';
+      mctx.textAlign = 'center';
+      mctx.textBaseline = 'middle';
+      mctx.fillStyle = 'rgba(185, 28, 28, 0.82)';
+      mctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      mctx.lineWidth = 3;
+      const txt = `${leftSec}s`;
+      mctx.strokeText(txt, w * 0.5, h * 0.5);
+      mctx.fillText(txt, w * 0.5, h * 0.5);
+      mctx.restore();
+    }
+
+    // 3. ONLY local player dot (never draw any other player or bot)
+    mctx.fillStyle = '#2563eb';
+    mctx.strokeStyle = '#ffffff';
+    mctx.lineWidth = 2;
+    mctx.beginPath();
+    mctx.arc(px, py, 4.6, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.stroke();
+  }
+
+  function updateBombBanner(state, serverOffsetMs) {
+    const bombBanner = qs('sw-bomb-banner');
+    if (!bombBanner) return;
+    const sw = state && state.sw;
+    if (!sw || !sw.bomb || state.phase !== SW_PHASES.PLAYING) {
+      bombBanner.classList.add('hidden');
+      bombBanner.classList.remove('is-urgent');
+      lastBombTickSec = -1;
+      return;
+    }
+    const leftSec = Math.max(0, Math.ceil((sw.bomb.endsAt - (Date.now() + (serverOffsetMs || 0))) / 1000));
+    const secEl = qs('sw-bomb-sec');
+    const locEl = qs('sw-bomb-loc');
+    if (secEl) secEl.textContent = `💣 ${leftSec}s`;
+    if (locEl) locEl.textContent = `Gỡ tại ${sw.bomb.label} — Giữ E!`;
+    if (!secEl && !locEl) {
+      bombBanner.textContent = `💣 ${leftSec}s — Gỡ tại ${sw.bomb.label} (Giữ E!)`;
+    }
+    bombBanner.classList.remove('hidden');
+    bombBanner.classList.toggle('is-urgent', leftSec <= 10);
+    if (leftSec <= 10 && leftSec > 0 && leftSec !== lastBombTickSec) {
+      lastBombTickSec = leftSec;
+      playSfx('tick');
+    }
+  }
+
   function renderCurrentPhase(state) {
     const sw = state.sw || {};
     const isHost = state.hostId === state.myPlayerId;
@@ -1257,6 +1437,7 @@
           resolveImageUrl,
           isMosaiced: isRefMosaiced,
           createMosaicCanvas,
+          onFrameTick: (nowMs) => drawMinimap(nowMs),
         });
       }
       renderPlayingHud(state);
@@ -1370,21 +1551,25 @@
     },
 
     updateTimers(state, serverOffsetMs) {
+      latestServerOffsetMs = serverOffsetMs || 0;
       const timerEl = qs('sw-hud-timer');
-      if (!timerEl) return;
-      if (!state || !state.timerEndsAt) {
-        timerEl.textContent = '';
-        return;
+      if (timerEl) {
+        if (!state || !state.timerEndsAt) {
+          timerEl.textContent = '';
+        } else {
+          const leftMs = Math.max(0, state.timerEndsAt - (Date.now() + latestServerOffsetMs));
+          const sec = Math.ceil(leftMs / 1000);
+          timerEl.textContent = `${sec}s`;
+        }
       }
-      const leftMs = Math.max(0, state.timerEndsAt - (Date.now() + (serverOffsetMs || 0)));
-      const sec = Math.ceil(leftMs / 1000);
-      timerEl.textContent = `${sec}s`;
+      updateBombBanner(state, latestServerOffsetMs);
     },
 
     onRealtimeFrame(frame) {
       if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.onRealtimeFrame === 'function') {
         window.ScribbleWolf3D.onRealtimeFrame(frame);
       }
+      drawMinimap(performance.now());
       if (!frame || !frame.me) return;
       const me = frame.me;
       lastNearTaskId = me.nearTaskId || null;

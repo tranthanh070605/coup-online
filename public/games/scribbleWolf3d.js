@@ -49,6 +49,11 @@
   const activeVfx = [];
   const taskMarkerMeshes = [];
   let bombMarker = null;
+  let bombTimerSprite = null;
+  let bombTimerCanvas = null;
+  let bombTimerCtx = null;
+  let bombTimerTex = null;
+  let lastBombSecShown = -1;
   let placeholderTex = null;
 
   function makePlaceholderTex() {
@@ -472,13 +477,27 @@
       taskMarkerMeshes.push(ring);
     });
 
-    // Pulsing red bomb marker
+    // Pulsing red bomb marker + floating 3D countdown sprite
     bombMarker = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.52, 0.95, 16),
       new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.8 }),
     );
     bombMarker.visible = false;
     worldGroup.add(bombMarker);
+
+    bombTimerCanvas = document.createElement('canvas');
+    bombTimerCanvas.width = 128;
+    bombTimerCanvas.height = 64;
+    bombTimerCtx = bombTimerCanvas.getContext('2d');
+    bombTimerTex = new THREE.CanvasTexture(bombTimerCanvas);
+    bombTimerTex.colorSpace = THREE.SRGBColorSpace;
+    const btMat = new THREE.SpriteMaterial({ map: bombTimerTex, transparent: true, depthTest: false });
+    bombTimerSprite = new THREE.Sprite(btMat);
+    bombTimerSprite.scale.set(2.2, 1.1, 1);
+    bombTimerSprite.renderOrder = 20;
+    bombTimerSprite.visible = false;
+    lastBombSecShown = -1;
+    worldGroup.add(bombTimerSprite);
 
     fogCanvas = document.createElement('canvas');
     fogCanvas.width = 512;
@@ -895,8 +914,34 @@
         bombMarker.visible = true;
         bombMarker.position.set(st.sw.bomb.x, 0.5 + Math.abs(Math.sin(timeSec * 8)) * 0.15, st.sw.bomb.z);
         bombMarker.material.emissiveIntensity = 0.5 + Math.abs(Math.sin(timeSec * 12)) * 0.9;
+        if (bombTimerSprite && bombTimerCtx && bombTimerTex) {
+          const leftSec = Math.max(0, Math.ceil((st.sw.bomb.endsAt - Date.now()) / 1000));
+          bombTimerSprite.visible = true;
+          bombTimerSprite.position.set(st.sw.bomb.x, 1.9 + Math.sin(timeSec * 6) * 0.08, st.sw.bomb.z);
+          if (leftSec !== lastBombSecShown) {
+            lastBombSecShown = leftSec;
+            const cw = bombTimerCanvas.width;
+            const ch = bombTimerCanvas.height;
+            bombTimerCtx.clearRect(0, 0, cw, ch);
+            bombTimerCtx.fillStyle = leftSec <= 10 ? '#991b1b' : '#dc2626';
+            bombTimerCtx.strokeStyle = '#1b1b1f';
+            bombTimerCtx.lineWidth = 6;
+            bombTimerCtx.beginPath();
+            bombTimerCtx.roundRect(6, 6, cw - 12, ch - 12, 16);
+            bombTimerCtx.fill();
+            bombTimerCtx.stroke();
+            bombTimerCtx.fillStyle = '#fef08a';
+            bombTimerCtx.font = 'bold 34px system-ui, sans-serif';
+            bombTimerCtx.textAlign = 'center';
+            bombTimerCtx.textBaseline = 'middle';
+            bombTimerCtx.fillText(`💣 ${leftSec}s`, cw / 2, ch / 2 + 1);
+            bombTimerTex.needsUpdate = true;
+          }
+        }
       } else {
         bombMarker.visible = false;
+        if (bombTimerSprite) bombTimerSprite.visible = false;
+        lastBombSecShown = -1;
       }
     }
 
@@ -1002,6 +1047,14 @@
       fogTex.dispose();
       fogTex = null;
     }
+    if (bombTimerTex) {
+      bombTimerTex.dispose();
+      bombTimerTex = null;
+    }
+    bombTimerSprite = null;
+    bombTimerCanvas = null;
+    bombTimerCtx = null;
+    lastBombSecShown = -1;
     if (renderer) {
       renderer.dispose();
       if (renderer.domElement && renderer.domElement.parentNode) {

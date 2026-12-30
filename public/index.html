@@ -1869,7 +1869,14 @@
         <ul id="sw-task-list" class="sw-task-list"></ul>
       </div>
 
-      <div id="sw-bomb-banner" class="sw-bomb-banner hidden"></div>
+      <div id="sw-minimap-box" class="sw-minimap-box" aria-label="Bản đồ nhỏ">
+        <canvas id="sw-minimap" width="160" height="104"></canvas>
+      </div>
+
+      <div id="sw-bomb-banner" class="sw-bomb-banner hidden">
+        <span id="sw-bomb-sec" class="sw-bomb-sec"></span>
+        <span id="sw-bomb-loc" class="sw-bomb-loc"></span>
+      </div>
       <div id="sw-ghost-badge" class="sw-pill sw-ghost-pill hidden">👻 HỒN MA — Quan sát tự do</div>
       <div id="sw-hold-wrap" class="sw-hold-wrap hidden">
         <div class="sw-hold-label" id="sw-hold-label">Đang giữ E…</div>
