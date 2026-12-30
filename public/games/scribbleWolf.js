@@ -560,8 +560,10 @@
       document.querySelectorAll('[data-sw-emote]').forEach((btn) => {
         if (btn.dataset.swBound) return;
         btn.dataset.swBound = '1';
-        btn.addEventListener('click', () => {
-          if (ctx) ctx.emitGameEvent('sw:emote', { id: btn.dataset.swEmote });
+        btn.addEventListener('click', async () => {
+          if (!ctx) return;
+          const res = await ctx.emitGameEvent('sw:emote', { id: btn.dataset.swEmote });
+          if (res && res.ok) playSfx('scribble');
         });
       });
     }

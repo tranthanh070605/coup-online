@@ -865,6 +865,16 @@ test('Desk v2 features: lights-out sabotage, 4 items, bubbles, spin task & crime
   const g1Row = bSnap.e.find((row) => row[0] === room.sw.eidOf[g1.id]);
   assert.ok(g1Row && g1Row[8] === bubRes.ref, 'Bubble ref must travel in snapshot slot 9');
 
+  // 4b) Emote shows on BOTH sender's own me.bub and other players' e[][8], skips full broadcast
+  const emRes = eng.handleEvent(room, g1.id, 'sw:emote', { id: 'wave' });
+  assert.equal(emRes.ok, true);
+  assert.equal(emRes.skipBroadcast, true);
+  const selfSnap = eng.buildSnapshot(room, g1.id, Date.now());
+  assert.equal(selfSnap.me.bub, 'wave', 'Sender must see own emote in me.bub');
+  const otherSnap = eng.buildSnapshot(room, g0.id, Date.now());
+  const g1EmRow = otherSnap.e.find((row) => row[0] === room.sw.eidOf[g1.id]);
+  assert.ok(g1EmRow && g1EmRow[8] === 'wave', 'Other player must see emote in snapshot slot 9');
+
   // 5) Spin task (sw:submitSpin)
   const spinTask = g0.tasks.find((t) => t.type === 'spin');
   assert.ok(spinTask, 'Player should get a spin task in 4-task pool');

@@ -135,18 +135,27 @@
 
     if (!isImg) {
       const em = EMOTE_EMOJI[refOrEmote] || refOrEmote;
-      const t = makeCanvasTex(128, 64, (ctx, w, h) => {
+      const t = makeCanvasTex(128, 84, (ctx, w, h) => {
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#1b1b1f';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.roundRect(6, 4, w - 12, h - 14, 16);
+        ctx.roundRect(14, 6, w - 28, h - 22, 18);
         ctx.fill();
         ctx.stroke();
-        ctx.font = '34px system-ui, sans-serif';
+        // Speech tail pointing down to character
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.42, h - 18);
+        ctx.lineTo(w * 0.5, h - 4);
+        ctx.lineTo(w * 0.58, h - 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '40px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(em, w / 2, h / 2 - 2);
+        ctx.fillText(em, w / 2, h / 2 - 4);
       });
       bubbleTexCache.set(key, t);
       return t;
@@ -212,16 +221,34 @@
     carryMesh.visible = false;
     group.add(carryMesh);
 
-    // Floating handwriting speech bubble / emote
-    const bubbleMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
+    // Floating handwriting speech bubble / emote (bind placeholderTex so Three.js compiles USE_MAP)
+    const bubbleMat = new THREE.SpriteMaterial({
+      map: placeholderTex,
+      transparent: true,
+      depthTest: false,
+    });
     const bubbleSprite = new THREE.Sprite(bubbleMat);
-    bubbleSprite.scale.set(2.3, 1.0, 1);
-    bubbleSprite.position.set(0, 2.35, 0);
+    bubbleSprite.scale.set(2.35, 1.05, 1);
+    bubbleSprite.position.set(0, 2.25, 0);
     bubbleSprite.renderOrder = 25;
     bubbleSprite.visible = false;
     group.add(bubbleSprite);
 
     return { group, sprite, shadow, spriteMat, shadowMat, carryMesh, bubbleSprite, bubbleMat };
+  }
+
+  function updateBubbleSprite(ent, refOrEmote, y, timeSec) {
+    if (!ent || !ent.bubbleSprite || !ent.bubbleMat) return;
+    const bTex = refOrEmote ? getBubbleTexture(refOrEmote) : null;
+    ent.bubbleSprite.visible = Boolean(bTex);
+    if (!bTex) return;
+    if (ent.bubbleMat.map !== bTex) {
+      ent.bubbleMat.map = bTex;
+      ent.bubbleMat.needsUpdate = true;
+    }
+    const isImg = refOrEmote.startsWith('i:');
+    ent.bubbleSprite.scale.set(isImg ? 2.35 : 1.5, 1.05, 1);
+    ent.bubbleSprite.position.y = (y || 0) + 2.25 + Math.sin(timeSec * 5) * 0.06;
   }
 
   function disposeGroup(grp) {
@@ -1217,11 +1244,7 @@
         localMesh.carryMesh.visible = Boolean(sw.me && sw.me.carrying);
         localMesh.carryMesh.rotation.y += dt * 3;
       }
-      if (localMesh.bubbleSprite) {
-        const bTex = localBubbleRef ? getBubbleTexture(localBubbleRef) : null;
-        localMesh.bubbleSprite.visible = Boolean(bTex);
-        if (bTex) localMesh.bubbleMat.map = bTex;
-      }
+      updateBubbleSprite(localMesh, localBubbleRef, localPos.y, timeSec);
       applyWobbleAndJump(
         localMesh,
         localPos.moving,
@@ -1256,9 +1279,7 @@
         mm.spriteMat.opacity = 1;
         applyWobbleAndJump(mm, false, 0, Math.cos(ang) < 0 ? 1 : -1, timeSec, false, 0);
         const showB = pt.bubbleRef && pt.bubbleUntil > Date.now();
-        const bTex = showB ? getBubbleTexture(pt.bubbleRef) : null;
-        mm.bubbleSprite.visible = Boolean(bTex);
-        if (bTex) mm.bubbleMat.map = bTex;
+        updateBubbleSprite(mm, showB ? pt.bubbleRef : '', 0, timeSec);
       }
     } else {
       for (let i = 0; i < meetingMeshes.length; i += 1) {
@@ -1339,11 +1360,7 @@
         ent.carryMesh.visible = Boolean(ent.flags & 1);
         ent.carryMesh.rotation.y += dt * 3;
       }
-      if (ent.bubbleSprite) {
-        const bTex = ent.emote ? getBubbleTexture(ent.emote) : null;
-        ent.bubbleSprite.visible = Boolean(bTex);
-        if (bTex) ent.bubbleMat.map = bTex;
-      }
+      updateBubbleSprite(ent, ent.emote, ent.curY, timeSec);
       const rGroundY = Shared.getSupportHeight
         ? Shared.getSupportHeight(ent.curX, ent.curZ, ent.curY, SW_LIMITS.PLAYER_RADIUS, SW_MAP_DESK, false)
         : 0;

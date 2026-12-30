@@ -571,7 +571,7 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
         spd: viewer.speedUntil > now ? 1 : 0,
         mag: viewer.magnifierUntil > now ? 1 : 0,
         lo: lightsOut ? 1 : 0,
-        bub: viewer.bubbleRef && viewer.bubbleUntil > now ? viewer.bubbleRef : '',
+        bub: (viewer.bubbleRef && viewer.bubbleUntil > now ? viewer.bubbleRef : '') || (viewer.emote && viewer.emoteUntil > now ? viewer.emote : ''),
         holdPct: round2(holdPct),
         morphPct: round2(morphPct),
         canKill,
@@ -1405,9 +1405,10 @@ function createScribbleWolfEngine(onStateChange = () => {}, timersOverride = {},
     const found = EMOTES.find((e) => e.id === id);
     if (!found) return { ok: false, error: 'Emote không hợp lệ.' };
     p.emote = found.id;
-    p.emoteUntil = now + 2200;
+    p.emoteUntil = now + 2800;
+    p.bubbleUntil = 0;
     p.lastEmoteAt = now;
-    return { ok: true };
+    return { ok: true, skipBroadcast: true };
   }
 
   function handleVote(room, playerId, payload = {}) {
