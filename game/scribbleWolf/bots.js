@@ -3,6 +3,7 @@
 const {
   SW_MAP_DESK,
   SW_LIMITS,
+  BOT_CHAT_LINES,
   dist2D,
   hasLineOfSight,
   isPointInsideAnyBlocker,
@@ -144,8 +145,107 @@ function stepBotsKill(room, now, actions) {
   }
 }
 
+/**
+ * Step bot actions for tasks, bomb sabotage, and body reporting in practiceMode.
+ */
+function stepBotsActions(room, now, actions, rng = Math.random) {
+  const sw = room.sw;
+  if (!sw || !sw.practiceMode || !actions) return;
+
+  for (const p of Object.values(sw.players)) {
+    if (!p.isBot || !p.alive || p.left || p.ghost) continue;
+    const b = p.bot || (p.bot = {});
+
+    // 1. Good bots report reportable bodies within REPORT_RANGE after 1.5s
+    if (p.role === 'good' && typeof actions.report === 'function') {
+      const body = sw.bodies.find((bd) => bd.reportableAt <= now && dist2D(p.x, p.z, bd.x, bd.z) <= SW_LIMITS.REPORT_RANGE);
+      if (body) {
+        if (!b.reportAt) b.reportAt = now + 1500;
+        if (now >= b.reportAt) {
+          b.reportAt = 0;
+          actions.report(p.id, now);
+          return;
+        }
+      } else {
+        b.reportAt = 0;
+      }
+    }
+
+    // 2. Wolf bot occasionally triggers bomb sabotage when ready
+    if (p.role === 'wolf' && sw.config.bombEnabled && !sw.bomb && typeof actions.sabotage === 'function') {
+      if (now >= p.sabotageCooldownUntil && rng() < 0.008) {
+        actions.sabotage(p.id, now);
+      }
+    }
+
+    // 3. Good bots slowly complete tasks when standing near an unfinished station
+    if (p.role === 'good' && Array.isArray(p.tasks) && typeof actions.completeBotTask === 'function') {
+      const task = p.tasks.find((t) => !t.done);
+      if (task) {
+        const stId = task.type === 'fetch' && task.step === 1 ? task.dropStationId : task.stationId;
+        const st = SW_MAP_DESK.stations.find((s) => s.id === stId);
+        if (st && dist2D(p.x, p.z, st.x, st.z) <= SW_LIMITS.STATION_RANGE + 0.6) {
+          if (!b.taskWaitUntil) b.taskWaitUntil = now + 6000 + Math.floor(rng() * 6000);
+          if (now >= b.taskWaitUntil) {
+            b.taskWaitUntil = 0;
+            actions.completeBotTask(p.id, task);
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Step bot discussion chats & voting during meetings so solo practice never stalls.
+ */
+function stepBotsMeeting(room, now, actions, rng = Math.random) {
+  const sw = room.sw;
+  if (!sw || !sw.practiceMode || !sw.meeting || !actions) return;
+
+  const livingBots = Object.values(sw.players).filter((p) => p.isBot && p.alive && !p.left && !p.ghost);
+
+  if (room.phase === 'MEETING_DISCUSS' && typeof actions.botChat === 'function') {
+    let spoken = sw.meeting.messages.filter((m) => m.isBot).length;
+    if (spoken >= 3) return;
+    for (const p of livingBots) {
+      const b = p.bot || (p.bot = {});
+      if (b.chatted) continue;
+      if (!b.chatAt) {
+        b.chatAt = now + 1800 + Math.floor(rng() * 3500);
+      }
+      if (now >= b.chatAt && spoken < 3) {
+        b.chatted = true;
+        spoken += 1;
+        const line = BOT_CHAT_LINES[Math.floor(rng() * BOT_CHAT_LINES.length)];
+        actions.botChat(p.id, line);
+      }
+    }
+  }
+
+  if (room.phase === 'MEETING_VOTE' && typeof actions.vote === 'function') {
+    const aliveIds = Object.values(sw.players)
+      .filter((p) => p.alive && !p.left && !p.ghost)
+      .map((p) => p.id);
+    for (const p of livingBots) {
+      if (Object.prototype.hasOwnProperty.call(sw.meeting.votes, p.id)) continue;
+      const b = p.bot || (p.bot = {});
+      if (!b.voteAt) b.voteAt = now + 1800 + Math.floor(rng() * 4000);
+      if (now >= b.voteAt) {
+        const candidates = aliveIds.filter((id) => id !== p.id);
+        const pick = rng() < 0.35 || candidates.length === 0
+          ? 'skip'
+          : candidates[Math.floor(rng() * candidates.length)];
+        actions.vote(p.id, pick);
+      }
+    }
+  }
+}
+
 module.exports = {
   pickWaypoint,
   stepBotsMove,
   stepBotsKill,
+  stepBotsActions,
+  stepBotsMeeting,
 };

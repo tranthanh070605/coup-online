@@ -492,3 +492,161 @@ test('Phase 3: roles, server-validated kill, disguise skin eid rotation, sanitiz
   assert.match(pr.sw.decals[0].ref, /^d:[1-3]$/);
   game.destroyRoom(pr);
 });
+
+test('Phase 4: tasks, trace scoring, bomb sabotage/defuse, meetings, handwritten chat, voting & win checks', () => {
+  const { SW_MAP_DESK, TRACE_TEMPLATES } = require('../game/scribbleWolf/rules');
+  const game = new ScribbleWolfGame(() => {}, {
+    tickMs: 5000,
+    meetingResultMs: 5000,
+    discussMs: 5000,
+    voteMs: 5000,
+    bombCooldownInitMs: 0,
+    bombDurationMs: 500,
+    holdDurationMs: 100,
+    botDecalDelayMs: 50,
+  });
+  const eng = game.getEngine();
+
+  // 1) Good team wins by completing all tasks (and disconnected good excludes unfinished tasks)
+  const room = makeRoom(4);
+  game.initRoom(room);
+  game.startGame(room, 'p1');
+  for (let i = 1; i <= 4; i += 1) {
+    game.handleEvent(room, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 200 + i) });
+  }
+  eng.enterPlayingPhase(room);
+
+  const wolf = Object.values(room.sw.players).find((p) => p.role === 'wolf');
+  const goods = Object.values(room.sw.players).filter((p) => p.role === 'good');
+  assert.equal(wolf.tasks.every((t) => t.fake), true);
+
+  // Test trace rejection (low coverage & too fast) + valid submission
+  const g0 = goods[0];
+  const traceTask = g0.tasks.find((t) => t.type === 'trace');
+  const tSt = SW_MAP_DESK.stations.find((s) => s.id === traceTask.stationId);
+  g0.x = tSt.x; g0.z = tSt.z;
+  const tpl = TRACE_TEMPLATES.find((t) => t.id === traceTask.templateId);
+  assert.equal(game.handleEvent(room, g0.id, 'sw:submitTrace', { taskId: traceTask.id, points: [[0, 0]], durationMs: 3000 }).ok, false);
+  assert.equal(game.handleEvent(room, g0.id, 'sw:submitTrace', { taskId: traceTask.id, points: tpl.points, durationMs: 500 }).ok, false);
+  assert.equal(game.handleEvent(room, g0.id, 'sw:submitTrace', { taskId: traceTask.id, points: tpl.points, durationMs: 3000 }).ok, true);
+  assert.equal(traceTask.done, true);
+
+  // Chat outside meeting blocked
+  assert.equal(game.handleEvent(room, g0.id, 'sw:chat', { png: makeSyntheticPng(256, 96, 300) }).ok, false);
+
+  // Test bomb sabotage + emergency blocked during bomb + E-hold defuse
+  assert.equal(game.handleEvent(room, wolf.id, 'sw:sabotage', {}).ok, true);
+  assert.ok(room.sw.bomb);
+  g0.x = 0; g0.z = 0;
+  assert.equal(game.handleEvent(room, g0.id, 'sw:emergency', {}).ok, false, 'Emergency blocked during active bomb');
+  g0.x = room.sw.bomb.x; g0.z = room.sw.bomb.z;
+  g0.input.interact = true; g0.input.mx = 0; g0.input.mz = 0; g0.lastInputAt = Date.now();
+  const baseNow = Date.now();
+  eng.stepSimulation(room, 0.05, baseNow);
+  eng.stepSimulation(room, 0.05, baseNow + 150);
+  assert.equal(room.sw.bomb, null, 'Holding E defuses bomb');
+
+  // Bomb explodes -> wolf wins
+  wolf.sabotageCooldownUntil = 0;
+  assert.equal(game.handleEvent(room, wolf.id, 'sw:sabotage', {}).ok, true);
+  eng.stepSimulation(room, 0.05, room.sw.bomb.endsAt + 10);
+  assert.equal(room.phase, SW_PHASES.GAME_OVER);
+  assert.equal(room.sw.winner.team, 'wolf');
+  assert.equal(game.restartToLobby(room, 'p1').ok, true);
+  assert.equal(room.sw.decals.length, 0);
+  assert.equal(room.sw.bomb, null);
+  game.destroyRoom(room);
+
+  // 2) Task victory + progress recalculation on disconnect
+  const rt = makeRoom(4);
+  game.initRoom(rt);
+  game.updateConfig(rt, 'p1', { tasksPerPlayer: 2 });
+  game.startGame(rt, 'p1');
+  for (let i = 1; i <= 4; i += 1) {
+    game.handleEvent(rt, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 240 + i) });
+  }
+  eng.enterPlayingPhase(rt);
+  const gList = Object.values(rt.sw.players).filter((p) => p.role === 'good');
+  // Mark 1 good left so 2 living goods remain vs 1 wolf; finishing remaining 2 living goods' tasks -> good wins 100%
+  gList[2].left = true; gList[2].alive = false; gList[2].ghost = true;
+  gList[0].tasks.forEach((t) => { t.done = true; });
+  gList[1].tasks.forEach((t) => { t.done = true; });
+  eng.stepSimulation(rt, 0.05, Date.now());
+  assert.equal(rt.phase, SW_PHASES.GAME_OVER);
+  assert.equal(rt.sw.winner.team, 'good');
+  game.destroyRoom(rt);
+
+  // 3) Full meeting: handwritten chat mode, text rejection, both mode, ghost block, vote tie/skip/double
+  const rm = makeRoom(4);
+  game.initRoom(rm);
+  game.updateConfig(rm, 'p1', { chatMode: 'handwriting' });
+  game.startGame(rm, 'p1');
+  for (let i = 1; i <= 4; i += 1) {
+    game.handleEvent(rm, `p${i}`, 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 280 + i) });
+  }
+  eng.enterPlayingPhase(rm);
+  rm.sw.players.p1.x = 0; rm.sw.players.p1.z = 0;
+  assert.equal(game.handleEvent(rm, 'p1', 'sw:emergency', {}).ok, true);
+  assert.equal(rm.phase, SW_PHASES.MEETING_DISCUSS);
+
+  // Handwriting mode accepts 256x96 PNG <= 16KB, rejects > 16KB & rejects text
+  assert.equal(game.handleEvent(rm, 'p1', 'sw:chat', { text: 'hello' }).ok, false);
+  assert.equal(game.handleEvent(rm, 'p1', 'sw:chat', { png: makeSyntheticPng(256, 96, SW_LIMITS.CHAT_IMAGE_MAX_BYTES + 1) }).ok, false);
+  const imgChat = game.handleEvent(rm, 'p1', 'sw:chat', { png: makeSyntheticPng(256, 96, 400) });
+  assert.equal(imgChat.ok, true);
+
+  // Allow text when chatMode === 'both'
+  rm.sw.config.chatMode = 'both';
+  const longText = 'A'.repeat(65);
+  const txtRes = game.handleEvent(rm, 'p2', 'sw:chat', { text: longText });
+  assert.equal(txtRes.ok, true);
+  assert.equal(txtRes.text.length, SW_LIMITS.CHAT_MAX);
+
+  // Ghost blocked from chatting and voting
+  rm.sw.players.p4.alive = false;
+  rm.sw.players.p4.ghost = true;
+  assert.equal(game.handleEvent(rm, 'p4', 'sw:chat', { text: 'boo' }).ok, false);
+
+  eng.startMeetingVote(rm);
+  assert.equal(game.handleEvent(rm, 'p4', 'sw:vote', { target: 'skip' }).ok, false);
+  assert.equal(game.handleEvent(rm, 'p1', 'sw:vote', { target: 'p2' }).ok, true);
+  assert.equal(game.handleEvent(rm, 'p1', 'sw:vote', { target: 'skip' }).ok, false, 'Double vote blocked');
+  assert.equal(game.handleEvent(rm, 'p2', 'sw:vote', { target: 'p1' }).ok, true);
+  assert.equal(game.handleEvent(rm, 'p3', 'sw:vote', { target: 'skip' }).ok, true);
+  // 1-1-1 tie -> no ejection
+  assert.equal(rm.phase, SW_PHASES.MEETING_RESULT);
+  assert.equal(rm.sw.meeting.result.tie, true);
+  assert.equal(rm.sw.meeting.result.ejectedId, null);
+  game.destroyRoom(rm);
+
+  // 4) Solo practice mode full loop: Lobby -> DRAW -> PLAYING -> kill bot -> report -> meeting -> vote -> GAME_OVER -> restart
+  const pr = makeRoom(1);
+  game.initRoom(pr);
+  game.updateConfig(pr, 'p1', { practiceRole: 'wolf' });
+  game.startGame(pr, 'p1');
+  game.handleEvent(pr, 'p1', 'sw:submitDrawing', { kind: 'avatar', png: makeSyntheticPng(256, 256, 333) });
+  eng.enterPlayingPhase(pr);
+  const human = pr.sw.players.p1;
+  const botVictim = Object.values(pr.sw.players).find((p) => p.isBot);
+  human.killCooldownUntil = 0;
+  human.x = 0; human.z = 0; botVictim.x = 0.7; botVictim.z = 0;
+  assert.equal(game.handleEvent(pr, 'p1', 'sw:kill', {}).ok, true);
+  // Advance simulation past botDecalDelayMs while keeping reportableAt <= real Date.now()
+  const prBody = pr.sw.bodies.find((b) => b.pid === botVictim.id);
+  botVictim.deathDrawUntil = Date.now() - 10;
+  eng.stepSimulation(pr, 0.05, Date.now());
+  assert.ok(prBody.reportableAt <= Date.now());
+  assert.equal(game.handleEvent(pr, 'p1', 'sw:report', {}).ok, true);
+  assert.equal(pr.phase, SW_PHASES.MEETING_DISCUSS);
+  eng.startMeetingVote(pr);
+  assert.equal(game.handleEvent(pr, 'p1', 'sw:vote', { target: 'skip' }).ok, true);
+  eng.finalizeMeetingVotes(pr);
+  assert.equal(pr.phase, SW_PHASES.MEETING_RESULT);
+  eng.resumePlayingAfterMeeting(pr);
+  assert.equal(pr.phase, SW_PHASES.PLAYING);
+  assert.equal(pr.players.length, 1, 'Bots must never leak into room.players');
+  assert.equal(game.handleEvent(pr, 'p1', 'sw:endPractice', {}).ok, true);
+  assert.equal(pr.phase, SW_PHASES.LOBBY);
+  assert.equal(Object.keys(pr.sw.players).some((k) => k.startsWith('bot_')), false);
+  game.destroyRoom(pr);
+});

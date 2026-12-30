@@ -1856,11 +1856,92 @@
     </div>
 
     <div id="sw-playing-hud" class="sw-playing-hud hidden">
+      <div class="sw-task-panel">
+        <div class="sw-task-bar-wrap">
+          <div id="sw-task-bar-fill" class="sw-task-bar-fill" style="width:0%"></div>
+          <span id="sw-task-bar-label" class="sw-task-bar-label">Nhiệm vụ: 0%</span>
+        </div>
+        <ul id="sw-task-list" class="sw-task-list"></ul>
+      </div>
+
+      <div id="sw-bomb-banner" class="sw-bomb-banner hidden"></div>
       <div id="sw-ghost-badge" class="sw-pill sw-ghost-pill hidden">👻 HỒN MA — Quan sát tự do</div>
-      <div id="sw-wolf-actions" class="sw-action-bar hidden">
-        <button type="button" id="sw-act-kill" class="sw-act-btn sw-act-kill">🔪 Chém</button>
-        <button type="button" id="sw-act-skin-open" class="sw-act-btn">🖍️ Vẽ da</button>
-        <button type="button" id="sw-act-disguise" class="sw-act-btn">🎭 Lột da</button>
+      <div id="sw-hold-wrap" class="sw-hold-wrap hidden">
+        <div class="sw-hold-label" id="sw-hold-label">Đang giữ E…</div>
+        <div class="sw-hold-track"><div id="sw-hold-fill" class="sw-hold-fill"></div></div>
+      </div>
+
+      <div class="sw-emote-strip">
+        <button type="button" class="sw-mini-btn" data-sw-emote="wave" title="Chào">👋</button>
+        <button type="button" class="sw-mini-btn" data-sw-emote="sus" title="Khả nghi">🧐</button>
+        <button type="button" class="sw-mini-btn" data-sw-emote="panic" title="Hoảng">😱</button>
+        <button type="button" class="sw-mini-btn" data-sw-emote="point" title="Chỉ">👉</button>
+        <button type="button" class="sw-mini-btn" data-sw-emote="laugh" title="Cười">😂</button>
+      </div>
+
+      <div class="sw-action-bar">
+        <button type="button" id="sw-act-task" class="sw-act-btn hidden">🛠️ Làm nhiệm vụ</button>
+        <button type="button" id="sw-act-report" class="sw-act-btn sw-act-report" disabled>📣 Báo cáo</button>
+        <button type="button" id="sw-act-emergency" class="sw-act-btn" disabled>🔔 Họp khẩn</button>
+        <span id="sw-wolf-actions" class="sw-wolf-actions hidden">
+          <button type="button" id="sw-act-kill" class="sw-act-btn sw-act-kill">🔪 Chém</button>
+          <button type="button" id="sw-act-skin-open" class="sw-act-btn">🖍️ Vẽ da</button>
+          <button type="button" id="sw-act-disguise" class="sw-act-btn">🎭 Lột da</button>
+          <button type="button" id="sw-act-sabotage" class="sw-act-btn sw-act-sab">💣 Đặt bom</button>
+        </span>
+      </div>
+    </div>
+
+    <div id="sw-trace-overlay" class="sw-overlay hidden">
+      <div class="sw-card sw-trace-card">
+        <h2 id="sw-trace-title">✍️ Tô theo nét chấm</h2>
+        <p class="sw-sub">Kéo bút đi qua các chấm tròn (chậm rãi ≥ 2.5s).</p>
+        <canvas id="sw-trace-canvas" width="280" height="280" class="sw-trace-canvas"></canvas>
+        <div class="sw-drawpad-status" id="sw-trace-status"></div>
+        <div class="sw-drawpad-actions">
+          <button type="button" id="sw-trace-clear" class="btn btn-ghost">Xóa nét</button>
+          <button type="button" id="sw-trace-cancel" class="btn btn-ghost">Đóng</button>
+          <button type="button" id="sw-trace-submit" class="btn btn-primary">Hoàn thành ✓</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sw-meeting-overlay" class="sw-overlay hidden">
+      <div class="sw-card sw-meeting-card">
+        <div class="sw-meeting-head">
+          <h2 id="sw-meeting-title">🔔 Họp bàn tròn</h2>
+          <span id="sw-meeting-phase-badge" class="sw-pill">Thảo luận</span>
+        </div>
+        <div id="sw-meeting-result" class="sw-role-banner hidden"></div>
+        <div class="sw-meeting-body">
+          <div class="sw-meeting-players-col">
+            <div id="sw-meeting-players" class="sw-meeting-players"></div>
+            <button type="button" id="sw-vote-skip" class="btn btn-ghost sw-vote-skip-btn hidden">⏭️ Bỏ qua (Skip)</button>
+          </div>
+          <div class="sw-meeting-chat-col">
+            <div id="sw-meeting-messages" class="sw-meeting-messages"></div>
+            <div id="sw-chat-pad-host"></div>
+            <div id="sw-chat-text-box" class="sw-chat-text-box hidden">
+              <div class="sw-quick-chats" id="sw-quick-chats"></div>
+              <form id="sw-chat-form" class="sw-chat-form">
+                <input id="sw-chat-input" type="text" maxlength="60" placeholder="Gõ tối đa 60 ký tự…" />
+                <button type="submit" class="btn btn-primary btn-xs">Gửi</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sw-gameover-overlay" class="sw-overlay hidden">
+      <div class="sw-card">
+        <div id="sw-gameover-banner" class="sw-role-banner"></div>
+        <p id="sw-gameover-reason" class="sw-sub" style="text-align:center;"></p>
+        <div id="sw-gameover-roles" class="sw-avatar-grid"></div>
+        <div class="sw-drawpad-actions" style="margin-top:14px;">
+          <button type="button" id="sw-btn-restart" class="btn btn-primary hidden">🔄 Chơi ván mới</button>
+          <span id="sw-gameover-wait" class="sw-sub hidden">Chờ chủ phòng mở ván mới…</span>
+        </div>
       </div>
     </div>
 

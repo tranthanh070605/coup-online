@@ -287,10 +287,394 @@
     bindClick('sw-act-kill', () => ctx && ctx.emitGameEvent('sw:kill', {}));
     bindClick('sw-act-disguise', () => ctx && ctx.emitGameEvent('sw:toggleDisguise', {}));
     bindClick('sw-act-skin-open', () => openSkinPicker());
+    bindClick('sw-act-sabotage', () => ctx && ctx.emitGameEvent('sw:sabotage', {}));
+    bindClick('sw-act-report', () => ctx && ctx.emitGameEvent('sw:report', {}));
+    bindClick('sw-act-emergency', () => ctx && ctx.emitGameEvent('sw:emergency', {}));
+    bindClick('sw-act-task', async () => {
+      if (!ctx || !lastNearTaskId) return;
+      const res = await ctx.emitGameEvent('sw:taskAction', { taskId: lastNearTaskId });
+      if (res && res.ok && res.openTrace) openTraceModal(res.taskId, res.templateId);
+    });
+    bindClick('sw-vote-skip', () => ctx && ctx.emitGameEvent('sw:vote', { target: 'skip' }));
+    bindClick('sw-btn-restart', () => ctx && ctx.emitAck('game:restart', {}));
     bindClick('sw-skin-picker-close', () => {
       const m = qs('sw-skin-picker');
       if (m) m.classList.add('hidden');
     });
+    bindClick('sw-trace-cancel', () => closeTraceModal());
+    bindClick('sw-trace-clear', () => clearTraceCanvas());
+    bindClick('sw-trace-submit', () => submitTraceModal());
+
+    // Emote buttons
+    if (typeof document !== 'undefined' && document.querySelectorAll) {
+      document.querySelectorAll('[data-sw-emote]').forEach((btn) => {
+        if (btn.dataset.swBound) return;
+        btn.dataset.swBound = '1';
+        btn.addEventListener('click', () => {
+          if (ctx) ctx.emitGameEvent('sw:emote', { id: btn.dataset.swEmote });
+        });
+      });
+    }
+
+    // Text chat form (visible when chatMode === 'both')
+    const chatForm = qs('sw-chat-form');
+    if (chatForm && !chatForm.dataset.swBound) {
+      chatForm.dataset.swBound = '1';
+      chatForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = qs('sw-chat-input');
+        if (!input || !input.value.trim() || !ctx) return;
+        const text = input.value.trim().slice(0, SW_LIMITS.CHAT_MAX);
+        const res = await ctx.emitGameEvent('sw:chat', { text });
+        if (res && res.ok) input.value = '';
+      });
+    }
+    const quickBox = qs('sw-quick-chats');
+    if (quickBox && !quickBox.dataset.swBound) {
+      quickBox.dataset.swBound = '1';
+      (Shared.QUICK_CHATS || []).forEach((line) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sw-dp-btn';
+        b.textContent = line;
+        b.addEventListener('click', () => ctx && ctx.emitGameEvent('sw:chat', { quick: line }));
+        quickBox.appendChild(b);
+      });
+    }
+  }
+
+  let lastNearTaskId = null;
+  let traceState = null;
+
+  function drawTraceTemplate(canvas, template) {
+    const tctx = canvas.getContext('2d');
+    if (!tctx) return;
+    tctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!template || !Array.isArray(template.points)) return;
+    tctx.save();
+    tctx.strokeStyle = '#9ca3af';
+    tctx.lineWidth = 4;
+    tctx.setLineDash([8, 6]);
+    tctx.beginPath();
+    template.points.forEach(([nx, ny], i) => {
+      const px = nx * canvas.width;
+      const py = ny * canvas.height;
+      if (i === 0) tctx.moveTo(px, py);
+      else tctx.lineTo(px, py);
+    });
+    tctx.stroke();
+    tctx.setLineDash([]);
+    tctx.fillStyle = '#f59e0b';
+    template.points.forEach(([nx, ny]) => {
+      tctx.beginPath();
+      tctx.arc(nx * canvas.width, ny * canvas.height, 5, 0, Math.PI * 2);
+      tctx.fill();
+    });
+    tctx.restore();
+  }
+
+  function openTraceModal(taskId, templateId) {
+    const modal = qs('sw-trace-overlay');
+    const canvas = qs('sw-trace-canvas');
+    const tpl = (Shared.TRACE_TEMPLATES || []).find((t) => t.id === templateId);
+    if (!modal || !canvas || !tpl) return;
+    const title = qs('sw-trace-title');
+    if (title) title.textContent = `✍️ ${tpl.name}`;
+    const stEl = qs('sw-trace-status');
+    if (stEl) stEl.textContent = '';
+
+    traceState = { taskId, template: tpl, points: [], startedAt: 0, drawing: false };
+    drawTraceTemplate(canvas, tpl);
+
+    if (!canvas.dataset.swBound) {
+      canvas.dataset.swBound = '1';
+      const addPt = (ev) => {
+        if (!traceState) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = (ev.clientX - rect.left) / Math.max(1, rect.width);
+        const y = (ev.clientY - rect.top) / Math.max(1, rect.height);
+        if (traceState.points.length < SW_LIMITS.MAX_TRACE_POINTS) {
+          traceState.points.push([Number(x.toFixed(3)), Number(y.toFixed(3))]);
+        }
+        const tctx = canvas.getContext('2d');
+        if (tctx) {
+          tctx.fillStyle = '#1d4ed8';
+          tctx.beginPath();
+          tctx.arc(x * canvas.width, y * canvas.height, 6, 0, Math.PI * 2);
+          tctx.fill();
+        }
+      };
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!traceState) return;
+        e.preventDefault();
+        if (!traceState.startedAt) traceState.startedAt = Date.now();
+        traceState.drawing = true;
+        addPt(e);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!traceState || !traceState.drawing) return;
+        e.preventDefault();
+        addPt(e);
+      });
+      canvas.addEventListener('pointerup', () => { if (traceState) traceState.drawing = false; });
+      canvas.addEventListener('pointercancel', () => { if (traceState) traceState.drawing = false; });
+    }
+    modal.classList.remove('hidden');
+  }
+
+  function clearTraceCanvas() {
+    const canvas = qs('sw-trace-canvas');
+    if (!traceState || !canvas) return;
+    traceState.points = [];
+    traceState.startedAt = 0;
+    drawTraceTemplate(canvas, traceState.template);
+  }
+
+  function closeTraceModal() {
+    const modal = qs('sw-trace-overlay');
+    if (modal) modal.classList.add('hidden');
+    traceState = null;
+  }
+
+  async function submitTraceModal() {
+    if (!traceState || !ctx) return;
+    const durationMs = traceState.startedAt ? Date.now() - traceState.startedAt : 0;
+    const res = await ctx.emitGameEvent('sw:submitTrace', {
+      taskId: traceState.taskId,
+      points: traceState.points,
+      durationMs,
+    });
+    if (res && res.ok) {
+      closeTraceModal();
+    } else {
+      const stEl = qs('sw-trace-status');
+      if (stEl) stEl.textContent = (res && res.error) || 'Chưa đạt yêu cầu.';
+    }
+  }
+
+  function renderTaskPanel(state) {
+    const sw = state.sw || {};
+    const me = sw.me || {};
+    const prog = sw.taskProgress || { pct: 0, done: 0, total: 0 };
+    const fill = qs('sw-task-bar-fill');
+    const lbl = qs('sw-task-bar-label');
+    if (fill) fill.style.width = `${Math.round((prog.pct || 0) * 100)}%`;
+    if (lbl) lbl.textContent = `Nhiệm vụ: ${Math.round((prog.pct || 0) * 100)}% (${prog.done}/${prog.total})`;
+
+    const ul = qs('sw-task-list');
+    if (ul) {
+      ul.innerHTML = '';
+      (me.tasks || []).forEach((t) => {
+        const li = document.createElement('li');
+        li.className = t.done ? 'is-done' : '';
+        let prefix = t.done ? '✅ ' : '⬜ ';
+        if (t.type === 'fetch' && !t.done && t.step === 1) prefix = '📦 ';
+        if (t.fake) prefix = '🎭 ';
+        li.textContent = `${prefix}${t.label}`;
+        ul.appendChild(li);
+      });
+    }
+  }
+
+  function renderMeetingPhase(state) {
+    const overlay = qs('sw-meeting-overlay');
+    if (!overlay) return;
+    overlay.classList.remove('hidden');
+
+    const sw = state.sw || {};
+    const me = sw.me || {};
+    const meeting = sw.meeting;
+    if (!meeting) return;
+
+    const title = qs('sw-meeting-title');
+    if (title) {
+      title.textContent = meeting.reason === 'report' ? '📣 Báo cáo phát hiện xác!' : '🔔 Họp khẩn cấp!';
+    }
+    const badge = qs('sw-meeting-phase-badge');
+    if (badge) {
+      badge.textContent =
+        state.phase === SW_PHASES.MEETING_DISCUSS ? 'Thảo luận'
+          : state.phase === SW_PHASES.MEETING_VOTE ? 'Bỏ phiếu'
+            : 'Kết quả';
+    }
+
+    const resEl = qs('sw-meeting-result');
+    if (resEl) {
+      if (state.phase === SW_PHASES.MEETING_RESULT && meeting.result) {
+        resEl.classList.remove('hidden');
+        const r = meeting.result;
+        if (r.tie) resEl.textContent = '⚖️ Hòa phiếu — Không ai bị loại!';
+        else if (r.skipped || !r.ejectedName) resEl.textContent = '⏭️ Bỏ qua — Không ai bị loại!';
+        else {
+          resEl.textContent = r.ejectedRole
+            ? `🚪 ${r.ejectedName} bị loại! Vai: ${r.ejectedRole === 'wolf' ? '🐺 SÓI' : '🧑‍🎨 Người tốt'}`
+            : `🚪 ${r.ejectedName} đã bị loại khỏi bàn!`;
+        }
+      } else {
+        resEl.classList.add('hidden');
+      }
+    }
+
+    const isVoting = state.phase === SW_PHASES.MEETING_VOTE && me.alive && !me.ghost && !meeting.myVote;
+    const skipBtn = qs('sw-vote-skip');
+    if (skipBtn) skipBtn.classList.toggle('hidden', !isVoting);
+
+    const playersBox = qs('sw-meeting-players');
+    if (playersBox) {
+      playersBox.innerHTML = '';
+      (meeting.participants || []).forEach((p) => {
+        const card = document.createElement('div');
+        card.className = `sw-mp-card${p.alive ? '' : ' is-dead'}`;
+        const img = document.createElement('img');
+        img.alt = p.name;
+        applyImageElement(img, p.avatarRef);
+        const nm = document.createElement('div');
+        nm.className = 'sw-mp-name';
+        const votedMark = (meeting.votedIds || []).includes(p.id) ? ' ✅' : '';
+        nm.textContent = `${p.name}${votedMark}`;
+        card.appendChild(img);
+        card.appendChild(nm);
+
+        if (isVoting && p.alive && !p.isSelf) {
+          const vb = document.createElement('button');
+          vb.type = 'button';
+          vb.className = 'sw-mp-vote-btn';
+          vb.textContent = 'Bỏ phiếu';
+          vb.addEventListener('click', () => ctx && ctx.emitGameEvent('sw:vote', { target: p.id }));
+          card.appendChild(vb);
+        }
+        playersBox.appendChild(card);
+      });
+    }
+
+    const msgBox = qs('sw-meeting-messages');
+    if (msgBox) {
+      msgBox.innerHTML = '';
+      (meeting.messages || []).forEach((m) => {
+        const row = document.createElement('div');
+        row.className = 'sw-msg-bubble';
+        const av = document.createElement('img');
+        av.className = 'sw-msg-av';
+        av.alt = m.senderName;
+        applyImageElement(av, m.avatarRef);
+        const content = document.createElement('div');
+        content.className = 'sw-msg-content';
+        const sender = document.createElement('div');
+        sender.className = 'sw-msg-sender';
+        sender.textContent = m.senderName || 'Ẩn danh';
+        content.appendChild(sender);
+        if (m.kind === 'image' && m.imageRef) {
+          const img = document.createElement('img');
+          img.className = 'sw-msg-img';
+          img.alt = 'Tin viết tay';
+          applyImageElement(img, m.imageRef);
+          content.appendChild(img);
+
+          const mBtn = document.createElement('button');
+          mBtn.type = 'button';
+          mBtn.className = 'sw-mini-btn';
+          mBtn.style.position = 'absolute';
+          mBtn.style.top = '4px';
+          mBtn.style.right = '4px';
+          mBtn.textContent = isRefMosaiced(m.imageRef) ? '👁️' : '🔲';
+          mBtn.title = 'Làm mờ cục bộ';
+          mBtn.addEventListener('click', () => {
+            toggleMosaicRef(m.imageRef);
+            img.classList.toggle('sw-mosaiced', isRefMosaiced(m.imageRef));
+            mBtn.textContent = isRefMosaiced(m.imageRef) ? '👁️' : '🔲';
+          });
+          row.appendChild(mBtn);
+        } else {
+          const txt = document.createElement('div');
+          txt.className = 'sw-msg-text';
+          txt.textContent = m.text || '';
+          content.appendChild(txt);
+        }
+        row.appendChild(av);
+        row.appendChild(content);
+        msgBox.appendChild(row);
+      });
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+
+    const canChat = (state.phase === SW_PHASES.MEETING_DISCUSS || state.phase === SW_PHASES.MEETING_VOTE) && me.alive && !me.ghost;
+    const padHost = qs('sw-chat-pad-host');
+    if (padHost) {
+      padHost.classList.toggle('hidden', !canChat);
+      if (canChat && (!activeDrawPad || drawPadMode !== 'chat')) {
+        destroyDrawPad();
+        if (window.ScribbleWolfDrawPad) {
+          activeDrawPad = window.ScribbleWolfDrawPad.create(padHost, {
+            mode: 'chat',
+            width: SW_LIMITS.CHAT_CANVAS_W,
+            height: SW_LIMITS.CHAT_CANVAS_H,
+            doneLabel: 'Gửi nét vẽ ✉️',
+            onDone: async (blob) => {
+              const buf = await blob.arrayBuffer();
+              const res = await ctx.emitGameEvent('sw:chat', { png: buf });
+              if (!res || !res.ok) throw new Error((res && res.error) || 'Gửi thất bại');
+              if (res.ref) await cacheLocalBlob(res.ref, blob);
+            },
+          });
+          drawPadMode = 'chat';
+        }
+      } else if (!canChat && drawPadMode === 'chat') {
+        destroyDrawPad();
+      }
+    }
+
+    const textBox = qs('sw-chat-text-box');
+    if (textBox) {
+      const allowText = canChat && sw.config && sw.config.chatMode === 'both';
+      textBox.classList.toggle('hidden', !allowText);
+    }
+  }
+
+  function renderGameOverPhase(state) {
+    const ov = qs('sw-gameover-overlay');
+    if (!ov) return;
+    ov.classList.remove('hidden');
+    const sw = state.sw || {};
+    const win = sw.winner || { team: 'good', reason: '' };
+    const banner = qs('sw-gameover-banner');
+    if (banner) {
+      banner.textContent = win.team === 'wolf' ? '🐺 PHE SÓI CHIẾN THẮNG!' : '🧑‍🎨 PHE NGƯỜI TỐT CHIẾN THẮNG!';
+      banner.classList.toggle('is-wolf', win.team === 'wolf');
+    }
+    const reason = qs('sw-gameover-reason');
+    if (reason) reason.textContent = win.reason || '';
+
+    const rolesGrid = qs('sw-gameover-roles');
+    if (rolesGrid) {
+      rolesGrid.innerHTML = '';
+      const avMap = {};
+      (sw.drawPlayers || []).forEach((p) => { avMap[p.id] = p.avatarRef; });
+      (sw.revealedRoles || []).forEach((r) => {
+        const card = document.createElement('div');
+        card.className = 'sw-avatar-card';
+        const img = document.createElement('img');
+        img.style.width = '72px';
+        img.style.height = '72px';
+        img.style.objectFit = 'contain';
+        applyImageElement(img, avMap[r.id] || 'p:1');
+        const nm = document.createElement('div');
+        nm.className = 'sw-avatar-name';
+        nm.textContent = r.name;
+        const bd = document.createElement('div');
+        bd.className = 'sw-avatar-badge';
+        bd.textContent = r.role === 'wolf' ? '🐺 SÓI' : '🧑‍🎨 Người tốt';
+        card.appendChild(img);
+        card.appendChild(nm);
+        card.appendChild(bd);
+        rolesGrid.appendChild(card);
+      });
+    }
+
+    const isHost = state.hostId === state.myPlayerId;
+    const restartBtn = qs('sw-btn-restart');
+    const waitEl = qs('sw-gameover-wait');
+    if (restartBtn) restartBtn.classList.toggle('hidden', !isHost);
+    if (waitEl) waitEl.classList.toggle('hidden', isHost);
   }
 
   function openSkinPicker() {
@@ -428,6 +812,34 @@
     const ghostBadge = qs('sw-ghost-badge');
     if (ghostBadge) ghostBadge.classList.toggle('hidden', !me.ghost);
 
+    const bombBanner = qs('sw-bomb-banner');
+    if (bombBanner) {
+      if (sw.bomb) {
+        const leftSec = Math.max(0, Math.ceil((sw.bomb.endsAt - now) / 1000));
+        bombBanner.textContent = `💣 BOM tại ${sw.bomb.label}! (${leftSec}s) — Giữ E để gỡ!`;
+        bombBanner.classList.remove('hidden');
+      } else {
+        bombBanner.classList.add('hidden');
+      }
+    }
+
+    const repBtn = qs('sw-act-report');
+    if (repBtn) {
+      repBtn.disabled = !sw.canReport;
+      repBtn.classList.toggle('is-ready', Boolean(sw.canReport));
+    }
+    const emgBtn = qs('sw-act-emergency');
+    if (emgBtn) {
+      emgBtn.disabled = !sw.canEmergency;
+    }
+    const sabBtn = qs('sw-act-sabotage');
+    if (sabBtn && isWolf) {
+      const scd = Math.max(0, Math.ceil(((me.sabotageCooldownUntil || 0) - now) / 1000));
+      sabBtn.disabled = !sw.config.bombEnabled || Boolean(sw.bomb) || scd > 0;
+      sabBtn.textContent = scd > 0 ? `💣 Bom (${scd}s)` : '💣 Đặt bom';
+    }
+
+    renderTaskPanel(state);
     renderSkinDrawOverlay(state);
     renderDeathDecalOverlay(state);
   }
@@ -576,18 +988,25 @@
     }
     updateMosaicButtonUI();
 
+    const hideOverlays = (except) => {
+      ['sw-phase-draw', 'sw-phase-preview', 'sw-playing-hud', 'sw-skin-draw-overlay', 'sw-decal-draw-overlay', 'sw-trace-overlay', 'sw-meeting-overlay', 'sw-gameover-overlay'].forEach((id) => {
+        if (except && except.includes(id)) return;
+        const el = qs(id);
+        if (el) el.classList.add('hidden');
+      });
+    };
+
     if (state.phase === SW_PHASES.DRAW) {
+      hideOverlays(['sw-phase-draw']);
       ensureKeyListeners(false);
       renderDrawPhase(state);
     } else if (state.phase === SW_PHASES.ROLE_REVEAL) {
+      hideOverlays(['sw-phase-preview']);
       ensureKeyListeners(false);
       renderPreviewPhase(state);
     } else if (state.phase === SW_PHASES.PLAYING) {
-      destroyDrawPad();
-      const d = qs('sw-phase-draw');
-      const p = qs('sw-phase-preview');
-      if (d) d.classList.add('hidden');
-      if (p) p.classList.add('hidden');
+      if (drawPadMode !== 'skin' && drawPadMode !== 'decal') destroyDrawPad();
+      hideOverlays(['sw-playing-hud', 'sw-skin-draw-overlay', 'sw-decal-draw-overlay', 'sw-trace-overlay']);
       ensureKeyListeners(true);
       const stage = qs('sw-stage-3d');
       if (stage && window.ScribbleWolf3D && typeof window.ScribbleWolf3D.mount === 'function') {
@@ -601,15 +1020,39 @@
         });
       }
       renderPlayingHud(state);
-    } else {
-      const hud = qs('sw-playing-hud');
-      if (hud) hud.classList.add('hidden');
-      const sOverlay = qs('sw-skin-draw-overlay');
-      if (sOverlay) sOverlay.classList.add('hidden');
-      const dOverlay = qs('sw-decal-draw-overlay');
-      if (dOverlay) dOverlay.classList.add('hidden');
+    } else if (
+      state.phase === SW_PHASES.MEETING_DISCUSS ||
+      state.phase === SW_PHASES.MEETING_VOTE ||
+      state.phase === SW_PHASES.MEETING_RESULT
+    ) {
+      // Auto-submit pending death decal within the 3s meeting grace window
+      if (drawPadMode === 'decal' && activeDrawPad && ctx) {
+        const padRef = activeDrawPad;
+        padRef.exportBlob(true).then(async (blob) => {
+          if (!blob) return;
+          const buf = await blob.arrayBuffer();
+          await ctx.emitGameEvent('sw:submitDrawing', { kind: 'decal', png: buf });
+        }).catch(() => {});
+        destroyDrawPad();
+      }
+      hideOverlays(['sw-meeting-overlay']);
+      ensureKeyListeners(false);
+      closeTraceModal();
+      renderMeetingPhase(state);
+    } else if (state.phase === SW_PHASES.GAME_OVER) {
+      hideOverlays(['sw-gameover-overlay']);
       ensureKeyListeners(false);
       destroyDrawPad();
+      closeTraceModal();
+      if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.unmount === 'function') {
+        window.ScribbleWolf3D.unmount();
+      }
+      renderGameOverPhase(state);
+    } else {
+      hideOverlays([]);
+      ensureKeyListeners(false);
+      destroyDrawPad();
+      closeTraceModal();
       if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.unmount === 'function') {
         window.ScribbleWolf3D.unmount();
       }
@@ -701,6 +1144,37 @@
     onRealtimeFrame(frame) {
       if (window.ScribbleWolf3D && typeof window.ScribbleWolf3D.onRealtimeFrame === 'function') {
         window.ScribbleWolf3D.onRealtimeFrame(frame);
+      }
+      if (!frame || !frame.me) return;
+      const me = frame.me;
+      lastNearTaskId = me.nearTaskId || null;
+
+      const taskBtn = qs('sw-act-task');
+      if (taskBtn) taskBtn.classList.toggle('hidden', !me.nearTaskId);
+
+      const repBtn = qs('sw-act-report');
+      if (repBtn) {
+        repBtn.disabled = !me.canReport;
+        repBtn.classList.toggle('is-ready', Boolean(me.canReport));
+      }
+      const emgBtn = qs('sw-act-emergency');
+      if (emgBtn) emgBtn.disabled = !me.canEmergency;
+
+      const killBtn = qs('sw-act-kill');
+      if (killBtn && me.cds) {
+        killBtn.disabled = !me.canKill;
+        killBtn.classList.toggle('is-ready', Boolean(me.canKill));
+        killBtn.textContent = me.cds.kill > 0 ? `🔪 Chém (${me.cds.kill}s)` : '🔪 Chém';
+      }
+
+      const holdWrap = qs('sw-hold-wrap');
+      const holdFill = qs('sw-hold-fill');
+      const holdLbl = qs('sw-hold-label');
+      if (holdWrap && holdFill) {
+        const activePct = me.morphPct > 0 ? me.morphPct : me.holdPct;
+        holdWrap.classList.toggle('hidden', activePct <= 0);
+        holdFill.style.width = `${Math.round(activePct * 100)}%`;
+        if (holdLbl) holdLbl.textContent = me.morphPct > 0 ? '🎭 Đang biến hình…' : (me.nearBomb ? '💣 Đang gỡ bom…' : '⏳ Đang giữ E…');
       }
     },
 
