@@ -50,6 +50,22 @@
     returnLobbyBanner: document.getElementById('return-lobby-banner'),
   };
 
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    const isEditableTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return false;
+      return Boolean(target.closest('input, textarea, [contenteditable="true"], .allow-select'));
+    };
+    document.addEventListener('selectstart', (e) => {
+      if (!isEditableTarget(e.target)) e.preventDefault();
+    });
+    document.addEventListener('contextmenu', (e) => {
+      if (!isEditableTarget(e.target)) e.preventDefault();
+    });
+    document.addEventListener('dragstart', (e) => {
+      if (!isEditableTarget(e.target)) e.preventDefault();
+    });
+  }
+
   function renderReturnLobbyUI(currentState) {
     const btn = el.btnUniversalReturnLobby;
     const banner = el.returnLobbyBanner;
