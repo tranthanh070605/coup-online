@@ -22,7 +22,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 2. **Frontend:** Tạo `public/games/<game>.js` gọi `window.GameRegistry.register({ id, name, icon, minPlayers, maxPlayers, viewId, lobbyContainerId, renderLobby, getStartStatus, renderGame, updateTimers, getNoteRoles })` (`ctx.emitGameEvent(event, payload)`).
 3. **HTML:** Thêm view/config container và `<script src="/games/<game>.js"></script>` vào `public/index.html`.
 
-## 3. 15 Board Games (Đọc theo nhu cầu)
+## 3. 16 Board Games (Đọc theo nhu cầu)
 > Chỉ đọc `docs/games/<game>.md` tương ứng khi cần sửa, debug hoặc tra cứu logic/event/gotchas.
 
 | Game | Sĩ số | Code (`game/` & `public/games/`) | Test | Tài liệu |
@@ -42,6 +42,7 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
 | Đoán Con Vật (`animal-guess`) | 2–12 | `games/animalGuess.js`, `animalGuess/`, `animalGuess*.{js,css}` | `animalGuess.test.js` | [animal-guess.md](docs/games/animal-guess.md) |
 | We Gotta Go 3D (`we-gotta-go`) | 1–8 | `games/weGottaGo.js`, `weGottaGo/`, `weGottaGo*.{js,css}` | `weGottaGo.test.js`, `weGottaGoMapGen.test.js` | [we-gotta-go.md](docs/games/we-gotta-go.md) |
 | Sói Vẽ Bậy (`scribble-wolf`) | 1–10 | `games/scribbleWolf.js`, `scribbleWolf/`, `scribbleWolf*.{js,css}` | `scribbleWolf.test.js`, `scribbleWolfShared.test.js` | [scribble-wolf.md](docs/games/scribble-wolf.md) |
+| Figure Me Out 3D (`figure-me-out`) | 1–12 | `games/figureMeOut.js`, `figureMeOut/`, `figureMeOut*.{js,css}` | `figureMeOut.test.js` | [figure-me-out.md](docs/games/figure-me-out.md) |
 
 ## 4. Socket.IO chung (`server.js` ↔ `public/client.js`)
 - **Client → Server** (ack `{ ok, error? }`): `room:create`, `room:join`, `room:reconnect`, `room:leave`, `lobby:kick`, `lobby:selectGame` (`{ gameType }`), `lobby:updateConfig`, `game:start`, `game:restart`, `game:event` (`{ event, payload }`).
@@ -55,5 +56,6 @@ description: "Bản đồ kiến trúc, test/deploy, Socket.IO chung và mục l
   - `lobby:updateConfig` truyền object cấu hình phẳng (`{ key: val }`), **không** bọc thêm `{ patch: { ... } }`.
   - `BaseTableFX` chỉ có `enqueue(state.fxEvents, { replayAll })` (gọi trong `renderGame`), `setEnabled(loadPreference())`, `isEnabled()`, `reset()` — **không tồn tại** `fx.sync()` hay `fx.bindToggleButton()`.
 - **Asset SVG/XML & Review luật:** Script sinh SVG phải escape XML entities (`&` → `&amp;`, `<`, `>`, `"`, `'`) và có test kiểm tra parse SVG hợp lệ. Khi thêm game/vai mới, bắt buộc viết test phủ cả **hợp đồng plugin frontend** (`init`, `getStartStatus`, `lobby:updateConfig`, `renderGame`, `updateTimers`) lẫn **edge-case luật** (thứ tự challenge/block, tương tác nhiều vai cùng pha, `firstPlayerChallenge`).
+- **Chuẩn giao diện Game 3D (Mobile + PC, giống `pigeon-agents` & `we-gotta-go`):** Mọi game 3D **bắt buộc** hiển thị sẵn bộ điều khiển MOBA trên **cả điện thoại lẫn PC** (không ẩn joystick/nút cảm ứng bằng `@media (pointer: coarse)`): **Joystick ảo + nút Nhảy/Cúi/Chạy** góc dưới-trái, **cụm nút kỹ năng hình quạt** (và bàn phím cảm ứng nếu có) góc dưới-phải, **Minimap** góc trên-trái, **vùng kéo xoay góc nhìn (`aim-zone`)** phủ toàn màn hình hoạt động cho cả chạm cảm ứng lẫn kéo chuột (nút `🎯` / nhấp đúp mới bật Pointer Lock PC), nút `⛶` toàn màn hình, nhắc xoay ngang cho mobile dọc, và media query thu gọn tại `@media (max-width: 900px), (max-height: 500px)`.
 - Phòng tối đa `ROOM_MAX_PLAYERS = 12`; state trên RAM nên restart/redeploy hoặc Render Free sleep sau 15p sẽ xóa phòng ([docs/ops.md](docs/ops.md)).
 - Thêm/sửa chi tiết game ghi vào `docs/games/<game>.md`, giữ `AGENTS.md` gọn (~6–7 KB, tránh chạm trần 24 KB).

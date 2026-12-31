@@ -1,0 +1,857 @@
+/* Figure Me Out 3D — Free Fire-Style MOBA 3D HUD (Mobile + PC) */
+.fmo-view {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  padding: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #0f172a;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.fmo-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.fmo-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Full-screen aim/look zone behind HUD controls — works for both touch & mouse drag */
+.fmo-aim-zone {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  touch-action: none;
+  cursor: grab;
+}
+.fmo-aim-zone:active { cursor: grabbing; }
+
+/* Crosshair & Lens Overlays */
+.fmo-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 45;
+}
+.fmo-crosshair::before,
+.fmo-crosshair::after {
+  content: '';
+  position: absolute;
+  background: rgba(250, 204, 21, 0.95);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.95);
+}
+.fmo-crosshair::before { left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); }
+.fmo-crosshair::after { top: 50%; left: 0; right: 0; height: 2px; transform: translateY(-50%); }
+
+.fmo-bino-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 44;
+}
+.fmo-bino-overlay svg { width: 100%; height: 100%; display: block; }
+
+.fmo-blind-overlay {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  pointer-events: none;
+  z-index: 70;
+}
+
+.fmo-smoke-overlay {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(226, 232, 240, 0.90), rgba(100, 116, 139, 0.95));
+  pointer-events: none;
+  z-index: 66;
+  transition: opacity 0.25s ease;
+}
+
+.fmo-shutter-flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  z-index: 68;
+}
+
+/* Top-Left Tactical Minimap Card (tap to expand!) */
+.fmo-minimap-box {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 112px;
+  border-radius: 14px;
+  border: 2px solid rgba(56, 189, 248, 0.62);
+  background: rgba(11, 18, 32, 0.86);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  z-index: 49;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  transition: width 0.18s ease, top 0.18s ease, left 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+.fmo-minimap-header,
+.fmo-minimap-legend {
+  display: none;
+}
+.fmo-minimap-canvas-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+.fmo-minimap {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fmo-minimap-zoom-ico {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.fmo-minimap-box.expanded {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(86vw, 370px);
+  border-radius: 18px;
+  border: 2px solid rgba(56, 189, 248, 0.72);
+  z-index: 65;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.fmo-minimap-box.expanded .fmo-minimap-zoom-ico {
+  display: none;
+}
+.fmo-minimap-box.expanded .fmo-minimap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 13px;
+  background: rgba(15, 23, 42, 0.94);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+.fmo-minimap-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+}
+.fmo-minimap-box.expanded .fmo-minimap-canvas-wrap {
+  padding: 8px;
+  box-sizing: border-box;
+  background: rgba(9, 14, 26, 0.72);
+}
+.fmo-minimap-box.expanded .fmo-minimap {
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.fmo-minimap-box.expanded .fmo-minimap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 8px 10px 10px;
+  background: rgba(15, 23, 42, 0.94);
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+.fmo-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fmo-leg-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+}
+.fmo-leg-dot.smoke { background: #e2e8f0; color: #cbd5e1; }
+.fmo-leg-dot.flash { background: #facc15; color: #facc15; }
+.fmo-leg-dot.visor { background: #22d3ee; color: #22d3ee; }
+.fmo-leg-dot.reroll { background: #c084fc; color: #c084fc; }
+.fmo-leg-dot.self { background: #22c55e; color: #22c55e; }
+
+/* Polaroid Camera Photo (mid-left below minimap; enlarges on tap!) */
+.fmo-polaroid {
+  position: absolute;
+  top: 132px;
+  left: 10px;
+  width: 162px;
+  background: #f8fafc;
+  padding: 6px 6px 12px;
+  border-radius: 8px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  transform: rotate(-2deg);
+  z-index: 54;
+  cursor: pointer;
+  transition: width 0.18s ease, top 0.18s ease, left 0.18s ease, transform 0.18s ease;
+}
+.fmo-polaroid.zoomed {
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%) rotate(0deg);
+  width: min(74vw, 520px);
+  max-height: 54dvh;
+  padding: 8px 8px 14px;
+  z-index: 64;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.78), 0 0 0 3px rgba(56, 189, 248, 0.75);
+}
+.fmo-polaroid-close {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #09060f;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+  z-index: 2;
+  touch-action: none;
+}
+.fmo-polaroid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #0f172a;
+}
+.fmo-polaroid.zoomed img {
+  max-height: 44dvh;
+  object-fit: contain;
+}
+.fmo-polaroid-track { margin-top: 5px; height: 4px; border-radius: 2px; background: #cbd5e1; overflow: hidden; }
+.fmo-polaroid-bar { height: 100%; background: #0ea5e9; width: 100%; }
+.fmo-polaroid-hint { text-align: center; color: #334155; font-size: 0.66rem; font-weight: 800; margin-top: 3px; }
+.fmo-polaroid.zoomed .fmo-polaroid-hint { font-size: 0.76rem; color: #0f172a; }
+
+/* Topbar */
+.fmo-topbar {
+  position: absolute;
+  top: 10px;
+  left: 134px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  z-index: 52;
+  pointer-events: none;
+}
+.fmo-hud-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+.fmo-pill {
+  background: rgba(15, 23, 42, 0.82);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: #f8fafc;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+}
+.fmo-pill.timer { font-variant-numeric: tabular-nums; color: #fde047; }
+.fmo-pill.timer.urgent { color: #fca5a5; border-color: #ef4444; animation: fmoPulse 0.8s infinite alternate; }
+.fmo-pill.team-red { background: rgba(185, 28, 28, 0.88); border-color: #f87171; }
+.fmo-pill.team-blue { background: rgba(29, 78, 216, 0.88); border-color: #60a5fa; }
+
+.fmo-icon-btn {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.82);
+  border: 2px solid rgba(148, 163, 184, 0.42);
+  color: #f8fafc;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  box-shadow: 0 3px 0 #09060f;
+  touch-action: none;
+}
+.fmo-icon-btn:active { transform: scale(0.92); }
+
+/* Killfeed */
+.fmo-killfeed {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  z-index: 48;
+  pointer-events: none;
+  max-width: 240px;
+}
+.fmo-kf-item {
+  background: rgba(15, 23, 42, 0.78);
+  border-right: 3px solid #facc15;
+  color: #f1f5f9;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+}
+.fmo-kf-code { color: #fde047; font-family: ui-monospace, monospace; font-weight: 800; }
+
+/* Banners */
+.fmo-banner {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.82rem;
+  z-index: 55;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.fmo-banner.zone { background: rgba(185, 28, 28, 0.94); color: #fff; border: 1.5px solid #fca5a5; }
+.fmo-banner.visor { top: 92px; background: rgba(8, 145, 178, 0.92); color: #ecfeff; border: 1.5px solid #67e8f9; }
+.fmo-banner.camp { top: 126px; background: rgba(217, 119, 6, 0.94); color: #fffbeb; border: 1.5px solid #fde047; animation: fmoPulse 0.45s infinite alternate; }
+.fmo-banner.camp.punish { background: rgba(220, 38, 38, 0.96); border-color: #fecaca; }
+
+/* Bottom-Left: Free Fire Virtual Joystick + Auto-Sprint Lock */
+.fmo-move-cluster {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  z-index: 52;
+  touch-action: none;
+}
+
+.fmo-sprint-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2.5px solid #09060f;
+  background: rgba(30, 41, 59, 0.88);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #09060f;
+  touch-action: none;
+}
+.fmo-sprint-btn.active {
+  background: #f59e0b;
+  color: #0f172a;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.85), 0 3px 0 #09060f;
+}
+
+.fmo-joystick {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.48);
+  border: 3px solid rgba(255, 255, 255, 0.44);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.fmo-joy-dir { position: absolute; font-size: 11px; color: rgba(255, 255, 255, 0.55); pointer-events: none; }
+.fmo-joy-dir.up { top: 6px; left: 50%; transform: translateX(-50%); }
+.fmo-joy-dir.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.fmo-joy-dir.left { left: 7px; top: 50%; transform: translateY(-50%); }
+.fmo-joy-dir.right { right: 7px; top: 50%; transform: translateY(-50%); }
+
+.fmo-joystick-knob {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fef08a, #f59e0b);
+  border: 3px solid #111827;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* Bottom-Center: LED Preview + BIG Center Button + Floating Keypad Popup */
+.fmo-center-dock {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 54;
+  pointer-events: none;
+}
+.fmo-center-dock > * { pointer-events: auto; }
+
+/* Grenade Hold-to-Aim Status & Cancel Pill */
+.fmo-throw-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid rgba(250, 204, 21, 0.8);
+  color: #fef08a;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  z-index: 58;
+}
+.fmo-cancel-throw-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #fca5a5;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: 0 2px 0 #09060f;
+}
+.fmo-cancel-throw-btn:active { transform: scale(0.92); }
+
+.fmo-code-panel {
+  background: rgba(9, 13, 22, 0.85);
+  border: 2px solid rgba(56, 189, 248, 0.65);
+  border-radius: 12px;
+  padding: 5px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
+}
+.fmo-code-panel.locked { border-color: #ef4444; background: rgba(69, 10, 10, 0.92); }
+.fmo-code-panel.shake { animation: fmoShake 0.28s ease-in-out; }
+.fmo-code-slots { display: flex; gap: 5px; }
+.fmo-digit-box {
+  width: 24px;
+  height: 30px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.92);
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 1.1rem;
+  font-weight: 900;
+  color: #64748b;
+}
+.fmo-digit-box.filled {
+  color: #fde047;
+  border-color: #facc15;
+  text-shadow: 0 0 8px rgba(250, 204, 21, 0.75);
+}
+.fmo-lock-bar { width: 100%; height: 4px; background: rgba(255, 255, 255, 0.18); border-radius: 3px; overflow: hidden; }
+.fmo-lock-fill { height: 100%; background: #ef4444; width: 0%; }
+.fmo-stamina-track { width: 120px; height: 4px; background: rgba(255, 255, 255, 0.15); border-radius: 3px; overflow: hidden; }
+.fmo-stamina-fill { height: 100%; background: #22c55e; width: 100%; }
+
+/* BIG Prominent Center Button */
+.fmo-big-type-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 162px;
+  height: 58px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 3.5px solid #09060f;
+  background: linear-gradient(145deg, #facc15, #f59e0b);
+  color: #0f172a;
+  font-size: 1.08rem;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: 0 5px 0 #09060f, 0 0 20px rgba(250, 204, 21, 0.55);
+  transition: transform 0.1s;
+}
+.fmo-big-type-btn .ico { font-size: 1.45rem; }
+.fmo-big-type-btn:active { transform: scale(0.94); }
+.fmo-big-type-btn.active {
+  background: linear-gradient(145deg, #38bdf8, #0284c7);
+  color: #ffffff;
+  box-shadow: 0 5px 0 #09060f, 0 0 22px rgba(56, 189, 248, 0.72);
+}
+
+/* Pop-up Floating Numeric Keypad Modal */
+.fmo-numpad-modal {
+  background: rgba(9, 13, 22, 0.94);
+  border: 2.5px solid #38bdf8;
+  border-radius: 16px;
+  padding: 10px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 210px;
+}
+.fmo-numpad-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px;
+}
+.fmo-numpad-preview {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 1.35rem;
+  font-weight: 900;
+  letter-spacing: 4px;
+  color: #fde047;
+}
+.fmo-pad-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  background: rgba(51, 65, 85, 0.9);
+  color: #f8fafc;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.fmo-numpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.fmo-numpad button {
+  height: 46px;
+  border-radius: 10px;
+  border: 2px solid #09060f;
+  background: rgba(30, 41, 59, 0.95);
+  color: #fde047;
+  font-size: 1.25rem;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: 0 3px 0 #09060f;
+}
+.fmo-numpad button:active { transform: scale(0.93); background: #334155; }
+.fmo-numpad button.act { color: #f8fafc; background: rgba(71, 85, 105, 0.95); font-size: 0.95rem; }
+
+/* Bottom-Right: Free Fire Posture & Tactical Action Cluster */
+.fmo-skill-cluster {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  width: 224px;
+  height: 224px;
+  z-index: 53;
+  pointer-events: none;
+}
+
+.fmo-skill-btn {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 50%;
+  border: 3px solid #09060f;
+  color: #f8fafc;
+  font-weight: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #09060f, 0 6px 16px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  padding: 0;
+  line-height: 1.02;
+  background: rgba(20, 30, 46, 0.9);
+  backdrop-filter: blur(4px);
+}
+.fmo-skill-btn:active { transform: scale(0.91); }
+.fmo-skill-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.fmo-skill-btn .ico { font-size: 20px; line-height: 1; }
+.fmo-skill-btn span:last-child { font-size: 10px; }
+
+.fmo-badge-cnt {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #09060f;
+}
+
+/* Primary Camera Button (Free Fire fire-button position) */
+.fmo-skill-main {
+  right: 4px;
+  bottom: 48px;
+  width: 78px;
+  height: 78px;
+  background: linear-gradient(145deg, #0ea5e9, #0369a1);
+}
+.fmo-skill-main .ico { font-size: 28px; }
+.fmo-skill-main span:last-child { font-size: 12px; }
+
+/* Free Fire Posture Row (Jump / Crouch / Prone) */
+.fmo-ff-jump { right: 8px; bottom: 138px; width: 58px; height: 58px; background: rgba(30, 58, 138, 0.92); }
+.fmo-ff-crouch { right: 86px; bottom: 2px; width: 56px; height: 56px; background: rgba(30, 41, 59, 0.92); }
+.fmo-ff-prone { right: 152px; bottom: 2px; width: 56px; height: 56px; background: rgba(30, 41, 59, 0.92); }
+
+/* Tactical Gadgets Arc */
+.fmo-ff-zoom { right: 94px; bottom: 72px; width: 54px; height: 54px; }
+.fmo-ff-smoke { right: 78px; bottom: 138px; width: 52px; height: 52px; }
+.fmo-ff-flash { right: 146px; bottom: 116px; width: 52px; height: 52px; }
+.fmo-ff-util { right: 162px; bottom: 56px; width: 50px; height: 50px; }
+
+.fmo-skill-btn.active {
+  background: linear-gradient(145deg, #f59e0b, #d97706);
+  color: #0f172a;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.85), 0 4px 0 #09060f;
+}
+.fmo-ff-util.ready {
+  background: linear-gradient(145deg, #8b5cf6, #06b6d4);
+  border-color: #e0f2fe;
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.65), 0 4px 0 #09060f;
+}
+.fmo-ff-util.empty { opacity: 0.58; }
+
+/* God Mode Free-Cam Altitude Controls */
+.fmo-freecam-controls {
+  position: absolute;
+  bottom: 24px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 55;
+  pointer-events: none;
+}
+.fmo-fly-btn {
+  position: static;
+  width: 68px;
+  height: 68px;
+  background: linear-gradient(145deg, #0ea5e9, #0369a1);
+  border-color: #e0f2fe;
+}
+.fmo-fly-btn.active {
+  background: linear-gradient(145deg, #facc15, #f59e0b);
+  color: #0f172a;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.85), 0 4px 0 #09060f;
+}
+
+/* Mobile landscape tightening */
+@media (max-width: 900px), (max-height: 500px) {
+  .fmo-minimap-box { width: 86px; top: 6px; left: 6px; border-radius: 11px; }
+  .fmo-minimap-box.expanded { top: 50%; left: 50%; width: min(76vmin, 310px); border-radius: 16px; }
+  .fmo-minimap-box.expanded .fmo-minimap-header { padding: 6px 10px; font-size: 0.75rem; }
+  .fmo-minimap-box.expanded .fmo-minimap-legend { padding: 6px 8px; gap: 4px 6px; }
+  .fmo-leg-item { font-size: 0.64rem; padding: 2px 6px; }
+  .fmo-polaroid { top: 96px; left: 6px; width: 116px; padding: 4px 4px 9px; }
+  .fmo-polaroid.zoomed { top: 44px; left: 50%; width: min(82vw, 420px); max-height: 46dvh; padding: 6px 6px 10px; }
+  .fmo-polaroid.zoomed img { max-height: 36dvh; }
+  .fmo-topbar { left: 96px; right: 6px; top: 6px; gap: 4px; }
+  .fmo-pill { padding: 3px 7px; font-size: 0.68rem; }
+  .fmo-icon-btn { width: 30px; height: 30px; font-size: 0.82rem; border-radius: 8px; }
+  .fmo-killfeed { top: 40px; right: 6px; max-width: 160px; }
+  .fmo-kf-item { font-size: 0.65rem; padding: 2px 6px; }
+  .fmo-move-cluster { bottom: 8px; left: 8px; gap: 6px; }
+  .fmo-sprint-btn { padding: 4px 10px; font-size: 11px; }
+  .fmo-joystick { width: 98px; height: 98px; }
+  .fmo-joystick-knob { width: 42px; height: 42px; }
+  .fmo-center-dock { bottom: 8px; gap: 5px; }
+  .fmo-code-panel { padding: 4px 8px; }
+  .fmo-digit-box { width: 20px; height: 26px; font-size: 0.95rem; }
+  .fmo-stamina-track { width: 96px; }
+  .fmo-big-type-btn { min-width: 130px; height: 46px; padding: 0 14px; font-size: 0.92rem; }
+  .fmo-big-type-btn .ico { font-size: 1.2rem; }
+  .fmo-numpad-modal { min-width: 184px; padding: 8px; gap: 5px; }
+  .fmo-numpad button { height: 38px; font-size: 1.05rem; }
+  .fmo-skill-cluster { width: 182px; height: 182px; right: 6px; bottom: 6px; }
+  .fmo-skill-btn .ico { font-size: 17px; }
+  .fmo-skill-btn span:last-child { font-size: 9px; }
+  .fmo-skill-main { right: 2px; bottom: 40px; width: 64px; height: 64px; }
+  .fmo-skill-main .ico { font-size: 22px; }
+  .fmo-ff-jump { right: 6px; bottom: 114px; width: 48px; height: 48px; }
+  .fmo-ff-crouch { right: 70px; bottom: 2px; width: 46px; height: 46px; }
+  .fmo-ff-prone { right: 122px; bottom: 2px; width: 46px; height: 46px; }
+  .fmo-ff-zoom { right: 76px; bottom: 58px; width: 45px; height: 45px; }
+  .fmo-ff-smoke { right: 64px; bottom: 112px; width: 44px; height: 44px; }
+  .fmo-ff-flash { right: 118px; bottom: 94px; width: 44px; height: 44px; }
+  .fmo-ff-util { right: 132px; bottom: 48px; width: 42px; height: 42px; }
+  .fmo-freecam-controls { bottom: 12px; right: 12px; gap: 8px; }
+  .fmo-fly-btn { width: 54px; height: 54px; }
+  .fmo-spectate-bar { bottom: 10px; padding: 5px 10px; font-size: 0.72rem; gap: 6px; }
+}
+
+/* Spectator & Overlays */
+.fmo-spectate-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid #38bdf8;
+  color: #f8fafc;
+  padding: 7px 14px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 56;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.fmo-spectate-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 800;
+  color: #fde047;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+}
+.fmo-spectate-meta:empty { display: none; }
+
+.fmo-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.74);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 80;
+  padding: 16px;
+}
+.fmo-overlay-card {
+  background: #1e293b;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 18px;
+  padding: 20px 24px;
+  color: #f8fafc;
+  max-width: 560px;
+  width: 100%;
+  text-align: center;
+}
+.fmo-countdown-num { font-size: 5.5rem; font-weight: 900; color: #fde047; text-shadow: 0 0 28px rgba(250, 204, 21, 0.7); }
+.fmo-reveal-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.fmo-reveal-chip { background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 10px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; }
+.fmo-reveal-chip b { color: #fde047; font-family: ui-monospace, monospace; }
+
+.fmo-score-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 0.85rem; }
+.fmo-score-table th, .fmo-score-table td { padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.22); }
+
+.fmo-rotate-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.94);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 95;
+  text-align: center;
+  padding: 24px;
+}
+
+@keyframes fmoShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-8px); }
+  75% { transform: translateX(8px); }
+}
+@keyframes fmoPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}

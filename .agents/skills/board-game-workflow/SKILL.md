@@ -24,6 +24,7 @@ Checklist thực chiến thay cho việc bật cả gói Superpowers. Luôn bám
   - `lobby:updateConfig` truyền object cấu hình phẳng (`{ key: val }`), không bọc `{ patch: { ... } }`.
   - `BaseTableFX` chỉ có `enqueue(state.fxEvents, { replayAll })`, `setEnabled(loadPreference())`, `isEnabled()`, `reset()` — không có `fx.sync()` hay `fx.bindToggleButton()`.
 - **Đồng bộ 2 phía:** hằng số vai trò/lá bài/timer ở backend (`game/`) và frontend (`public/games/`) phải khớp nhau.
+- **Chuẩn giao diện Game 3D (Mobile + PC, bắt buộc):** giống `pigeon-agents` & `we-gotta-go` — luôn hiển thị (không ẩn trên desktop) **Joystick ảo + nút phụ** góc dưới-trái, **cụm kỹ năng MOBA hình quạt** (+ bàn phím cảm ứng nếu có) góc dưới-phải, **Minimap** góc trên-trái, **`aim-zone` kéo xoay** hỗ trợ cả touch lẫn mouse drag (nút `🎯` / nhấp đúp bật Pointer Lock PC), nút `⛶` toàn màn hình, overlay nhắc xoay ngang cho mobile dọc, và CSS thu gọn `@media (max-width: 900px), (max-height: 500px)`.
 
 ### TDD & Test bắt buộc (`node:test` + `assert/strict` + `vm`)
 Viết `test/<game>.test.js` (xem mẫu `test/animalGuess.test.js`) phủ đủ:

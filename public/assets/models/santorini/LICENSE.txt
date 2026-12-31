@@ -1,0 +1,12 @@
+Santorini Plaza 3D Models (`public/assets/models/santorini/`)
+Source: Five-Squared-Interactive/GitWorld-Plaza (https://github.com/Five-Squared-Interactive/GitWorld-Plaza)
+Files:
+  - fountain.glb
+  - market_stall.glb
+  - gallery_bench.glb
+  - planter.glb
+  - plaza_lamp.glb
+  - shop_a.glb
+  - shop_b.glb
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/

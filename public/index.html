@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/games/animalGuess.css" />
   <link rel="stylesheet" href="/games/weGottaGo.css" />
   <link rel="stylesheet" href="/games/scribbleWolf.css" />
+  <link rel="stylesheet" href="/games/figureMeOut.css" />
   <link rel="stylesheet" href="/games/lobby3d.css" />
 </head>
 <body>
@@ -806,6 +807,72 @@
               <button type="button" class="seg-btn" data-wggdur="180">3 phút</button>
               <button type="button" class="seg-btn" data-wggdur="240">4 phút</button>
               <button type="button" class="seg-btn" data-wggdur="300">5 phút</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-config-figure-me-out" class="hidden">
+          <div class="config-block">
+            <div class="config-label"><span>Chế độ chơi</span></div>
+            <div class="seg-group" id="fmo-cfg-mode">
+              <button type="button" class="seg-btn" data-fmomode="survival">💀 Sinh Tử</button>
+              <button type="button" class="seg-btn" data-fmomode="team">⚔️ Đấu Đội (2 phe)</button>
+              <button type="button" class="seg-btn" data-fmomode="deathmatch">🎯 Đấu Điểm (Hồi sinh)</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Bản đồ 3D</span></div>
+            <div class="seg-group" id="fmo-cfg-map">
+              <button type="button" class="seg-btn" data-fmomap="santorini">🏝️ Đảo Santorini</button>
+              <button type="button" class="seg-btn" data-fmomap="office">🏢 Văn Phòng Mê Cung</button>
+              <button type="button" class="seg-btn" data-fmomap="warehouse">📦 Bãi Container</button>
+              <button type="button" class="seg-btn" data-fmomap="plaza">🌃 Quảng Trường Neon</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Độ dài mã số trên trán</span></div>
+            <div class="seg-group" id="fmo-cfg-digits">
+              <button type="button" class="seg-btn" data-fmodigits="3">3 số</button>
+              <button type="button" class="seg-btn" data-fmodigits="4">4 số (Chuẩn)</button>
+              <button type="button" class="seg-btn" data-fmodigits="5">5 số</button>
+              <button type="button" class="seg-btn" data-fmodigits="6">6 số</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Số hiệp &amp; Thời lượng</span></div>
+            <div class="seg-group" id="fmo-cfg-rounds" style="margin-bottom:6px;">
+              <button type="button" class="seg-btn" data-fmorounds="1">1 hiệp</button>
+              <button type="button" class="seg-btn" data-fmorounds="3">3 hiệp</button>
+            </div>
+            <div class="seg-group" id="fmo-cfg-dur">
+              <button type="button" class="seg-btn" data-fmodur="120">2 phút</button>
+              <button type="button" class="seg-btn" data-fmodur="180">3 phút</button>
+              <button type="button" class="seg-btn" data-fmodur="240">4 phút</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Phạt núp góc / úp mặt vào tường (xoay ra)</span></div>
+            <div class="seg-group" id="fmo-cfg-anticamp">
+              <button type="button" class="seg-btn" data-fmoanticamp="0">Tắt</button>
+              <button type="button" class="seg-btn" data-fmoanticamp="10">10s</button>
+              <button type="button" class="seg-btn" data-fmoanticamp="15">15s (Chuẩn)</button>
+              <button type="button" class="seg-btn" data-fmoanticamp="25">25s</button>
+              <button type="button" class="seg-btn" data-fmoanticamp="40">40s</button>
+            </div>
+          </div>
+          <div class="config-block">
+            <div class="config-label"><span>Bot AI hỗ trợ (chơi đơn tự kèm 3 Bot)</span></div>
+            <div class="seg-group" id="fmo-cfg-bots" style="margin-bottom:6px;">
+              <button type="button" class="seg-btn" data-fmobots="0">0 Bot</button>
+              <button type="button" class="seg-btn" data-fmobots="2">2 Bot</button>
+              <button type="button" class="seg-btn" data-fmobots="4">4 Bot</button>
+              <button type="button" class="seg-btn" data-fmobots="6">6 Bot</button>
+              <button type="button" class="seg-btn" data-fmobots="8">8 Bot</button>
+            </div>
+            <div class="seg-group" id="fmo-cfg-botdiff">
+              <button type="button" class="seg-btn" data-fmobotdiff="easy">Dễ</button>
+              <button type="button" class="seg-btn" data-fmobotdiff="normal">Thường</button>
+              <button type="button" class="seg-btn" data-fmobotdiff="hard">Khó</button>
             </div>
           </div>
         </div>
@@ -2298,6 +2365,217 @@
     </div>
   </main>
 
+  <!-- FIGURE ME OUT 3D VIEW (MOBA 3D Touch + Desktop HUD) -->
+  <main id="view-figure-me-out" class="view fmo-view" aria-label="Figure Me Out 3D">
+    <div id="fmo-canvas-wrap" class="fmo-canvas-wrap"></div>
+    <div id="fmo-aim-zone" class="fmo-aim-zone" aria-label="Kéo để xoay góc nhìn"></div>
+    <div class="fmo-crosshair" aria-hidden="true"></div>
+
+    <!-- Binoculars SVG Mask -->
+    <div id="fmo-bino-overlay" class="fmo-bino-overlay hidden" aria-hidden="true">
+      <svg viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <mask id="fmo-bino-mask">
+            <rect x="0" y="0" width="1000" height="560" fill="white" />
+            <circle cx="385" cy="280" r="210" fill="black" />
+            <circle cx="615" cy="280" r="210" fill="black" />
+          </mask>
+        </defs>
+        <rect x="0" y="0" width="1000" height="560" fill="rgba(5,8,16,0.92)" mask="url(#fmo-bino-mask)" />
+        <circle cx="385" cy="280" r="210" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="4" />
+        <circle cx="615" cy="280" r="210" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="4" />
+        <line x1="470" y1="280" x2="530" y2="280" stroke="rgba(250,204,21,0.75)" stroke-width="2" />
+        <line x1="500" y1="250" x2="500" y2="310" stroke="rgba(250,204,21,0.75)" stroke-width="2" />
+      </svg>
+    </div>
+
+    <div id="fmo-shutter-flash" class="fmo-shutter-flash hidden" aria-hidden="true"></div>
+    <div id="fmo-smoke-overlay" class="fmo-smoke-overlay hidden" aria-hidden="true"></div>
+    <div id="fmo-blind-overlay" class="fmo-blind-overlay hidden" aria-hidden="true"></div>
+
+    <!-- MOBA Top-Left Tactical Minimap Card (tap to expand!) -->
+    <div id="fmo-minimap-box" class="fmo-minimap-box" title="Chạm để phóng to / thu nhỏ bản đồ">
+      <div id="fmo-minimap-header" class="fmo-minimap-header">
+        <span id="fmo-minimap-title">🗺️ Bản đồ</span>
+        <span class="fmo-minimap-close" aria-hidden="true">✕</span>
+      </div>
+      <div class="fmo-minimap-canvas-wrap">
+        <canvas id="fmo-minimap" class="fmo-minimap" width="320" height="320" aria-label="Bản đồ nhỏ"></canvas>
+        <span class="fmo-minimap-zoom-ico" aria-hidden="true">🔍</span>
+      </div>
+      <div id="fmo-minimap-legend" class="fmo-minimap-legend">
+        <span class="fmo-leg-item"><i class="fmo-leg-dot smoke"></i>Khói</span>
+        <span class="fmo-leg-item"><i class="fmo-leg-dot flash"></i>Flash</span>
+        <span class="fmo-leg-item"><i class="fmo-leg-dot visor"></i>Mặt nạ</span>
+        <span class="fmo-leg-item"><i class="fmo-leg-dot reroll"></i>Đổi số</span>
+        <span class="fmo-leg-item"><i class="fmo-leg-dot self"></i>Bạn</span>
+      </div>
+    </div>
+
+    <!-- Polaroid Photo Frame (mid-left below minimap; tap to zoom enlarged to read!) -->
+    <div id="fmo-polaroid" class="fmo-polaroid hidden" title="Chạm ảnh để phóng to xem rõ số">
+      <button type="button" id="fmo-polaroid-close" class="fmo-polaroid-close" title="Đóng ảnh">✕</button>
+      <img id="fmo-polaroid-img" alt="Ảnh chụp trán đối thủ" />
+      <div class="fmo-polaroid-track"><div id="fmo-polaroid-bar" class="fmo-polaroid-bar"></div></div>
+      <div id="fmo-polaroid-hint" class="fmo-polaroid-hint">🔍 Chạm ảnh để phóng to</div>
+    </div>
+
+    <!-- Top-Center Status Bar + Top-Right Controls (.topbar-right for universal Return-to-Lobby button) -->
+    <header class="fmo-topbar">
+      <div class="fmo-hud-group fmo-status-bar">
+        <span id="fmo-hud-round" class="fmo-pill">Sinh Tử</span>
+        <span id="fmo-hud-team" class="fmo-pill hidden"></span>
+        <span class="fmo-pill">👥 <b id="fmo-hud-alive">0</b></span>
+        <span class="fmo-pill">🎯 <b id="fmo-hud-kills">0</b></span>
+        <span class="fmo-pill">⭐ <b id="fmo-hud-score">0</b></span>
+        <span id="fmo-hud-timer" class="fmo-pill timer">3:00</span>
+      </div>
+      <div class="topbar-right fmo-hud-group fmo-util-bar">
+        <button type="button" id="fmo-btn-lock" class="fmo-icon-btn" title="Khóa chuột FPS (hoặc nhấp đúp màn hình)">🎯</button>
+        <button type="button" id="fmo-btn-fullscreen" class="fmo-icon-btn" title="Toàn màn hình &amp; xoay ngang">⛶</button>
+        <button type="button" id="fmo-btn-mute" class="fmo-icon-btn" title="Bật/tắt âm thanh">🔊</button>
+        <button type="button" id="fmo-btn-end-game" class="fmo-icon-btn hidden" title="Chủ phòng kết thúc ván">⏹</button>
+      </div>
+    </header>
+
+    <div id="fmo-killfeed" class="fmo-killfeed" aria-live="polite"></div>
+
+    <div id="fmo-zone-banner" class="fmo-banner zone hidden">⚠️ NGOÀI BO!</div>
+    <div id="fmo-visor-badge" class="fmo-banner visor hidden">🛡️ Đang che trán</div>
+    <div id="fmo-camp-banner" class="fmo-banner camp hidden">⚠️ Đừng úp mặt vào tường!</div>
+
+    <!-- Bottom-Left: Free Fire Virtual Joystick + Auto-Sprint lock above it -->
+    <div id="fmo-move-cluster" class="fmo-move-cluster">
+      <button type="button" id="fmo-btn-sprint" class="fmo-sprint-btn" title="Khóa chạy nhanh (Shift)">
+        <span>🏃</span><small>Chạy</small>
+      </button>
+      <div id="fmo-joystick" class="fmo-joystick" aria-label="Cần điều khiển di chuyển">
+        <span class="fmo-joy-dir up">▲</span>
+        <span class="fmo-joy-dir down">▼</span>
+        <span class="fmo-joy-dir left">◄</span>
+        <span class="fmo-joy-dir right">►</span>
+        <div id="fmo-joystick-knob" class="fmo-joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Center: LED Code Preview + BIG Center Button to open Typing Keypad -->
+    <div id="fmo-center-dock" class="fmo-center-dock">
+      <div id="fmo-throw-bar" class="fmo-throw-bar hidden">
+        <span id="fmo-throw-label">💨 Đang ngắm — Thả để ném!</span>
+        <button type="button" id="fmo-btn-cancel-throw" class="fmo-cancel-throw-btn">❌ Hủy</button>
+      </div>
+
+      <div id="fmo-numpad-modal" class="fmo-numpad-modal hidden" role="dialog" aria-label="Bàn phím gõ mã số">
+        <div class="fmo-numpad-head">
+          <span id="fmo-numpad-preview" class="fmo-numpad-preview">_ _ _ _</span>
+          <button type="button" id="fmo-btn-close-keypad" class="fmo-pad-close" title="Đóng bàn phím">✕</button>
+        </div>
+        <div id="fmo-numpad" class="fmo-numpad" aria-label="Bàn phím số">
+          <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+          <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+          <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+          <button type="button" class="act" data-key="clear">Xóa</button><button type="button" data-key="0">0</button><button type="button" class="act" data-key="back">⌫</button>
+        </div>
+      </div>
+
+      <div id="fmo-code-panel" class="fmo-code-panel">
+        <div id="fmo-code-slots" class="fmo-code-slots"></div>
+        <div id="fmo-lock-bar" class="fmo-lock-bar hidden"><div id="fmo-lock-fill" class="fmo-lock-fill"></div></div>
+        <div class="fmo-stamina-track"><div id="fmo-stamina-fill" class="fmo-stamina-fill"></div></div>
+      </div>
+
+      <button type="button" id="fmo-btn-open-keypad" class="fmo-big-type-btn" title="Mở bàn phím gõ số đối thủ">
+        <span class="ico">⌨️</span><span>GÕ SỐ</span>
+      </button>
+    </div>
+
+    <!-- Bottom-Right: Free Fire Posture & Tactical Action Cluster -->
+    <div id="fmo-skill-cluster" class="fmo-skill-cluster" aria-label="Hành động kiểu Free Fire">
+      <!-- Primary Big Anchor: Camera Snap -->
+      <button type="button" id="fmo-btn-camera" class="fmo-skill-btn fmo-skill-main" title="Chụp ảnh lưu 5s (Chuột trái / R)">
+        <span class="ico">📷</span><span id="fmo-cam-cd">Chụp</span>
+      </button>
+      <!-- Free Fire 3 Stance / Jump Actions -->
+      <button type="button" id="fmo-btn-jump" class="fmo-skill-btn fmo-ff-jump" title="Nhảy (Space)">
+        <span class="ico">⬆</span><span>Nhảy</span>
+      </button>
+      <button type="button" id="fmo-btn-crouch" class="fmo-skill-btn fmo-ff-crouch" title="Cúi nấp (C / Ctrl)">
+        <span class="ico">🧎</span><span>Cúi</span>
+      </button>
+      <button type="button" id="fmo-btn-prone" class="fmo-skill-btn fmo-ff-prone" title="Nằm sấp (Z / X)">
+        <span class="ico">🛌</span><span>Nằm</span>
+      </button>
+      <!-- Tactical Arc Buttons -->
+      <button type="button" id="fmo-btn-zoom" class="fmo-skill-btn fmo-ff-zoom" title="Ống nhòm (Chuột phải / V)">
+        <span class="ico">🔭</span><span>Ngắm</span>
+      </button>
+      <button type="button" id="fmo-btn-smoke" class="fmo-skill-btn fmo-ff-smoke" title="Bom khói (Q)">
+        <span class="ico">💨</span><span class="fmo-badge-cnt" id="fmo-smoke-count">1</span><span>Khói</span>
+      </button>
+      <button type="button" id="fmo-btn-flash" class="fmo-skill-btn fmo-ff-flash" title="Flashbang (E)">
+        <span class="ico">⚡</span><span class="fmo-badge-cnt" id="fmo-flash-count">1</span><span>Flash</span>
+      </button>
+      <button type="button" id="fmo-btn-utility" class="fmo-skill-btn fmo-ff-util empty" disabled title="Dùng vật phẩm hòm (F)">
+        <span class="ico" id="fmo-util-ico">🎒</span><span id="fmo-util-lbl">Trống</span>
+      </button>
+    </div>
+
+    <!-- God Mode Free-Cam Altitude Controls (Spectator) -->
+    <div id="fmo-freecam-controls" class="fmo-freecam-controls hidden" aria-label="Điều khiển độ cao Góc nhìn Thượng Đế">
+      <button type="button" id="fmo-btn-fly-up" class="fmo-skill-btn fmo-fly-btn up" title="Bay lên cao (Space / E)">
+        <span class="ico">⬆</span><span>Lên cao</span>
+      </button>
+      <button type="button" id="fmo-btn-fly-down" class="fmo-skill-btn fmo-fly-btn down" title="Hạ thấp xuống (C / Ctrl / Q)">
+        <span class="ico">⬇</span><span>Xuống</span>
+      </button>
+    </div>
+
+    <!-- Spectator / Respawn Bar -->
+    <div id="fmo-spectate-bar" class="fmo-spectate-bar hidden">
+      <span id="fmo-spectate-status">👁️ Đang quan sát</span>
+      <span id="fmo-spectate-name" class="fmo-spectate-meta"></span>
+      <button type="button" id="fmo-btn-spectate-mode" class="btn btn-xs btn-primary">🎥 Theo người</button>
+      <button type="button" id="fmo-btn-spectate-next" class="btn btn-xs btn-secondary">Đổi người (Tab)</button>
+    </div>
+
+    <!-- Countdown Overlay -->
+    <div id="fmo-countdown-overlay" class="fmo-overlay hidden">
+      <div class="fmo-overlay-card">
+        <h2>🔢 Chuẩn bị đọc số!</h2>
+        <div id="fmo-countdown-num" class="fmo-countdown-num">4</div>
+        <p style="color:#cbd5e1;">Mã số của bạn đang gắn bí mật trên trán — đừng để đối thủ nhìn thấy!</p>
+      </div>
+    </div>
+
+    <!-- Round End Overlay -->
+    <div id="fmo-round-end-overlay" class="fmo-overlay hidden">
+      <div class="fmo-overlay-card">
+        <h2 id="fmo-re-title">Hết Hiệp!</h2>
+        <p style="font-size:0.86rem;color:#cbd5e1;">Lộ diện mã số trên trán:</p>
+        <div id="fmo-re-codes" class="fmo-reveal-grid"></div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="fmo-game-over-overlay" class="fmo-overlay hidden">
+      <div class="fmo-overlay-card">
+        <h2 id="fmo-go-title">🏆 Kết thúc!</h2>
+        <table class="fmo-score-table">
+          <thead><tr><th>#</th><th>Người chơi</th><th>Hạ</th><th>Chết</th><th>Sai</th><th>Điểm</th></tr></thead>
+          <tbody id="fmo-go-tbody"></tbody>
+        </table>
+        <button type="button" id="fmo-btn-back-lobby" class="btn btn-primary btn-block hidden">↩ Về sảnh chờ</button>
+      </div>
+    </div>
+
+    <!-- Mobile Portrait Rotate Overlay -->
+    <div id="fmo-rotate-overlay" class="fmo-rotate-overlay hidden">
+      <h2>📱 Xoay ngang màn hình</h2>
+      <p>Chơi Figure Me Out 3D ở chế độ ngang sẽ thấy rõ số trán &amp; dễ bấm bàn phím số hơn!</p>
+      <button type="button" id="fmo-dismiss-rotate" class="btn btn-primary">Tiếp tục chơi</button>
+    </div>
+  </main>
+
   <main id="view-animal-guess" class="view">
     <div id="ag-root" class="ag-root mode-3d">
       <!-- 3D full-bleed stage -->
@@ -2665,6 +2943,19 @@
             <li><b>Vũ khí &amp; Quái vật:</b> <b>Cây thông</b>, <b>Dao xắn phân</b>, <b>Giấy VS</b> (×3 lên Xác ướp giấy VS), <b>Lọ rắm</b> (lựu đạn khí độc), <b>Thuốc/Chuối/Burrito/Supp</b>, <b>Súng hơi BumTek</b>. Đối mặt <b>TP Mummy</b> (túm), <b>Turd Mob</b> (ổ sinh), <b>Sán dây</b> (chui đất rồi đớp).</li>
             <li><b>Trạm xăng:</b> Giữa các màn dừng chân mua vật phẩm và 3 chiêu <b>Kung-Poo</b> (Cước, Lướt Rắm, Ruột Thép) bằng xu 🪙.</li>
             <li><b>Phím tắt:</b> <code>WASD</code> di chuyển · <code>C</code> Nhịn · <code>F</code> giữ/thả Perfect Fart · <code>E</code> tương tác · <code>Q</code> dùng đồ · <code>G</code> ném · <code>T</code> kéo ngón · <code>V</code> đá/Kung-Poo · <code>R</code> Ám sát nghìn năm · <code>Z/X</code> emote.</li>
+          </ul>
+        </section>
+      </div>
+      <div id="rules-content-figure-me-out" class="rules-content hidden">
+        <section class="rules-section">
+          <h3>🔢 Figure Me Out 3D (1–12 người)</h3>
+          <p>FPS 3D hành động hài hước: mọi thú bông 3D đều đeo một <b>mã số bí mật gắn phía trước trán</b>. Quan sát, ẩn nấp, dùng ống nhòm/máy ảnh đọc số đối thủ rồi <b>gõ thẳng dãy số</b> để hạ gục họ trước khi họ đọc được bạn!</p>
+          <ul>
+            <li><b>Mã số &amp; Gõ phím:</b> Host chọn 3–6 chữ số (mặc định 4). Gõ đủ số sẽ <b>tự gửi ngay</b>. Gõ sai bị <b>khóa gõ 2.5s</b> kèm tiếng còi báo động và <b>vòng sóng đỏ lộ vị trí 2s</b> trên minimap.</li>
+            <li><b>Cúi nấp giấu trán:</b> Tấm LED chỉ gắn ở mặt trước trán. Giữ <code>C</code>/<code>Ctrl</code> để cúi thấp sau vách ngăn/thùng gỗ hoặc quay lưng đi để giấu số.</li>
+            <li><b>Trang bị chiến thuật &amp; Vật phẩm rơi:</b> <b>Ống nhòm</b> (<code>Chuột phải</code>/<code>V</code>, zoom 3.2×), <b>Máy ảnh</b> (<code>Chuột trái</code>/<code>R</code>, CD 12s, chụp ảnh Polaroid ghim góc màn hình 5s), <b>Bom khói</b> (<code>Q</code> — che kín kể cả khi đứng trong khói), <b>Flashbang</b> (<code>E</code> — nổ sáng lóa mắt). Nhặt vật phẩm rơi sẵn trên map (khói, flash tối đa 3/ô, <b>Mặt nạ che trán 4s</b>, <b>Đổi số trán mới</b> bấm <code>F</code>).</li>
+            <li><b>Phạt núp góc / úp mặt vào tường:</b> Đứng úp mặt sát tường hoặc trốn góc quá lâu (Host chỉnh Tắt/10/15/25/40s) sẽ báo cảnh báo 5s rồi <b>bị cưỡng bức xoay 180° ra ngoài</b> kèm vòng đỏ lộ vị trí 3s!</li>
+            <li><b>4 Bản đồ 3D &amp; 3 Chế độ:</b> <b>🏝️ Đảo Santorini</b> (mới), Văn Phòng Mê Cung, Bãi Container, Quảng Trường Neon. Chế độ: <b>Sinh Tử</b>, <b>Đấu Đội</b>, <b>Đấu Điểm</b>.</li>
           </ul>
         </section>
       </div>
@@ -3156,6 +3447,10 @@
   <script src="/games/scribbleWolf3d.js"></script>
   <script src="/games/scribbleWolf.js"></script>
   <script src="/games/room3dCatalog.js"></script>
+  <script src="/games/figureMeOutMaps.js"></script>
+  <script src="/games/figureMeOutAudio.js"></script>
+  <script src="/games/figureMeOut3d.js"></script>
+  <script src="/games/figureMeOut.js"></script>
   <script src="/games/room3dCharacters.js"></script>
   <script src="/games/room3dScene.js"></script>
   <script src="/games/lobby3d.js"></script>
